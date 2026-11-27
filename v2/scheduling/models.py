@@ -74,6 +74,9 @@ class Appointment(models.Model):
     # "Consultation only" (Saged, 2026-11-24): the doctor saw the patient and nothing else was done (the patient
     # stopped at the price, say). It counts as what was done today for the finish; it charges nothing more.
     consult_only = models.BooleanField(default=False, db_default=False)
+    # The doctor took the booked line off the bill (Saged, 2026-11-27): the visit was something else, which the
+    # doctor records as procedures. The booking keeps its service for the record; the bill has no service line.
+    service_removed = models.BooleanField(default=False, db_default=False)
     called_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)

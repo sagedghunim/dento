@@ -421,6 +421,11 @@ def change_status(ctx, appointment_id, action, seen, *, reason="", payment=None,
         _already_here(ctx, appointment)
         _recheck_follow_up(ctx, appointment)
     elif action == "finish":
+        # The booked line off and nothing in its place (Saged, 2026-11-27): checked under the row's lock, so a removal
+        # at the same moment can't slip a visit out that charges nothing.
+        from clinical.services import require_done
+
+        require_done(ctx, appointment_id, doctor_id)
         deltas.doctor_day(day, doctor_id, done=1).clinic_day(day, done=1)
         deltas.timing(day, doctor_id, appointment["arrived_at"], appointment["called_at"], appointment["finished_at"])
         if earlier is not None:
@@ -439,6 +444,9 @@ def change_status(ctx, appointment_id, action, seen, *, reason="", payment=None,
         from inventory.services import finish_visit
 
         finish_visit(ctx, appointment, uses, deltas, records)
+        from billing.services import tell_service_over
+
+        tell_service_over(ctx, appointment_id)  # once, on the finish that happened (Saged, 2026-11-27)
         record_visits(ctx, [(appointment["patient_id"], day)])  # the patient's stats row (F6, lock order 11a)
         if next_visit is not None:
             # "Book the next visit" (design E3), in this transaction; its turn goes into the one doctor-day write.
@@ -540,13 +548,19 @@ def undo(ctx, appointment_id, action, seen):
     if seen != source:
         raise ApiError("invalid_transition", _("This action doesn't apply to a visit in that status."), 400,
                        fields={"status": "invalid"})
+    # The booked line off the bill belongs to the room (Saged, 2026-11-27): back in the queue, the bill would
+    # charge nothing. The UPDATE checks it too, so a removal racing the undo can't slip past.
+    off = " AND NOT service_removed" if action == "undo_call" else ""
+    if off and sql.row(ctx, 'SELECT 1 FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s '
+                            "AND service_removed", [ctx.clinic_id, appointment_id]):
+        raise ApiError("service_removed", _("The doctor took the booked line off. Bring it back first."), 409)
     now = timezone.now()
     extra_set, extra_params = "", []
     if action == "wait":  # the screens offer it to the visit's doctor; the change log says who
         extra_set, extra_params = ", wait_at = %s", [now]
     changed = sql.row(ctx, f'UPDATE "scheduling_appointment" SET status = {target_sql}, {column} = NULL{extra_set}, '
-                           "updated_at = %s, updated_by_id = %s WHERE clinic_id = %s AND id = %s AND status = %s "
-                           f"RETURNING day, OLD.{column}, status",
+                           "updated_at = %s, updated_by_id = %s WHERE clinic_id = %s AND id = %s AND status = %s"
+                           f"{off} RETURNING day, OLD.{column}, status",
                       [*extra_params, now, ctx.membership_id, ctx.clinic_id, appointment_id, source])
     if changed is None:
         return _unchanged(ctx, appointment_id, action, targets, None)

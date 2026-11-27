@@ -625,7 +625,8 @@ def refund(ctx, payment_id, amount, method=None, note="", given_back=False, canc
     row = _insert_payment(ctx, invoice, patient_id, doctor_id, "refund", method, amount, today, note,
                           refund_of=payment_id, section_id=section_id)
     # A refunded deposit is no longer held: the bill's allowance to hold more than its total shrinks with it.
-    invoice = _invoice(sql.row(ctx, f'UPDATE "billing_invoice" SET paid = paid - %s, deposit = deposit - %s '
+    # Never under 0: a deposit already released (the booked line taken off, remove_service) holds nothing more.
+    invoice = _invoice(sql.row(ctx, f'UPDATE "billing_invoice" SET paid = paid - %s, deposit = greatest(deposit - %s, 0) '
                                     f"WHERE clinic_id = %s AND id = %s RETURNING {INVOICE_COLUMNS}",
                                [amount, amount if was_deposit else 0, ctx.clinic_id, invoice["id"]]))
     deltas = Deltas()
@@ -680,8 +681,8 @@ def give_back(ctx, invoice_id, method="cash"):
     if credit <= 0:
         raise ApiError("no_credit", _("Nothing was paid over this bill."), 409)
     payments = sql.rows(ctx, 'SELECT id, amount - refunded FROM "billing_payment" WHERE clinic_id = %s '
-                             "AND invoice_id = %s AND kind = 'payment' AND NOT is_deposit AND refunded < amount "
-                             "ORDER BY id DESC", [ctx.clinic_id, invoice["id"]])
+                             "AND invoice_id = %s AND kind = 'payment' AND (NOT is_deposit OR %s) AND refunded < amount "
+                             "ORDER BY id DESC", [ctx.clinic_id, invoice["id"], invoice["deposit"] == 0])
     left, answer = credit, None
     for payment_id, available in payments:
         part = min(left, available)
@@ -1156,38 +1157,95 @@ def consultation_rule(ctx, appointment, invoice):
     return after
 
 
-def change_service(ctx, appointment_id, service_id):
-    """The visit turned out to be something else (Saged, 2026-11-25): the booked service changes, at the new service's
-    list price, and so does the bill's service line. More paid than the new total stays the patient's credit, given
-    back from the drawer. Not on a visit that is over. Audited."""
+def remove_service(ctx, appointment_id, removed):
+    """POST appointments/{id}/service {removed} (Saged, 2026-11-27): the visit was something else than was booked.
+    The doctor takes the booked line off the bill (✕) and records what was really done as procedures, or brings
+    the line back at the booking's fee. More paid than the bill then is the patient's credit ('ليه مردود'),
+    given back from the drawer; the visit can't finish with the line off and nothing recorded
+    (clinical.services.require_done). Only while the patient is in the room. Audited. Returns the invoice."""
     appointment = lock_appointment(ctx, appointment_id)
-    if appointment["status"] in ("done", "cancelled", "no_show"):
-        raise ApiError("visit_closed", _("The service can be changed only before the visit is finished."), 409,
+    if appointment["status"] != "in_room":
+        raise ApiError("status_changed", _("This can be changed only while the patient is in the room."), 409,
                        fields={"status": appointment["status"]})
-    found = sql.row(ctx, 'SELECT id, name, price FROM "clinics_service" WHERE clinic_id = %s AND id = %s AND is_active',
-                    [ctx.clinic_id, service_id])
-    if found is None:
-        raise not_found("service")
-    if found[0] == appointment["service_id"]:
-        return open_invoice(ctx, appointment_id, lock=False)
-    fee = found[2] or 0
-    sql.run(ctx, 'UPDATE "scheduling_appointment" SET service_id = %s, fee = %s, qty = 1, updated_at = %s, '
-                 "updated_by_id = %s WHERE clinic_id = %s AND id = %s",
-            [service_id, fee, timezone.now(), ctx.membership_id, ctx.clinic_id, appointment_id])
-    invoice = open_invoice(ctx, appointment_id)
-    if invoice is not None:
-        line = sql.row(ctx, 'SELECT id, amount FROM "billing_invoice_line" WHERE clinic_id = %s AND invoice_id = %s '
-                            "AND kind = 'service' ORDER BY id LIMIT 1 FOR UPDATE", [ctx.clinic_id, invoice["id"]])
+    was = sql.row(ctx, 'SELECT service_removed FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s',
+                  [ctx.clinic_id, appointment_id])[0]
+    if was == removed:
+        return open_invoice(ctx, appointment_id, lock=False)  # already so: a harmless repeat
+    invoice, _created = ensure_invoice(ctx, appointment)
+    _require_open(invoice)
+    # The booking's own line: its service, as set_visit_line finds it (a service line the desk added is another).
+    line = sql.row(ctx, 'SELECT id, amount FROM "billing_invoice_line" WHERE clinic_id = %s AND invoice_id = %s '
+                        "AND kind = 'service' AND service_id = %s ORDER BY id LIMIT 1",
+                   [ctx.clinic_id, invoice["id"], appointment["service_id"]])
+    if removed:
+        amount = line[1] if line else 0
         if line is not None:
-            delta = fee - line[1]
-            if invoice["discount_percent"] is None and invoice["discount"] > invoice["subtotal"] + delta:
-                raise ApiError("discount_exceeds", _("Lower the discount before changing the service."), 409)
-            sql.run(ctx, 'UPDATE "billing_invoice_line" SET service_id = %s, description = %s, qty = 1, unit_price = %s, '
-                         "amount = %s, from_list = true WHERE clinic_id = %s AND id = %s",
-                    [service_id, found[1][:200], fee, fee, ctx.clinic_id, line[0]])
-            invoice = move_subtotal(ctx, invoice["id"], delta)
-    record_change(ctx, "appointment.service_change", "appointment", appointment_id, patient_id=appointment["patient_id"],
-                  before={"service_id": appointment["service_id"], "fee": appointment["fee"],
-                          "service": appointment["service_name"]},
-                  after={"service_id": service_id, "fee": fee, "service": found[1]})
+            if invoice["discount_percent"] is None and invoice["discount"] > invoice["subtotal"] - amount:
+                raise ApiError("discount_exceeds", _("Lower the discount before removing the booked line."), 409)
+            sql.run(ctx, 'DELETE FROM "billing_invoice_line" WHERE clinic_id = %s AND id = %s', [ctx.clinic_id, line[0]])
+            invoice = move_subtotal(ctx, invoice["id"], -amount)
+        if invoice["deposit"]:
+            # The patient came in, so the booking's deposit holds nothing now: what it paid over the visit is the
+            # patient's credit like any other payment, given back from the drawer (give_back).
+            invoice = _invoice(sql.row(ctx, f'UPDATE "billing_invoice" SET deposit = 0 WHERE clinic_id = %s AND id = %s '
+                                            f"RETURNING {INVOICE_COLUMNS}", [ctx.clinic_id, invoice["id"]]))
+    elif line is not None:
+        amount = 0  # the line is there already (put back another way): nothing to add twice
+    else:
+        fee, qty = appointment["fee"], appointment.get("qty") or 1
+        if fee % qty:
+            qty = 1
+        sql.run(ctx, """
+            INSERT INTO "billing_invoice_line" (clinic_id, invoice_id, kind, service_id, description, qty, unit_price,
+                                                amount, from_list, created_by_id, created_at)
+            VALUES (%s, %s, 'service', %s, %s, %s, %s, %s, true, %s, %s)""", [
+            ctx.clinic_id, invoice["id"], appointment["service_id"], line_description(appointment), qty, fee // qty, fee,
+            ctx.membership_id, timezone.now()])
+        invoice = move_subtotal(ctx, invoice["id"], fee)
+        amount = fee
+    # Off, it is no consultation only either (that counts the booked line as what was done).
+    sql.run(ctx, 'UPDATE "scheduling_appointment" SET service_removed = %s, consult_only = consult_only AND NOT %s, '
+                 "updated_at = %s, updated_by_id = %s WHERE clinic_id = %s AND id = %s",
+            [removed, removed, timezone.now(), ctx.membership_id, ctx.clinic_id, appointment_id])
+    if not removed:  # back on the bill: the rules that price it as if it had never left
+        if sql.row(ctx, 'SELECT 1 FROM "billing_invoice_line" WHERE clinic_id = %s AND invoice_id = %s '
+                        "AND kind = 'procedure' AND amount > 0 LIMIT 1", [ctx.clinic_id, invoice["id"]]):
+            # Only to make it free with a paid procedure: with none, it stays at the booking's fee (a follow-up's).
+            invoice = consultation_rule(ctx, appointment, invoice)
+        found = sql.row(ctx, """
+            SELECT s.procedure_id FROM "clinics_service" s
+             WHERE s.clinic_id = %s AND s.id = %s AND s.procedure_id IS NOT NULL AND EXISTS (
+                   SELECT 1 FROM "clinical_visit_procedure" v WHERE v.clinic_id = s.clinic_id AND v.appointment_id = %s
+                      AND v.procedure_id = s.procedure_id)""", [ctx.clinic_id, appointment["service_id"], appointment_id])
+        if found:
+            invoice = booked_procedure_rule(ctx, appointment, invoice, found[0], True)
+    record_change(ctx, "appointment.service_remove" if removed else "appointment.service_restore", "appointment",
+                  appointment_id, patient_id=appointment["patient_id"],
+                  before={"service": appointment["service_name"], "amount": amount, "removed": was},
+                  after={"removed": removed, "total": invoice["total"]})
     return invoice
+
+
+def tell_service_over(ctx, appointment_id):
+    """At the finish, in its transaction (Saged, 2026-11-27): a visit whose booked line came off and that leaves
+    money paid over the bill is an alert for the owner, with what it changed from and to and what is owed back."""
+    found = sql.row(ctx, """
+        SELECT a.patient_id, s.name, i.id, i.total, i.paid - greatest(i.total, i.deposit)
+          FROM "scheduling_appointment" a
+          JOIN "clinics_service" s ON s.clinic_id = a.clinic_id AND s.id = a.service_id
+          JOIN "billing_invoice" i ON i.clinic_id = a.clinic_id AND i.appointment_id = a.id AND i.status = 'open'
+         WHERE a.clinic_id = %s AND a.id = %s AND a.service_removed""", [ctx.clinic_id, appointment_id])
+    if found is None or found[4] <= 0:
+        return
+    patient_id, booked, invoice_id, total, over = found
+    record_change(ctx, "appointment.service_over", "appointment", appointment_id, patient_id=patient_id,
+                  before={"service": booked},
+                  after={"done": done_names(ctx, appointment_id), "invoice_id": invoice_id, "total": total, "over": over})
+
+
+def done_names(ctx, appointment_id):
+    """What the doctor recorded in a visit, by name, in order (the 'changed from X to Y' sentence)."""
+    return [r[0] for r in sql.rows(ctx, """
+        SELECT p.name_ar FROM "clinical_visit_procedure" v
+          JOIN "clinical_procedure" p ON p.clinic_id = v.clinic_id AND p.id = v.procedure_id
+         WHERE v.clinic_id = %s AND v.appointment_id = %s ORDER BY v.id LIMIT 20""", [ctx.clinic_id, appointment_id])]

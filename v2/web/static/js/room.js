@@ -1101,18 +1101,38 @@ if (fileDialog) {
   });
 }
 
-// --- What the visit really is (Saged, 2026-11-25): the doctor changes the booked service; the bill follows ---
-const serviceBox = document.querySelector("[data-change-service]");
-if (serviceBox) {
-  const button = serviceBox.querySelector("[data-save-service]");
-  const error = serviceBox.querySelector("[data-service-error]");
-  button.addEventListener("click", async () => {
-    const serviceId = Number(serviceBox.querySelector('[name="service_id"]').value);
+// --- The booked line (Saged, 2026-11-27): ✕ takes it off the bill when the visit was something else; the doctor
+// records what was done below. "Bring it back" puts it back at the booking's fee. ---
+const booked = document.querySelector("[data-booked]");
+if (booked) {
+  const error = document.querySelector("[data-booked-error]");
+  booked.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-remove-booked], [data-restore-booked]");
+    if (!button) return;
+    const removed = button.hasAttribute("data-remove-booked");
     button.disabled = true;
     error.textContent = "";
-    const result = await save("POST", `/api/v1/appointments/${id}/service`, { service_id: serviceId }, { label: t("service_changed") });
-    button.disabled = false;
-    if (isOk(result)) { toast(t("service_changed")); window.location.reload(); return; }
-    error.textContent = errorMessage(result, t("failed"));
+    try {
+      // The page reloads after: what was typed is saved first, as the finish does.
+      if (box.value !== saved && !(await flush())) { error.textContent = t("note_unsaved"); return; }
+      if (!(await flushMedical())) { error.textContent = t("medical_unsaved"); return; }
+      const label = t(removed ? "booked_removed" : "booked_back");
+      const result = await save("POST", `/api/v1/appointments/${id}/service`, { removed }, { label, auto: true });
+      if (!result.settled) { renderPending(); error.textContent = t("booked_unknown"); return; }
+      if (!isOk(result)) { error.textContent = errorMessage(result, t("failed")); return; }
+      leaving = true;  // saved: no "leave the page?" question
+      try { sessionStorage.setItem("hamada.booked", removed ? "removed" : "back"); } catch (e) { /* none */ }
+      window.location.reload();
+    } finally {
+      button.disabled = false;
+    }
   });
+  // After the reload: the message, and the focus on the line's button (the struck line says the rest).
+  let after = null;
+  try { after = sessionStorage.getItem("hamada.booked"); sessionStorage.removeItem("hamada.booked"); } catch (e) { /* none */ }
+  if (after) {
+    toast(t(after === "removed" ? "booked_removed" : "booked_back"));
+    const next = booked.querySelector("[data-remove-booked], [data-restore-booked]");
+    if (next) next.focus();
+  }
 }

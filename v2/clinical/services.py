@@ -1357,6 +1357,10 @@ def set_consult_only(ctx, appointment_id, on):
     from scheduling import rules
 
     rules.guard(ctx, appointment_id)
+    if on and sql.row(ctx, 'SELECT 1 FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s AND service_removed',
+                      [ctx.clinic_id, appointment_id]):
+        # The booked line is off the bill (Saged, 2026-11-27): nothing is left to be a consultation only.
+        raise ApiError("service_removed", _("The booked line was taken off, so this isn't a consultation only."), 409)
     if on and sql.row(ctx, 'SELECT 1 FROM "clinical_visit_procedure" WHERE clinic_id = %s AND appointment_id = %s LIMIT 1',
                       [ctx.clinic_id, appointment_id]):
         # A procedure was recorded: it isn't a consultation only any more (Saged, 2026-11-25).
@@ -1372,11 +1376,25 @@ def set_consult_only(ctx, appointment_id, on):
     return {"consult_only": on}
 
 
+def require_done(ctx, appointment_id, doctor_id):
+    """In the finish, under the appointment's lock (Saged, 2026-11-27): the booked line taken off the bill and
+    nothing recorded in its place would end a visit that charges nothing. The desk is told to ask the doctor."""
+    if sql.row(ctx, """
+        SELECT 1 FROM "scheduling_appointment" a WHERE a.clinic_id = %s AND a.id = %s AND a.service_removed
+           AND NOT EXISTS (SELECT 1 FROM "clinical_visit_procedure" v WHERE v.clinic_id = a.clinic_id
+                              AND v.appointment_id = a.id)""", [ctx.clinic_id, appointment_id]):
+        message = (_("The booked line was taken off. Add what was done today, or bring it back.")
+                   if doctor_id == ctx.membership_id else
+                   _("The doctor took the booked line off and recorded nothing in its place. Ask the doctor first."))
+        raise ApiError("record_needed", message, 409, fields={"procedures": "required"})
+
+
 def require_record(ctx, appointment_id):
     """Before the visit screen finishes a visit (Saged, 2026-11-24): at least one thing done today, and the visit's
     notes written or the dental chart worked on in this visit (its findings also go into the notes by themselves)."""
     found = sql.row(ctx, """
-        SELECT a.consult_only OR EXISTS (SELECT 1 FROM "clinical_visit_procedure" WHERE clinic_id = a.clinic_id
+        SELECT (a.consult_only AND NOT a.service_removed) OR EXISTS (
+                   SELECT 1 FROM "clinical_visit_procedure" WHERE clinic_id = a.clinic_id
                                           AND appointment_id = a.id),
                EXISTS (SELECT 1 FROM "clinical_visit_note" WHERE clinic_id = a.clinic_id AND appointment_id = a.id
                           AND btrim(notes || complaint || diagnosis) <> ''),

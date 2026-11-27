@@ -169,6 +169,9 @@ def visit_page(request, ctx, appointment_id):
                                 "AND patient_id = %s AND appointment_id = %s)",
                            [ctx.clinic_id, patient_id, visit["id"]])[0],
     }
+    # The booked line taken off the bill (Saged, 2026-11-27): shown struck through, with "Bring it back".
+    config["service_removed"] = sql.row(ctx, 'SELECT service_removed FROM "scheduling_appointment" WHERE clinic_id = %s '
+                                             "AND id = %s", [ctx.clinic_id, visit["id"]])[0]
     # The doctor's six most used procedures are one tap each; the rest are found by typing (Saged, 2026-11-13).
     by_id = {p["id"]: p for p in config["procedures"]}
     top = [by_id[i] for i in followups.top_procedures(ctx, visit["doctor_id"], visit["section_id"], today) if i in by_id]         if by_id else []
@@ -185,17 +188,6 @@ def visit_page(request, ctx, appointment_id):
     if ctx.can("money.view"):
         done = sum(p["amount"] for p in record["procedures"])
         bill = {"fee": visit["fee"], "total": record["invoice"]["total"] if record["invoice"] else visit["fee"] + done}
-    # What the visit really is (Saged, 2026-11-25): the doctor changes the booked service; prices only with money.view.
-    services = []
-    if ctx.can("procedures.record") or ctx.can("billing.collect"):
-        money = ctx.can("money.view")
-        from .format import money_plain
-
-        services = [{"id": i, "label": pick(n, e) + (f" · {money_plain(p)}" if money else ""), "on": i == visit["service"]["id"]}
-                    for i, n, e, p in sql.rows(ctx, 'SELECT id, name, name_en, price FROM "clinics_service" '
-                                                    "WHERE clinic_id = %s AND section_id = %s AND is_active "
-                                                    "ORDER BY sort, id LIMIT 300",
-                                               [ctx.clinic_id, visit["section_id"]])]
     # The visit's use card (Saged, 2026-11-25): the section's items with what is left, each procedure's materials,
     # the procedures recorded whose materials haven't come off yet, and what this visit already took. What the card
     # holds comes off the stock at "Done with this visit". Stock only: no prices, never the bill.
@@ -214,7 +206,7 @@ def visit_page(request, ctx, appointment_id):
             "used": stock.visit_uses(ctx, visit["id"]),
         }
     return render(request, "web/visit.html", {
-        "ctx": ctx, "nav_active": "today", "visit": visit, "patient": patient, "perms": perms, "services": services,
+        "ctx": ctx, "nav_active": "today", "visit": visit, "patient": patient, "perms": perms,
         "last": _last_visit(ctx, patient_id, visit["id"]), "record": record, "config": config, "top": top, "bill": bill,
         "plan_offer": plan_offer,
         "dental": perms["chart"] and teeth.is_dental(ctx, visit["section_id"]),

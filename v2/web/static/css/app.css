@@ -998,6 +998,7 @@ progress.fin-bar::-moz-progress-bar { background: var(--teal); border-radius: 99
 .proc-list li:last-child { border-block-end: 0; }
 .proc-list .num { white-space: nowrap; font-weight: 700; }
 .proc-list .proc-what { flex: 1; }
+.proc-list .bill-fee.removed { color: var(--muted); flex-wrap: wrap; } /* the booked line taken off the bill (Saged, 2026-11-27) */
 .add-proc { margin-block-start: 12px; }
 .add-proc-fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .add-proc-fields .grow-field { flex: 1 1 220px; min-width: 0; }

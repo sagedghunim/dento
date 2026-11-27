@@ -174,13 +174,31 @@ def credits(ctx, patient_ids):
          GROUP BY patient_id""", [ctx.clinic_id, sorted(set(patient_ids))]))
 
 
+def changed_text(booked, done):
+    """'Changed from X to Y' (Saged, 2026-11-27): the booked service and what the doctor recorded instead."""
+    return _("Changed from %(booked)s to %(done)s") % {"booked": booked, "done": "، ".join(done) or "—"}
+
+
 def patient_credits(ctx, patient_id):
     """What the clinic holds for a patient (Saged, 2026-11-22): open bills paid over their total, each given back
     from the drawer with POST /invoices/{id}/give-back. Oldest first; a handful at most."""
-    return sql.dicts(ctx, """
-        SELECT i.id, i.number, i.paid - greatest(i.total, i.deposit) AS credit FROM "billing_invoice" i
+    rows = sql.dicts(ctx, """
+        SELECT i.id, i.number, i.paid - greatest(i.total, i.deposit) AS credit, i.appointment_id,
+               CASE WHEN a.service_removed THEN s.name END AS booked,
+               CASE WHEN a.service_removed THEN ARRAY(
+                   SELECT p.name_ar FROM "clinical_visit_procedure" v
+                     JOIN "clinical_procedure" p ON p.clinic_id = v.clinic_id AND p.id = v.procedure_id
+                    WHERE v.clinic_id = a.clinic_id AND v.appointment_id = a.id ORDER BY v.id LIMIT 20) END AS done
+          FROM "billing_invoice" i
+          LEFT JOIN "scheduling_appointment" a ON a.clinic_id = i.clinic_id AND a.id = i.appointment_id
+          LEFT JOIN "clinics_service" s ON s.clinic_id = a.clinic_id AND s.id = a.service_id
          WHERE i.clinic_id = %s AND i.patient_id = %s AND i.status = 'open' AND i.paid > greatest(i.total, i.deposit)
          ORDER BY i.created_at, i.id LIMIT 20""", [ctx.clinic_id, patient_id])
+    # The booked line taken off (Saged, 2026-11-27): the file says what the visit changed from and to.
+    for r in rows:
+        booked, done = r.pop("booked"), r.pop("done")
+        r["changed"] = changed_text(booked, done or []) if booked else ""
+    return rows
 
 
 def invoice_credit(ctx, invoice_id):

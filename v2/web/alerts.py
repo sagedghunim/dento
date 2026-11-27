@@ -19,6 +19,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET
 
 from audit.services import record_change
+from billing.selectors import changed_text
 from core import sql
 from core.api import Result, api, page
 from core.days import local_iso
@@ -40,6 +41,7 @@ KINDS = (
     ("line", ("invoice.line_remove",), "Removed a line from a bill", "bills"),
     ("procedure", ("visit_procedure.remove",), "Removed a procedure after the visit ended", "bills"),
     ("discount", ("invoice.discount",), "Gave a discount", "bills"),
+    ("changed", ("appointment.service_over",), "The visit changed and money is owed back", "bills"),
     ("price", ("procedure.price",), "Changed a price", "bills"),
     ("late", (), "A file changed after its visit ended", "files"),
     ("stock", ("item.count",), "A stock count changed the quantity", "stock"),
@@ -108,7 +110,7 @@ def _fold_discounts(rows, payments):
 def _labels():
     # Written out so the string catalogue finds them (core.i18n reads the gettext calls).
     return {"procedure": _("Removed a procedure after the visit ended"), "line": _("Removed a line from a bill"),
-            "discount": _("Gave a discount"), "refund": _("Refunded money to a patient"),
+            "discount": _("Gave a discount"), "changed": _("The visit changed and money is owed back"), "refund": _("Refunded money to a patient"),
             "register": _("The register was short or over"), "cash_in": _("Money put into the drawer"), "cash": _("Money taken out of the drawer"),
             "auto_close": _("The register closed by itself without a count"),
             "price": _("Changed a price"), "expense": _("Voided an expense"),
@@ -354,6 +356,12 @@ def items(ctx, group=None):
                     if over and over > 0 and status == "open":  # paid before the discount: waits in the file
                         item["lines"].append(_("Paid over the bill: %(amount)s, not given back yet") % {"amount": money_plain(over)})
                         item["level"] = "warn"
+        elif action == "appointment.service_over":
+            # The doctor took the booked line off and the visit cost less than was paid (Saged, 2026-11-27).
+            item["what"] = _("The visit changed and money is owed back")
+            item["detail"] = changed_text(before.get("service", ""), after.get("done") or [])
+            item["amount"] = after.get("over")
+            item["lines"] = [_("The bill is now %(total)s") % {"total": money_plain(after.get("total") or 0)}]
         elif action == "payment.refund":
             paid = payments.get(r["target_id"])
             back = payments.get(d.get("refund_id"))
