@@ -311,3 +311,20 @@ class FormatTests(SimpleTestCase):
     def test_clock_shows_the_wall_clock_of_the_clinics_offset(self):
         with translation.override("ar"):
             self.assertEqual(fmt.clock_text("2026-07-15T20:05:00+03:00"), "8:05 م")
+
+
+class ToothNameTests(SimpleTestCase):
+    """Teeth by name (Saged, 2026-11-27): medical words and the number in the notes, everyday words to the patient."""
+
+    def test_notes_get_the_medical_name_and_number_and_the_patient_the_everyday_name(self):
+        from django.utils import translation
+
+        from web import tooth_names
+        with translation.override("ar"):
+            self.assertEqual(tooth_names.medical(36), "الطاحن الأول السفلي الأيسر (36)")
+            self.assertEqual(tooth_names.plain(36), "الضرس الأول تحت شمال")
+            self.assertEqual(tooth_names.plain(14), "الضرس الصغير الأول فوق يمين")
+            self.assertEqual(tooth_names.medical(55), "الطاحن الثاني اللبني العلوي الأيمن (55)")
+            self.assertEqual(tooth_names.plain(18), "ضرس العقل فوق يمين")
+        self.assertEqual(len(tooth_names.all_medical()), 52)
+        self.assertNotIn(59, tooth_names.all_medical())

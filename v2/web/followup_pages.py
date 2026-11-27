@@ -25,6 +25,7 @@ from core.api import page
 from core.days import business_day
 
 from . import format as fmt
+from . import tooth_names
 from .http import clinic_page
 
 CODE = "appointments.book"
@@ -51,10 +52,16 @@ def plan_text(ctx, patient, sessions):
     """The message the patient gets: the clinic, then each coming session with what and when."""
     lines = [_("Hello %(name)s, these are your coming sessions at %(clinic)s:") % {
         "name": patient["name"], "clinic": ctx.clinic.name}]
+    return "\n".join(lines + session_lines(ctx, sessions))
+
+
+def session_lines(ctx, sessions):
+    """One line for each coming session: what and when (the visit summary says them too)."""
+    lines = []
     for n, session in enumerate(sessions, 1):
         what = session["name"]
         if session["tooth"]:
-            what = _("%(what)s (tooth %(tooth)s)") % {"what": what, "tooth": fmt.digits(session["tooth"])}
+            what = f"{what} - {tooth_names.plain(session['tooth'])}"
         names = {"n": fmt.digits(n), "what": what}
         if session["booked_day"] is None:
             lines.append(_("%(n)s. %(what)s: around %(day)s (not booked yet)") % {
@@ -65,7 +72,7 @@ def plan_text(ctx, patient, sessions):
             lines.append(_("%(n)s. %(what)s: %(day)s at %(time)s") % {
                 **names, "day": fmt.day(session["booked_day"], with_year=False),
                 "time": fmt.clock_text(session["starts_at"], ctx.clinic)})
-    return "\n".join(lines)
+    return lines
 
 
 @require_GET

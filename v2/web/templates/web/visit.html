@@ -137,7 +137,7 @@
     {# between them, then what each one is. The days count from the session before; each row shows its date. #}
     <div data-next-add>
       <button type="button" class="btn ghost" data-plan-start>{% translate "Make a plan" %}</button>
-      <form class="next-add plan-form" novalidate data-plan-form data-follow-label="{% translate "Follow-up visit" %}" data-continue-label="{% translate "Continue the treatment" %}" hidden>
+      <form class="next-add plan-form" novalidate data-plan-form data-follow-label="{% translate "Follow-up visit" %}" hidden>
         <fieldset class="group">
           <legend>{% translate "How many sessions?" %}</legend>
           <div class="chips" data-plan-count>{% for n in "123456" %}<button type="button" class="chip-btn num" data-n="{{ n }}" aria-pressed="false">{{ n|digits }}</button>{% endfor %}</div>
@@ -181,6 +181,7 @@
             </select>
           </div>
           <span class="plan-date muted" data-plan-date></span>
+          <button type="button" class="icon-btn danger-icon plan-remove" data-plan-remove title="{% translate "Remove" %}" aria-label="{% translate "Remove" %}"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
         </li>
       </template>
     </div>
@@ -194,7 +195,7 @@
       <button type="button" class="btn ghost" data-open-rx>{% translate "Write a prescription" %}</button>
     </div>
     <ul class="proc-list" data-rx-list>
-      {% for r in record.prescriptions %}<li><span>{% translate "Prescription" %} {{ r.number|num }}</span></li>{% endfor %}
+      {% for r in record.prescriptions %}<li><bdi dir="auto">{{ r.medicines|join:" · " }}</bdi></li>{% endfor %}
     </ul>
   </section>
   {% endif %}
@@ -224,6 +225,7 @@
   {% if perms.finish %}
   <div class="visit-foot">
     <p class="form-error" data-finish-error role="alert"></p>
+    {% if patient.phone|whatsapp %}<a class="btn ghost finish-btn" href="/visits/{{ visit.id }}/whatsapp" target="_blank" rel="noopener noreferrer">{% translate "Send the visit summary by WhatsApp" %}</a>{% endif %}
     <button type="button" class="btn finish-btn" data-finish>{% translate "Done with this visit" %}</button>
   </div>
   {% endif %}

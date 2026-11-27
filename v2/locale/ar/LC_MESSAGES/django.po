@@ -3315,9 +3315,6 @@ msgstr "الاستقبال بيحجزها أول ما الكشف يخلص."
 msgid "Follow-up visit"
 msgstr "متابعة"
 
-msgid "Continue the treatment"
-msgstr "استكمال العلاج"
-
 msgid "In 2 days"
 msgstr "بعد يومين"
 
@@ -3465,9 +3462,6 @@ msgstr "%(n)s. %(what)s: %(day)s الساعة %(time)s"
 
 msgid "%(n)s. %(what)s: around %(day)s (not booked yet)"
 msgstr "%(n)s. %(what)s: حوالي %(day)s (لسه من غير حجز)"
-
-msgid "%(what)s (tooth %(tooth)s)"
-msgstr "%(what)s (سن %(tooth)s)"
 
 msgid "Book their next sessions before they leave."
 msgstr "احجز جلساتهم الجاية قبل ما يمشوا."
@@ -4737,9 +4731,6 @@ msgstr "سجّل اللي اتعمل النهارده قبل ما تخلّص ا�
 msgid "Write the visit notes or mark the dental chart before finishing."
 msgstr "اكتب ملاحظات الكشف أو علّم على رسمة الأسنان قبل ما تخلّص."
 
-msgid "Tooth {n}: {what}"
-msgstr "سن {n}: {what}"
-
 msgid "More than five minutes passed since the visit was finished."
 msgstr "عدّى أكتر من ٥ دقايق من ساعة ما الكشف خلص."
 
@@ -5044,9 +5035,6 @@ msgstr "دوس، أو اكتب أول حروف"
 
 msgid "Taken in this visit"
 msgstr "اللي اتخصم في الكشف ده"
-
-msgid "{n} {unit} left"
-msgstr "فاضل {n} {unit}"
 
 msgid "Nothing with this name in stock."
 msgstr "مفيش حاجة بالاسم ده في المخزون."
@@ -5733,3 +5721,129 @@ msgstr "داخل على:"
 
 msgid "New client"
 msgstr "عميل جديد"
+
+msgid "Send the visit summary by WhatsApp"
+msgstr "ابعت ملخص الزيارة واتساب"
+
+msgid "Hello %(name)s, this is a summary of your visit today at %(clinic)s:"
+msgstr "أهلاً %(name)s، ده ملخص زيارتك النهارده في %(clinic)s:"
+
+msgid "What we did today:"
+msgstr "اللي اتعمل النهارده:"
+
+msgid "Your prescription:"
+msgstr "الروشتة:"
+
+msgid "Your coming sessions:"
+msgstr "جلساتك الجاية:"
+
+msgid "%(kind)s %(where)s"
+msgstr "%(kind)s %(where)s"
+
+msgid "%(kind)s %(where)s (%(n)s)"
+msgstr "%(kind)s %(where)s (%(n)s)"
+
+msgid "Tooth %(n)s"
+msgstr "سنة %(n)s"
+
+msgid "upper right"
+msgstr "العلوي الأيمن"
+
+msgid "upper left"
+msgstr "العلوي الأيسر"
+
+msgid "lower left"
+msgstr "السفلي الأيسر"
+
+msgid "lower right"
+msgstr "السفلي الأيمن"
+
+msgid "top right"
+msgstr "فوق يمين"
+
+msgid "top left"
+msgstr "فوق شمال"
+
+msgid "bottom left"
+msgstr "تحت شمال"
+
+msgid "bottom right"
+msgstr "تحت يمين"
+
+msgid "central incisor"
+msgstr "القاطع الأوسط"
+
+msgid "lateral incisor"
+msgstr "القاطع الجانبي"
+
+msgid "canine"
+msgstr "الناب"
+
+msgid "first premolar"
+msgstr "الضاحك الأول"
+
+msgid "second premolar"
+msgstr "الضاحك الثاني"
+
+msgid "first molar"
+msgstr "الطاحن الأول"
+
+msgid "second molar"
+msgstr "الطاحن الثاني"
+
+msgid "third molar (wisdom tooth)"
+msgstr "الطاحن الثالث (ضرس العقل)"
+
+msgid "primary central incisor"
+msgstr "القاطع الأوسط اللبني"
+
+msgid "primary lateral incisor"
+msgstr "القاطع الجانبي اللبني"
+
+msgid "primary canine"
+msgstr "الناب اللبني"
+
+msgid "primary first molar"
+msgstr "الطاحن الأول اللبني"
+
+msgid "primary second molar"
+msgstr "الطاحن الثاني اللبني"
+
+msgid "front tooth"
+msgstr "السنة الأمامية الوسطانية"
+
+msgid "side front tooth"
+msgstr "السنة الأمامية الجانبية"
+
+msgid "eye tooth"
+msgstr "الناب"
+
+msgid "first small molar"
+msgstr "الضرس الصغير الأول"
+
+msgid "second small molar"
+msgstr "الضرس الصغير التاني"
+
+msgid "first big molar"
+msgstr "الضرس الأول"
+
+msgid "second big molar"
+msgstr "الضرس التاني"
+
+msgid "wisdom tooth"
+msgstr "ضرس العقل"
+
+msgid "milk front tooth"
+msgstr "السنة اللبني الأمامية الوسطانية"
+
+msgid "milk side tooth"
+msgstr "السنة اللبني الأمامية الجانبية"
+
+msgid "milk eye tooth"
+msgstr "الناب اللبني"
+
+msgid "first milk molar"
+msgstr "الضرس اللبني الأول"
+
+msgid "second milk molar"
+msgstr "الضرس اللبني التاني"

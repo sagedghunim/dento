@@ -17,6 +17,7 @@ urlpatterns = [
     path("patients/<int:patient_id>/payments", pages.patient_payments_more, name="patient-payments"),
     path("visits/<int:appointment_id>", visit_pages.visit_page, name="visit"),
     path("visits/<int:appointment_id>/chart", visit_pages.visit_chart, name="visit-chart"),
+    path("visits/<int:appointment_id>/whatsapp", visit_pages.whatsapp_summary, name="visit-whatsapp"),
     path("visits/<int:appointment_id>/teeth", teeth.visit_teeth_page, name="visit-teeth"),
     path("patients/<int:patient_id>/teeth", teeth.patient_teeth_page, name="patient-teeth"),
     path("patients/<int:patient_id>/history", file_history.file_history_page, name="patient-history"),

@@ -295,6 +295,7 @@ function picker(input, list, options, decorate, onPick) {
     input.setAttribute("aria-expanded", "true");
     active = -1;
   };
+  list.addEventListener("mousedown", (event) => event.preventDefault());  // its scrollbar keeps the list open (Saged, 2026-11-27)
   input.addEventListener("focus", open);
   input.addEventListener("click", () => { if (list.hidden) open(); });
   input.addEventListener("input", () => { open(); if (input.value.trim()) mark(0); });
@@ -632,7 +633,7 @@ if (nextAdd) {
   const rowTemplate = nextAdd.querySelector("[data-plan-row]");
   const adding = new Submitter(nextAdd, { label: t("fu_title") });
   const retry = form.querySelector("[data-submit]");
-  const fixed = [form.dataset.followLabel, form.dataset.continueLabel];
+  const fixed = [form.dataset.followLabel];  // only "Follow-up visit", never "Continue the treatment" (Saged, 2026-11-27)
   const dateFormat = new Intl.DateTimeFormat(document.documentElement.lang === "en" ? "en-GB" : "ar-EG-u-nu-latn",
     { weekday: "long", day: "numeric", month: "long" });
   let gap = { n: 1, unit: 7 };
@@ -688,6 +689,17 @@ if (nextAdd) {
     what.addEventListener("input", () => { delete what.dataset.proc; what.closest(".picker").classList.remove("invalid"); });
     n.addEventListener("input", dates);
     unit.addEventListener("change", dates);
+    // A session taken out (Saged, 2026-11-27): the ones after it move up a number and their dates count again.
+    li.querySelector("[data-plan-remove]").addEventListener("click", () => {
+      if (adding.unknown) return;
+      const next = li.nextElementSibling || li.previousElementSibling;
+      li.remove();
+      const count = rows().length;
+      if (!count) { reset(); form.querySelector("[data-plan-count] [data-n]").focus(); return; }
+      form.querySelectorAll("[data-plan-count] [data-n]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.n) === count)));
+      dates();
+      next.querySelector("[data-plan-remove]").focus();  // not the name field, whose list would drop open
+    });
     return li;
   }
   function setCount(count) {
@@ -941,7 +953,7 @@ if (rxDialog) {
     return templates.filter((r) => !q || plainText(r.name).includes(q)).map((r) => ({
       label: r.name,
       on: linesOf(r.id).length > 0,
-      pick: () => { if (linesOf(r.id).length) takeOut(r); else putIn(r); readyInput.value = ""; ready.open(); },
+      pick: () => { if (linesOf(r.id).length) takeOut(r); else putIn(r); readyInput.value = ""; ready.close(); },  // closed, so the chosen one and its x show (Saged, 2026-11-27)
     }));
   });
 
@@ -1004,7 +1016,9 @@ if (rxDialog) {
     const rx = result.data.prescription;
     rxDialog.close();
     const li = el("li");
-    li.append(el("span", null, t("rx_number", { n: localDigits(rx.number) })));
+    const meds = el("bdi", null, rx.items.map((m) => [m.name, m.strength].filter(Boolean).join(" ")).join(" · "));
+    meds.dir = "auto";
+    li.append(meds);
     document.querySelector("[data-rx-list]").append(li);
     toast(t("rx_written", { n: localDigits(rx.number) }));
     if (rx.warnings && rx.warnings.length) {

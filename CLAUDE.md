@@ -60,4 +60,6 @@ python manage.py runserver
 - When the session gets long (many turns, big files or many tool calls), a task is finished, or the user says handoff / wrap up / new chat: rewrite `HANDOFF.md` at the project root (replace it, never add a second one), then say in one line that it's saved and to start a fresh session (`/clear` or a new chat).
 - Build it from this session only; no extra searches or file reads.
 - Sections, exactly: **Project** (one line + stack), **State now** (works / half-done / broken), **Decisions** (choice + reason, one line each), **Key paths** (files, commands, env names), **Next step** (one concrete action), **Open questions**.
-- Under ~400 words, bullet fragments, English, no history of how we got here. Write "unknown" instead of guessing. Never include passwords, keys or tokens.
+- Under ~800 words, bullet fragments, English, no history of how we got here. Write "unknown" instead of guessing. Never include passwords, keys or tokens.
+- Every open item keeps Saged's full details (what exactly he wants, his examples and wording), never a bare title, so he never has to explain it again.
+- Any rule or detail Saged explains goes into memory the same turn, not only into the handoff.

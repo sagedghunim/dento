@@ -481,6 +481,39 @@ class PhaseBTests(M2TestCase):
         again = booked
         self.assertIn(f'href="{url}"', self.doc.get(f"/visits/{again['id']}").content.decode())
 
+    def test_the_visit_summary_says_what_was_done_the_medicines_and_the_plan_without_prices(self):
+        from urllib.parse import parse_qs, urlsplit
+
+        filling = self.procedure("Composite filling, two surfaces")
+        r = call(self.doc, "POST", f"/api/v1/appointments/{self.visit['id']}/procedures",
+                 {"procedure_id": filling["id"], "tooth": 36})
+        self.assertEqual(r.status_code, 201, r.content)
+        r = call(self.doc, "POST", "/api/v1/prescriptions", {
+            "patient_id": self.patient, "appointment_id": self.visit["id"],
+            "items": [{"name": "Amoxicillin", "strength": "500mg", "dose": "كل 8 ساعات"}, {"name": "Brufen"}]})
+        self.assertEqual(r.status_code, 201, r.content)
+        url = f"/visits/{self.visit['id']}/whatsapp"
+        html = self.doc.get(f"/visits/{self.visit['id']}").content.decode()
+        self.assertIn(f'href="{url}"', html)
+        self.assertIn("Amoxicillin 500mg · Brufen", html)  # the screen lists the medicines, not "Prescription 1"
+        self.assertNotIn("استكمال العلاج", html)  # only "متابعة" (Saged, 2026-11-27)
+        r = self.doc.get(url)
+        self.assertEqual(r.status_code, 302, r.content)
+        text = parse_qs(urlsplit(r["Location"]).query)["text"][0]
+        self.assertIn("اللي اتعمل النهارده", text)
+        self.assertIn(filling["name_ar"], text)
+        self.assertIn("الضرس الأول تحت شمال", text)  # everyday words, no number (Saged, 2026-11-27)
+        self.assertNotIn("36", text)
+        self.assertNotIn("٣٦", text)
+        self.assertIn("- Amoxicillin 500mg: كل 8 ساعات", text)
+        self.assertIn("- Brufen", text)
+        self.assertIn("جلسة عصب تانية", text)
+        self.assertNotIn("ج.م", text)
+        self.assertNotRegex(text, str(filling["price"] // 100))  # never a price
+        self.assertEqual(self.desk.get(url).status_code, 403)  # the doctor's own visit only
+        self.assertEqual(self.a.client("owner").get(url).status_code, 404)
+        self.assertEqual(self.doc.get("/visits/999999/whatsapp").status_code, 404)
+
     def test_whatsapp_needs_a_phone_sessions_and_a_patient_the_member_sees(self):
         from django.test import Client
 

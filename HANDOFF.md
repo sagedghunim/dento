@@ -4,43 +4,40 @@
 Dento / Hamada multi-clinic platform v2: Django 6.1 + PostgreSQL 18 (sharded, raw SQL via core.sql, RLS), plain JS front end, Arabic RTL first.
 
 ## State now
-- Live on dento-jet (2026-11-27, commit ee51785, not pushed to GitHub): the doctor's ✕ on the booked line in the visit screen takes it off the bill, and "رجّعها" brings it back. Full panel + chief judge approved; full suite 897 OK.
-- Saged's complaints on the live visit screen (2026-11-27). These are NOT from ee51785, which only touched the booked line. Check each on the live site first:
-  1. Prescription dialog: a chosen medicine/ready prescription has no ✕ to remove it (`visit.html:247` `data-rx-chosen`, room.js).
-  2. Prescription pick lists (`combo-list` `#rx-ready-list`, `#rx-med-list`) don't scroll; can't reach lower items.
-  3. Sessions (next visits / plan): a picked session can't be removed; after removing, the session numbers must shift down.
-  5. After saving, the visit screen's prescription list shows "روشتة 45 / روشتة 49" (`visit.html:197`). Saged wants the medicines themselves listed (a ready prescription expands to its medicines), and the WhatsApp visit summary must send those medicine names, never "روشتة 49".
-  4. Wording: both "متابعة" and "استكمال العلاج" appear (po line ~3322). Saged wants only "متابعة".
-- Walk-in dialog (`_dialog_walkin.html`, `walkin.js`, `credit.js`): the doctor list shows only doctors with sessions today (`{% if g.sessions %}`). On a Friday only "طبيب المركز" shows, so `quote()` returns early (`walkin.js:201`): no price and no "عليه من قبل" money line.
+- Live on dento-jet (2026-11-27, commit 4ac6601, not pushed to GitHub). Full suite 896 OK (one old test updated to the new rule).
+  - Booked line: no ✕. Doctor records something else → it leaves the bill by itself (`billing.swap_rule`); back when that record goes; booked one recorded later → back at 0 (charged once). A record after the finish still alerts the owner.
+  - "داخل على: <service>" pill next to the patient name. Only "عميل جديد" for a new patient (the "متابع" pill is gone).
+  - Patient file: what the doctor did (no "اتغيّر من"). Owner alert: from→to + amount owed back; desk refunds via "مردود".
+- Saged's open visit-screen complaints (not done yet):
+  1. Prescription dialog: a chosen medicine/ready prescription has no ✕ (`visit.html` `data-rx-chosen`, room.js).
+  2. Prescription pick lists (`#rx-ready-list`, `#rx-med-list`) don't scroll.
+  3. Sessions: a picked session can't be removed; the numbers must shift down after a removal.
+  4. Wording: only "متابعة", never "استكمال العلاج" (po ~3322).
+  5. The visit-screen prescription list shows "روشتة 45". It should list the medicines, and the WhatsApp summary must send medicine names.
+- Walk-in: only doctors with sessions today are listed; on Friday only "طبيب المركز", so `quote()` returns early (`walkin.js:201`).
 
 ## Decisions
-- Changing the booked line is doctor-only (needs procedures.record). The desk sees the result as credit and is told "ارجع للدكتور".
-- "Back to waiting" is refused while the booked line is off. Saged didn't ask for this; offer to remove it if he objects.
+- The booked line changes automatically from what the doctor records. A booked consultation keeps `consultation_free_with_procedure`.
+- "Back to waiting" is allowed again while the line is off.
+- A fixed discount bigger than what is left: the line silently stays (the desk lowers the discount).
 
 ## Key paths
-- Booked line: `v2/billing/services.py` (`remove_service`, `give_back`, `refund`), `v2/scheduling/services.py` (change_status finish, `undo`), `v2/clinical/services.py` (`require_done`), `v2/billing/test_change_service.py`
-- Quote: `v2/scheduling/selectors.py:393` (`quote`, needs a doctor)
+- `v2/billing/services.py` (`swap_rule`, `_set_removed`, `tell_service_over`), `v2/clinical/services.py` (record/remove_procedure), `v2/billing/test_change_service.py`
 - Arabic: `v2/locale/ar/LC_MESSAGES/django.po` (CRLF), then `manage.py compile_translations`
-- Tests: `cd v2; export PATH=/c/work/pgsql/bin:$PATH PSYCOPG_IMPL=python; .venv/Scripts/python.exe manage.py test --noinput --failfast -v 1` (~10 min, run in background)
-- Deploy: the deploy script named in memory `deploy-is-manual`; then open https://dento-jet.vercel.app in Brave.
+- Tests: `cd v2; export PATH=/c/work/pgsql/bin:$PATH PSYCOPG_IMPL=python; .venv/Scripts/python.exe manage.py test --noinput -v 1` (~8 min, background, never two at once)
+- Deploy: the script in memory `deploy-is-manual` (archives main, so commit first); then open https://dento-jet.vercel.app in Brave.
 
 ## Next step
-0. FIRST, Saged's redesign of the booked line (2026-11-27, money → full panel), once he confirms the plan:
-   - Remove the ✕ / "رجّعها" on the booked line (visit.html booked `<li>`, room.js `[data-booked]` block, `remove_service` route).
-   - Automatic instead: the doctor records a procedure other than the booked one → the booked line drops off the bill. All procedures removed → it comes back. A booked consultation keeps the existing `consultation_free_with_procedure` switch.
-   - Top of the visit screen next to the name: "داخل على: <booked service>".
-   - The "متابع" pill (`visit.html:14`, msgid "Returning") means "came before, not new": Saged finds it unclear. Reword or drop it, as he decides.
-   - Patient file: show what the doctor did, with no "اتغيّر من X لـ Y" sentence.
-1. Then fix Saged's 4 visit-screen complaints above (check each live first, explain in plain Egyptian Arabic, then fix). Then do the walk-in points once he says OK (asked, no answer yet):
-1. The money line ("عليه من قبل 240 + الكشف 300 = خدي 540") shows as soon as a patient is picked, even with no doctor.
-2. The service price shows next to the service when picked.
-3. The amount field stays empty; the secretary types it (today it autofills).
-4. The walk-in doctor list shows all doctors, even off their hours.
+Fix Saged's 5 visit-screen complaints above (check each live, explain in plain Egyptian Arabic, then fix).
 
 ## Open questions
-- Redesign: keep the owner's alert when money is owed back after a change? unknown
-- Walk-in points 1-4: waiting for Saged's OK.
-- Visit-summary WhatsApp button (approved, not built): remove the "ابعت الخطة واتساب" icon; add "ابعت ملخص الزيارة للمريض" at the end of the visit screen → wa.me with what was done today, the prescription and the plan, names only.
-- Chief judge follow-ups: store the booked name at removal; block removing the last procedure after the finish while the line is off; use pick() for names; add a test for give_back on a bill whose deposit was fully refunded.
-- Small deferred items: "خليها 0"; over sentence shown twice; a credit-only booking opening the cash shift.
-- Fixed deposit = the smaller of the fixed amount and the fee? unknown
+- Walk-in points, waiting for Saged's OK:
+  1. Money line without a doctor.
+  2. Price next to the service.
+  3. Amount field empty.
+  4. All doctors listed.
+- Visit-summary WhatsApp button (approved, not built).
+- Deferred:
+  - The deposit stays 0 after an off/on cycle.
+  - require_done's messages still say "bring it back".
+  - The set_consult_only service_removed check is dead code.

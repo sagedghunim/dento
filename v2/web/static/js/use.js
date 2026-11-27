@@ -1,5 +1,5 @@
 // What the visit uses from stock (Saged, 2026-11-25). A recorded procedure brings its materials in as lines; every
-// line has a quantity that goes up or down and an X; the field under them drops the section's items with what is left,
+// line has a quantity that goes up or down and an X; the field under them drops the section's items (no stock count: Saged, 2026-11-27),
 // and every letter filters them. Nothing is sent from here: "Done with this visit" (room.js) reads the lines through
 // card.useLines() and the finish takes them off the stock in its own transaction. Until then the list is kept in this
 // tab, so a reload loses nothing. Stock only: never the bill.
@@ -36,7 +36,6 @@ if (stock && card) {
     if (text.split(/[\s(),/%-]+/).some((w) => w.startsWith(q))) return 1;
     return q.length === 1 ? -1 : 2;  // one letter: names or words that start with it
   }
-  const left = (item) => t("use_left", { n: localDigits(item.quantity), unit: item.unit });
 
   // --- the lines ---
   const rowOf = (itemId) => linesEl.querySelector(`[data-item-id="${itemId}"]`);
@@ -52,7 +51,7 @@ if (stock && card) {
       const name = el("span", "use-name");
       const bdi = el("bdi", null, item.name);
       bdi.dir = "auto";
-      name.append(bdi, el("small", "muted", ` · ${item.unit} · ${left(item)}`));
+      name.append(bdi, el("small", "muted", ` · ${item.unit}`));  // no "N left" (Saged, 2026-11-27)
       const field = el("input");
       field.dir = "ltr";
       field.inputMode = "numeric";
@@ -151,7 +150,7 @@ if (stock && card) {
     const found = [];
     for (const item of items.values()) {
       const r = rank(plain(item.name), q);
-      if (r >= 0) found.push([r, { item, low: item.quantity <= 0 }]);
+      if (r >= 0) found.push([r, { item }]);
     }
     return found.sort((a, b) => a[0] - b[0]).slice(0, 60).map(([, o]) => o);  // a few hundred items: keep typing
   }
@@ -180,7 +179,7 @@ if (stock && card) {
       li.setAttribute("aria-selected", "false");
       const name = el("bdi", null, o.item.name);
       name.dir = "auto";
-      li.append(name, el("small", o.low ? "use-side use-out" : "use-side", left(o.item)));
+      li.append(name);
       li.addEventListener("mousedown", (event) => event.preventDefault());  // the field keeps the focus
       li.addEventListener("click", () => choose(o));
       return li;

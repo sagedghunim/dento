@@ -182,13 +182,15 @@ if (saveBar) {
     updateBar();
     if (current != null && sent.includes(current)) loadHistory(false);
     toast(t("teeth_saved", { n: localDigits(sent.length) }));
-    // The findings go into the visit's notes by themselves (Saged, 2026-11-24): "Tooth 36: Caries (O M) · note".
+    // The findings go into the visit's notes by themselves (Saged, 2026-11-24).
     if (data.appointment_id) {
       const lines = body.teeth.map((item) => {
         let what = labels[item.condition] || item.condition;
         if (item.surfaces && item.surfaces.length) what += ` (${item.surfaces.join(" ")})`;
         if (item.note) what += ` · ${item.note}`;
-        return t("tooth_note_line", { n: localDigits(item.tooth), what });
+        // The medical name and the number, e.g. "الطاحن الأول السفلي الأيسر (36): تسوس" (Saged, 2026-11-27).
+        const name = (data.tooth_names || {})[item.tooth] || t("tooth_n", { n: localDigits(item.tooth) });
+        return `${name}: ${what}`;
       });
       window.dispatchEvent(new CustomEvent("hamada:teeth-noted", { detail: { lines } }));
     }

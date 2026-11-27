@@ -19,7 +19,7 @@ from core import paging, sql
 from core.api import page
 from core.errors import ApiError
 
-from . import places
+from . import places, tooth_names
 from .http import clinic_page, fragment
 
 HISTORY_PAGE = 20
@@ -144,6 +144,7 @@ def chart_context(ctx, patient, visit=None):
         "teeth": {t["tooth"]: {"condition": t["condition"], "surfaces": t["surfaces"], "note": t["note"],
                                "recorded": bool(t["id"])} for t in data["teeth"]},
         "done": sorted(done), "procedures": procedures, "plan_items": open_items,
+        "tooth_names": tooth_names.all_medical(),  # the notes say the medical name and the number (Saged, 2026-11-27)
     }
     return {
         "ctx": ctx, "patient": patient, "visit": visit,

@@ -7,10 +7,13 @@ Opening Today or the home page while a visit is open comes back here (`open_visi
 action again; hiding a button protects nothing.
 """
 
-from django.http import HttpResponse
+from urllib.parse import quote
+
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET
 
@@ -23,6 +26,7 @@ from core.errors import ApiError
 from core.i18n import pick
 
 from . import format as fmt
+from . import tooth_names
 from . import teeth
 from .http import clinic_page, fragment
 
@@ -225,3 +229,56 @@ def visit_chart(request, ctx, appointment_id):
     patient = {"id": visit["patient"]["id"], "full_name": visit["patient"]["name"], "file_no": visit["patient"]["file_no"]}
     record_access(ctx, patient["id"], AuditAccess.Action.HISTORY)
     return HttpResponse(render_to_string("web/_chart.html", teeth.chart_context(ctx, patient, visit), request=request))
+
+
+def summary_text(ctx, name, procedures, prescriptions, sessions):
+    """The visit summary the patient gets on WhatsApp (Saged, 2026-11-27): what was done today, the prescription's
+    medicines and the coming sessions. Never a price."""
+    from .followup_pages import session_lines
+
+    lines = [_("Hello %(name)s, this is a summary of your visit today at %(clinic)s:") % {
+        "name": name, "clinic": ctx.clinic.name}]
+    if procedures:
+        lines += ["", _("What we did today:")]
+        for p in procedures:
+            what = pick(p["name_ar"], p["name_en"])
+            if p["tooth"]:
+                what = f"{what} - {tooth_names.plain(p['tooth'])}"
+            lines.append(f"- {what}")
+    if prescriptions:
+        lines += ["", _("Your prescription:")]
+        for m in prescriptions:
+            what = " ".join(filter(None, [m["name"], m["strength"]]))
+            lines.append(f"- {what}: {m['dose']}" if m["dose"] else f"- {what}")
+    if sessions:
+        lines += ["", _("Your coming sessions:"), *session_lines(ctx, sessions)]
+    return "\n".join(lines)
+
+
+@require_GET
+@page(perm=NOTE_CODE)
+@clinic_page
+def whatsapp_summary(request, ctx, appointment_id):
+    """GET /visits/<id>/whatsapp: on to wa.me with the visit summary written out, built at the tap. 404 for a visit
+    that isn't this doctor's own, or a patient with no usable phone."""
+    from clinical import followups
+    from clinical.selectors import visit_procedures
+
+    visit = _own_visit(ctx, appointment_id) if appointment_id < 2**63 else None
+    patient = visit and sql.row(ctx, 'SELECT full_name, phone FROM "patients_patient" WHERE clinic_id = %s AND id = %s',
+                                [ctx.clinic_id, visit["patient"]["id"]])
+    number = fmt.whatsapp(patient[1]) if patient else ""
+    if not number:
+        return render(request, "web/not_found.html", {"ctx": ctx}, status=404)
+    patient_id = visit["patient"]["id"]
+    medicines = sql.dicts(ctx, """
+        SELECT i.name, i.strength, i.dose FROM "clinical_prescription" r
+          JOIN "clinical_prescription_item" i ON i.clinic_id = r.clinic_id AND i.prescription_id = r.id
+         WHERE r.clinic_id = %s AND r.appointment_id = %s ORDER BY r.id, i.position""", [ctx.clinic_id, visit["id"]])
+    _patient, sessions = followups.plan_sessions(ctx, patient_id)
+    text = summary_text(ctx, patient[0], visit_procedures(ctx, visit["id"]), medicines, sessions)
+    record_access(ctx, patient_id, AuditAccess.Action.EXPORT)  # the summary leaves the system
+    response = HttpResponseRedirect(f"https://wa.me/{number}?text={quote(text)}")
+    response["Cache-Control"] = "no-store"
+    response["Referrer-Policy"] = "no-referrer"
+    return response
