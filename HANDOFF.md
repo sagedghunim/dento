@@ -4,31 +4,43 @@
 Dento / Hamada multi-clinic platform v2: Django 6.1 + PostgreSQL 18 (sharded, raw SQL via core.sql, RLS), plain JS front end, Arabic RTL first.
 
 ## State now
-- Live on dento-jet (2026-11-27, commit 4ac6601, not pushed to GitHub). Full suite 896 OK (one old test updated to the new rule).
-  - Booked line: no ✕. Doctor records something else → it leaves the bill by itself (`billing.swap_rule`); back when that record goes; booked one recorded later → back at 0 (charged once). A record after the finish still alerts the owner.
-  - "داخل على: <service>" pill next to the patient name. Only "عميل جديد" for a new patient (the "متابع" pill is gone).
-  - Patient file: what the doctor did (no "اتغيّر من"). Owner alert: from→to + amount owed back; desk refunds via "مردود".
-- Saged's open visit-screen complaints (not done yet):
-  1. Prescription dialog: a chosen medicine/ready prescription has no ✕ (`visit.html` `data-rx-chosen`, room.js).
-  2. Prescription pick lists (`#rx-ready-list`, `#rx-med-list`) don't scroll.
-  3. Sessions: a picked session can't be removed; the numbers must shift down after a removal.
-  4. Wording: only "متابعة", never "استكمال العلاج" (po ~3322).
-  5. The visit-screen prescription list shows "روشتة 45". It should list the medicines, and the WhatsApp summary must send medicine names.
-- Walk-in: only doctors with sessions today are listed; on Friday only "طبيب المركز", so `quote()` returns early (`walkin.js:201`).
+- Live on dento-jet (2026-11-27, commit 7f41652, not pushed to GitHub). Full suite 898 OK.
+- Done this session, verified in Brave at 1280px and 390px:
+  - Every pick list scrolls and stays open while scrolling: procedures, plan, ready prescription, medicines, consumption. The fix was `mousedown` preventDefault on the list in `picker()` (room.js).
+  - The chosen ready prescription shows its ✕ (the list closes after the pick).
+  - A plan session can be removed (✕ on each row). The rows renumber and the count chip updates.
+  - Plan wording: only "متابعة"; "استكمال العلاج" is gone.
+  - The visit-screen prescription list shows the medicine names joined with " · ".
+  - New button "ابعت ملخص الزيارة واتساب" (`/visits/<id>/whatsapp`, the doctor's own visit only). The message has what was done today, the medicines with their doses, and the coming sessions, with no prices.
+  - Consumption card: name + unit only, never "فاضل N".
+  - Teeth by name (`v2/web/tooth_names.py`):
+    - Notes from the dental chart use the medical name + number, e.g. "الطاحن الأول السفلي الأيسر (36): …". The map is passed in the chart config as `tooth_names`.
+    - Patient messages (WhatsApp summary and WhatsApp plan) use everyday words with no number, e.g. "الضرس الأول تحت شمال" or "الضرس الصغير الأول فوق يمين".
+- Walk-in:
+  - Only doctors with sessions today are listed.
+  - On Friday only "طبيب المركز" shows, so `quote()` returns early (`walkin.js:201`).
 
 ## Decisions
-- The booked line changes automatically from what the doctor records. A booked consultation keeps `consultation_free_with_procedure`.
-- "Back to waiting" is allowed again while the line is off.
-- A fixed discount bigger than what is left: the line silently stays (the desk lowers the discount).
+- Booked line: it changes automatically from what the doctor records; no ✕.
+- Tooth names:
+  - Notes use medical terms + the Western-digit number.
+  - The patient gets everyday Egyptian words, no number.
+  - Milk teeth add "اللبني".
+- The visit summary is sent from the doctor's screen. The desk and the owner can't open it (403/404). Each send is logged as an EXPORT access.
 
 ## Key paths
-- `v2/billing/services.py` (`swap_rule`, `_set_removed`, `tell_service_over`), `v2/clinical/services.py` (record/remove_procedure), `v2/billing/test_change_service.py`
-- Arabic: `v2/locale/ar/LC_MESSAGES/django.po` (CRLF), then `manage.py compile_translations`
-- Tests: `cd v2; export PATH=/c/work/pgsql/bin:$PATH PSYCOPG_IMPL=python; .venv/Scripts/python.exe manage.py test --noinput -v 1` (~8 min, background, never two at once)
-- Deploy: the script in memory `deploy-is-manual` (archives main, so commit first); then open https://dento-jet.vercel.app in Brave.
+- `v2/web/visit_pages.py` (`summary_text`, `whatsapp_summary`)
+- `v2/web/followup_pages.py` (`session_lines`)
+- `v2/web/tooth_names.py`
+- `v2/web/teeth.py` (`chart_context`)
+- `v2/web/static/js/room.js`, `teeth.js`, `use.js`
+- Arabic strings: `v2/locale/ar/LC_MESSAGES/django.po` (CRLF line endings), then run `manage.py compile_translations`. `web.tests.CatalogueTests` fails on any missing or unused string.
+- Tests: `cd v2; export PATH=/c/work/pgsql/bin:$PATH PSYCOPG_IMPL=python; .venv/Scripts/python.exe manage.py test --noinput -v 1` (about 8 min; run it in the background, never two at once).
+- Local server: 127.0.0.1:8002 runs with `--noreload`, so restart it after Python changes.
+- Deploy: the script in memory `deploy-is-manual` (it archives main, so commit first). Then open https://dento-jet.vercel.app in Brave.
 
 ## Next step
-Fix Saged's 5 visit-screen complaints above (check each live, explain in plain Egyptian Arabic, then fix).
+Ask Saged to try the live visit screen, including the new tooth names and the WhatsApp summary. Then remind him of the feature shortlist (memory `remind-feature-shortlist`: B, stopped midway + wa.me; then A, plan on WhatsApp).
 
 ## Open questions
 - Walk-in points, waiting for Saged's OK:
@@ -36,7 +48,6 @@ Fix Saged's 5 visit-screen complaints above (check each live, explain in plain E
   2. Price next to the service.
   3. Amount field empty.
   4. All doctors listed.
-- Visit-summary WhatsApp button (approved, not built).
 - Deferred:
   - The deposit stays 0 after an off/on cycle.
   - require_done's messages still say "bring it back".
