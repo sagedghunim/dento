@@ -158,6 +158,9 @@ def book(ctx, request, deltas=None):
         elif qty > limit:
             raise ApiError("invalid", _("Enter a count from 1 to %(max)s.") % {"max": limit}, fields={"qty": "range"})
     fee *= qty
+    # More procedures booked with it (Saged, 2026-11-27): each its own line on the one bill, the fee their total.
+    extras = rules.booked_extras(ctx, request.get("more"), service.id)
+    fee += rules.extras_total(extras)
     if is_deposit and clinic_settings.deposit_percent(clinic):
         deposit = clinic_settings.deposit(clinic, fee)  # a percent of this visit's fee (Saged, 2026-11-19)
         if not deposit:
@@ -201,6 +204,7 @@ def book(ctx, request, deltas=None):
             is_extra=is_extra,
             status="waiting" if request["arrive"] else "booked", source=request["source"], fee=fee,
             is_follow_up=is_follow_up, is_new=not has_arrived, note=request["note"], visit_price=visit_price, qty=qty,
+            extras=extras,
             continues_id=continues_id, course_no=course_no,
             arrived_at=now if request["arrive"] else None, created_at=now, created_by_id=ctx.membership_id,
             updated_at=now, updated_by_id=ctx.membership_id)
@@ -212,7 +216,7 @@ def book(ctx, request, deltas=None):
     invoice = None
     if money is not None:
         locked = {"id": appointment.id, "patient_id": patient["id"], "service_id": service.id, "fee": fee,
-                  "service_name": service.name, "qty": qty}
+                  "service_name": service.name, "qty": qty, "extras": extras}
         invoice = billing.pay_booking(ctx, money, locked, invoice_number, patient["id"], payment["method"], today,
                                       shift_id, doctor.doctor_id, service.section_id)
     if request.get("follow_up_id") is not None:
@@ -232,7 +236,7 @@ def book(ctx, request, deltas=None):
         "ends_at": ends_at, "is_extra": is_extra, "source": request["source"], "fee": fee, "is_follow_up": is_follow_up,
         "is_new": not has_arrived, "auto_closed": False, "note": request["note"], "arrived_at": appointment.arrived_at,
         "visit_price": visit_price, "qty": qty, "continues_id": continues_id, "course_no": course_no,
-        "called_at": None, "finished_at": None, "cancelled_at": None, "cancel_reason": "", "created_at": now,
+        "extras": extras, "called_at": None, "finished_at": None, "cancelled_at": None, "cancel_reason": "", "created_at": now,
         "doctor_id": doctor.doctor_id,
         "patient_id": patient["id"], "patient_name": patient["full_name"], "patient_phone": patient["phone"],
         "patient_file_no": patient["file_no"], "service_id": service.id, "service_name": service.name,
@@ -405,13 +409,13 @@ def change_status(ctx, appointment_id, action, seen, *, reason="", payment=None,
                            "RETURNING id, status, day, doctor_id, patient_id, service_id, fee, is_follow_up, "
                            '(SELECT name FROM "clinics_service" s WHERE s.clinic_id = "scheduling_appointment".clinic_id '
                            'AND s.id = "scheduling_appointment".service_id), section_id, arrived_at, called_at, '
-                           "finished_at, visit_price, qty", params)
+                           "finished_at, visit_price, qty, extras", params)
     if changed is None:
         return _unchanged(ctx, appointment_id, action, target, today,
                           with_payment=payment is not None or earlier is not None or next_visit is not None or bool(uses))
     appointment = dict(zip(("id", "status", "day", "doctor_id", "patient_id", "service_id", "fee", "is_follow_up",
-                            "service_name", "section_id", "arrived_at", "called_at", "finished_at", "visit_price", "qty"),
-                           changed))
+                            "service_name", "section_id", "arrived_at", "called_at", "finished_at", "visit_price", "qty",
+                            "extras"), changed))
     day, doctor_id = appointment["day"], appointment["doctor_id"]
     deltas = Deltas().clinic_day(day)
     if action == "arrive":
@@ -689,8 +693,9 @@ def mark_no_show(ctx, appointment_id, seen):
     day, doctor_id, service_id = changed
     record_change(ctx, "appointment.no_show", "appointment", appointment_id,
                   before={"status": "booked"}, after={"status": "no_show"})
-    # A visit that didn't happen charges no visit fee: a deposit taken with the booking stays, and nothing is owed.
-    billing.set_visit_line(ctx, appointment_id, service_id, 0, "no_show")
+    # A visit that didn't happen charges no visit fee: a deposit taken with the booking stays, and nothing is owed;
+    # more paid than the deposit is charged until it goes back (billing.settle_no_show, Saged, 2026-11-27).
+    billing.settle_no_show(ctx, appointment_id, service_id, "no_show")
     deltas = Deltas().doctor_day(day, doctor_id, no_shows=1).clinic_day(day)
     deltas.write_doctors(ctx)
     return deltas.write_clinics(ctx)[day]
@@ -709,7 +714,7 @@ def undo_no_show(ctx, appointment_id, seen):
     try:
         changed = sql.row(ctx, 'UPDATE "scheduling_appointment" SET status = %s, updated_at = %s, updated_by_id = %s '
                                "WHERE clinic_id = %s AND id = %s AND status = 'no_show' AND day = %s "
-                               "AND NOT auto_closed RETURNING day, doctor_id, service_id, fee",
+                               "AND NOT auto_closed RETURNING day, doctor_id, service_id, fee, extras",
                           ["booked", timezone.now(), ctx.membership_id, ctx.clinic_id, appointment_id, today])
     except IntegrityError as error:
         if _constraint(error) in SLOT_CONSTRAINTS:
@@ -726,7 +731,8 @@ def undo_no_show(ctx, appointment_id, seen):
         if status == "no_show" and day != today:
             raise _only_today()
         raise ApiError("status_changed", _("This visit's status changed meanwhile."), 409, fields={"status": status})
-    day, doctor_id, service_id, fee = changed
+    day, doctor_id, service_id, fee, extras = changed
+    extras = rules.as_extras(extras)
     # Booked again only if no other open visit took its place meanwhile (Saged, 2026-11-17).
     patient = sql.dicts(ctx, 'SELECT p.id, p.full_name FROM "patients_patient" p JOIN "scheduling_appointment" a '
                              "ON a.clinic_id = p.clinic_id AND a.patient_id = p.id WHERE a.clinic_id = %s AND a.id = %s",
@@ -735,7 +741,9 @@ def undo_no_show(ctx, appointment_id, seen):
     record_change(ctx, "appointment.undo_no_show", "appointment", appointment_id,
                   before={"status": "no_show"}, after={"status": "booked"})
     if fee:
-        billing.set_visit_line(ctx, appointment_id, service_id, fee, "undo_no_show", only_from=0)  # the fee is back
+        # The fee is back, after any refund; the more procedures booked with it each get their own price back.
+        billing.set_visit_line(ctx, appointment_id, service_id, fee - rules.extras_total(extras), "undo_no_show",
+                               extras=[(e["service_id"], e["amount"]) for e in extras or ()])
     deltas = Deltas().doctor_day(day, doctor_id, no_shows=-1).clinic_day(day)
     deltas.write_doctors(ctx)
     return deltas.write_clinics(ctx)[day]
@@ -781,13 +789,15 @@ def _recheck_follow_up(ctx, appointment):
     eligible = eligible and not goes_on  # a visit of a treatment that goes on is charged in full (Saged, 2026-11-22)
     service = rules.ServiceInfo(appointment["service_id"], "", kind, price, follow_price if follow_active else None)
     fee, is_follow_up = rules.fee_for(service, eligible, appointment.get("visit_price") or "")
-    fee *= appointment.get("qty") or 1
+    booked = rules.extras_total(appointment.get("extras"))  # the more procedures booked with it keep their prices
+    fee = fee * (appointment.get("qty") or 1) + booked
     if (fee, is_follow_up) != (appointment["fee"], appointment["is_follow_up"]):
         if has_invoice:
             invoice = billing.open_invoice(ctx, appointment["id"])
             only_deposit = invoice is not None and 0 < invoice["deposit"] and invoice["paid"] <= invoice["deposit"]
             if fee != appointment["fee"] and not (only_deposit and billing.set_visit_line(
-                    ctx, appointment["id"], appointment["service_id"], fee, "arrival", only_from=appointment["fee"])):
+                    ctx, appointment["id"], appointment["service_id"], fee - booked, "arrival",
+                    only_from=appointment["fee"] - booked)):
                 return
             if fee == appointment["fee"] and not only_deposit:
                 return
@@ -932,7 +942,7 @@ def walk_in(ctx, request):
         "patient_id": request["patient_id"], "new_patient": request["new_patient"], "doctor_id": doctor_id,
         "service_id": service_id, "day": today, "starts_at": None, "extra": False, "arrive": True, "walk_in": True,
         "source": "clinic", "note": request["note"], "payment": request["payment"], "qty": request.get("qty") or 1,
-        "continues_id": request.get("continues_id"),
+        "more": request.get("more"), "continues_id": request.get("continues_id"),
         "confirm_other_doctor": request.get("confirm_other_doctor", False)})
     return appointment, version, waiting_ahead(ctx, appointment)
 

@@ -3,7 +3,7 @@
 // /appointments/walk-in books today at the next turn, marked arrived, under one key until a definite answer.
 import { errorMessage, fetchText, get, isOk } from "./api.js";
 import { hideConflict, patientFrom, patientMeta, showConflict } from "./book.js";
-import { countOf, courseOf, courseService, loadCourses, showCount, Submitter, wireFamilies, el, openDialog, parseFragment, wireClose } from "./dialogs.js";
+import { countOf, courseOf, courseService, feeSum, loadCourses, showCount, Submitter, wireFamilies, wireMore, el, openDialog, parseFragment, wireClose } from "./dialogs.js";
 import { localDigits, moneyText, parsePiastres } from "./numbers.js";
 import { moneyBox } from "./credit.js";
 import { initNewPatient } from "./newpatient.js";
@@ -107,6 +107,7 @@ export function initWalkIn({ onBooked } = {}) {
   // How many (Saged, 2026-11-19, 2026-11-22): by the service's unit (teeth, quadrants, jaws); none for a cleaning.
   const qtyBox = form.querySelector("[data-qty-box]");
   const qty = () => countOf(qtyBox);
+  const more = wireMore(form, () => quote());  // more procedures in the one visit (Saged, 2026-11-27)
   // The main services (Saged, 2026-11-22): the consultation always shows, a main service's kinds once it is picked.
   const families = wireFamilies(form, field("service"));
   // The consultation as the first chip (Saged, 2026-11-23): picked by default, pressed while it is the service.
@@ -202,12 +203,19 @@ export function initWalkIn({ onBooked } = {}) {
     let url = `/api/v1/appointments/quote?doctor=${doctor}&service=${service}&day=${encodeURIComponent(config().today)}`;
     if (patient) url += `&patient=${patient.id}`;
     if (patient && courseOf(dialog)) url += "&continues=1";
+    const extras = more.items();
+    if (extras.length && !more.twice(service)) url += `&more=${extras.map((m) => `${m.service_id}:${m.qty}`).join(",")}`;
     const result = await get(url);
     if (seq !== quoteSeq) return;
     if (!isOk(result)) { fee.textContent = ""; return; }
-    lastFee = result.data.fee == null ? null : result.data.fee * qty();
+    const own = result.data.fee == null ? null : result.data.fee * qty();
+    const moreFees = result.data.more_fees || [];
+    lastFee = own == null ? null : own + moreFees.reduce((a, b) => a + b, 0);
     // No fee line for someone without money.view: the quote carries no amount (Saged, 2026-11-16).
-    fee.textContent = lastFee == null ? "" : t(result.data.is_follow_up ? "fee_follow_up" : "fee", { amount: moneyText(lastFee) });
+    const name = field("service").selectedOptions[0] ? field("service").selectedOptions[0].textContent.trim() : "";
+    fee.textContent = lastFee == null ? "" : moreFees.length
+      ? feeSum(t, moneyText, { name, qty: qty(), amount: own }, more.names().map((m, i) => ({ ...m, amount: moreFees[i] })), lastFee)
+      : t(result.data.is_follow_up ? "fee_follow_up" : "fee", { amount: moneyText(lastFee) });
     // The fee, plus what is owed from before, less the credit the patient holds (Saged, 2026-11-24).
     money.set(result.data, lastFee);  // also fills an untouched amount
   }
@@ -229,6 +237,7 @@ export function initWalkIn({ onBooked } = {}) {
     if (field("doctor").value) out.doctor_id = Number(field("doctor").value);
     if (field("service").value) out.service_id = Number(field("service").value);
     if (qty() > 1) out.qty = qty();
+    if (more.items().length) out.more = more.items();
     // A free follow-up has nothing to collect, unless the patient owes from before.
     if (field("collect") && field("collect").checked && (lastFee !== 0 || money.owes())) {
       out.payment = { amount: parsePiastres(field("amount").value), method: form.querySelector('[name="method"]:checked').value };
@@ -239,6 +248,7 @@ export function initWalkIn({ onBooked } = {}) {
   function check(b) {
     if (!b.patient_id && !b.new_patient) return t("need_patient");
     if (b.new_patient) { const missing = np.problem(b.new_patient); if (missing) return missing; }
+    if (b.more && more.twice(b.service_id)) return t("more_twice");
     if (b.payment && b.payment.amount == null) return t("bad_amount");
     if (b.payment) return money.problem(b.payment);
     return "";
@@ -272,6 +282,7 @@ export function initWalkIn({ onBooked } = {}) {
     families.reset();
     if (submitter.holdsUnknown()) { openDialog(dialog, opener); return; }  // never a new key over an unknown one
     form.reset();
+    more.reset();
     submitter.reset();
     results.replaceChildren();
     searchStatus.textContent = "";

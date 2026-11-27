@@ -12,7 +12,7 @@
           {% if patient.sex == "m" %}<span>{% translate "Male" %}</span>{% elif patient.sex == "f" %}<span>{% translate "Female" %}</span>{% endif %}
           <span>{% translate "File" %} {{ patient.file_no|num }}</span>
           {# What the patient came for, where the doctor sees it first (Saged, 2026-11-27). #}
-          <span class="pill teal">{% translate "Came for:" %} <bdi dir="auto">{{ visit.service.name }}</bdi>{% if visit.qty > 1 %} × {{ visit.qty|digits }}{% endif %}</span>
+          <span class="pill teal">{% translate "Came for:" %} <bdi dir="auto">{{ visit.service.name }}</bdi>{% if visit.qty > 1 %} × {{ visit.qty|digits }}{% endif %}{% for e in visit.extras %} + <bdi dir="auto">{{ e.name }}</bdi>{% if e.qty > 1 %} × {{ e.qty|digits }}{% endif %}{% endfor %}</span>
           {% if visit.is_new %}<span class="pill new">{% translate "New client" %}</span>{% endif %}{# no word for one who came before (Saged, 2026-11-27) #}
         </p>
       </div>
@@ -107,6 +107,7 @@
     <ul class="proc-list bill" aria-label="{% translate "Done today" %}">
       {# The booked line goes off the bill by itself when the doctor records something else (Saged, 2026-11-27). #}
       <li class="bill-fee" data-booked{% if config.service_removed %} hidden{% endif %}><span class="proc-what"><bdi dir="auto">{{ visit.service.name }}</bdi>{% if visit.qty > 1 %} × {{ visit.qty|digits }}{% endif %}</span>{% if perms.money %}<span class="num">{{ bill.fee|money }}</span>{% endif %}</li>
+      {% for e in bill.extras %}<li class="bill-fee" data-booked-extra><span class="proc-what"><bdi dir="auto">{{ e.name }}</bdi>{% if e.qty > 1 %} × {{ e.qty|digits }}{% endif %}</span>{% if perms.money %}<span class="num">{{ e.amount|money }}</span>{% endif %}</li>{% endfor %}
     </ul>
     <ul class="proc-list bill" data-procedures{% if perms.record %} data-removable{% endif %}>
       {% for p in record.procedures %}<li data-record="{{ p.id }}"><span class="proc-what"><bdi dir="auto">{{ p.name }}</bdi>{% if p.tooth %} · {% translate "Tooth" %} {{ p.tooth|digits }}{% endif %}{% if p.qty > 1 %} × {{ p.qty|digits }}{% endif %}</span>{% if perms.money %}<span class="num">{{ p.amount|money }}</span>{% endif %}{% if perms.record %}<button type="button" class="icon-btn danger-icon" data-remove-record aria-label="{% translate "Remove" %}: {{ p.name }}" title="{% translate "Remove" %}"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>{% endif %}</li>{% endfor %}

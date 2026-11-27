@@ -94,6 +94,9 @@ class Appointment(models.Model):
     # How many of a procedure service this booking is for (Saged, 2026-11-19): three fillings on three teeth.
     # The fee is the service's price times it; a consultation or follow-up is always 1.
     qty = models.PositiveSmallIntegerField(default=1, db_default=1)
+    # More procedures booked with this visit (Saged, 2026-11-27): [{service_id, name, qty, amount}], each its own line
+    # on the one bill. `fee` is the whole visit's: the first service's fee plus these amounts (rules.extras_total).
+    extras = models.JSONField(default=list, db_default=models.Value([], output_field=models.JSONField()), blank=True)
     # The slot index reads only this column, so status changes stay HOT updates (design 4.4).
     holds_slot = models.GeneratedField(
         expression=Q(starts_at__isnull=False, is_extra=False) & ~Q(status__in=["cancelled", "no_show"]),

@@ -6,7 +6,7 @@
 // booking moves straight to the next one; "skip" passes one over. Each booking carries its follow-up's id, so the
 // server links the two in the one request, and a resend (the same key) or a second person can't book it twice.
 import { errorMessage, fetchText, get, isOk } from "./api.js";
-import { countOf, courseOf, courseService, loadCourses, showCount, Submitter, wireFamilies, When, closeDialog, el, openDialog, openPrintTab, parseFragment, receiptUrl, wireClose } from "./dialogs.js";
+import { countOf, courseOf, courseService, feeSum, loadCourses, showCount, Submitter, wireFamilies, wireMore, When, closeDialog, el, openDialog, openPrintTab, parseFragment, receiptUrl, wireClose } from "./dialogs.js";
 import { amountInput, clockParts, localDigits, moneyText, parsePiastres, phoneText } from "./numbers.js";
 import { initNewPatient } from "./newpatient.js";
 import { t } from "./strings.js";
@@ -275,6 +275,11 @@ export function initBook({ onBooked, defaults } = {}) {
   const qtyBox = form.querySelector("[data-qty-box]");
   const qty = () => countOf(qtyBox);
   function showQty() { showCount(qtyBox, pickedService()); }
+  const more = wireMore(form, () => quote());  // more procedures in the one booking (Saged, 2026-11-27)
+  function serviceName() {
+    const p = pickedService();
+    return !p ? "" : (p.tagName === "OPTION" ? p.textContent : p.closest("label").textContent).trim();
+  }
 
   function filterBySection() {
     const section = sectionId();
@@ -337,12 +342,18 @@ export function initBook({ onBooked, defaults } = {}) {
     if (patient) url += `&patient=${patient.id}`;
     if (patient && courseOf(dialog)) url += "&continues=1";
     if (plan && patient) url += `&follow_up=${session().id}`;  // a plan session's own visit price
+    const extras = more.items();
+    if (extras.length && !more.twice(service)) url += `&more=${extras.map((m) => `${m.service_id}:${m.qty}`).join(",")}`;
     const result = await get(url);
     if (seq !== quoteSeq) return;
     if (!isOk(result)) { fee.textContent = errorMessage(result, ""); owed = 0; credit = 0; labels(); return; }
-    lastFee = result.data.fee == null ? null : result.data.fee * qty();
+    const own = result.data.fee == null ? null : result.data.fee * qty();
+    const moreFees = result.data.more_fees || [];
+    lastFee = own == null ? null : own + moreFees.reduce((a, b) => a + b, 0);
     // No fee line for someone without money.view: the quote carries no amount (Saged, 2026-11-16).
-    fee.textContent = lastFee == null ? "" : t(result.data.is_follow_up ? "fee_follow_up" : "fee", { amount: moneyText(lastFee) });
+    fee.textContent = lastFee == null ? "" : moreFees.length
+      ? feeSum(t, moneyText, { name: serviceName(), qty: qty(), amount: own }, more.names().map((m, i) => ({ ...m, amount: moreFees[i] })), lastFee)
+      : t(result.data.is_follow_up ? "fee_follow_up" : "fee", { amount: moneyText(lastFee) });
     // The fee, plus what is owed from before, less the credit the patient holds (Saged, 2026-11-24).
     money.set(result.data, lastFee);  // also fills an untouched amount
     owed = result.data.owed || 0;
@@ -428,6 +439,7 @@ export function initBook({ onBooked, defaults } = {}) {
   function body() {
     const out = { doctor_id: when.doctor(), service_id: serviceId(), day: when.day(), source: form.querySelector('[name="source"]:checked').value };
     if (qty() > 1) out.qty = qty();
+    if (more.items().length) out.more = more.items();
     if (patient) out.patient_id = patient.id;
     if (patient && courseOf(dialog)) out.continues_id = courseOf(dialog);
     else if (newBox && !newBox.hidden) out.new_patient = np.values();
@@ -451,6 +463,7 @@ export function initBook({ onBooked, defaults } = {}) {
     if (!b.patient_id && !b.new_patient) return t("need_patient");
     if (b.new_patient) { const missing = np.problem(b.new_patient); if (missing) return missing; }
     if (!b.service_id) return t("need_service");
+    if (b.more && more.twice(b.service_id)) return t("more_twice");
     if (!b.doctor_id) return t("need_doctor");
     if (!b.day) return t("need_day");
     if (when.needsTime() && !when.picked()) return t("need_time");
@@ -552,6 +565,7 @@ export function initBook({ onBooked, defaults } = {}) {
     if (field("drawer")) delete field("drawer").dataset.touched;
     owed = 0; credit = 0; aheadMost = null;
     showCount(qtyBox, null);
+    more.reset();
     families.reset();
     if (field("print")) { try { field("print").checked = localStorage.getItem("hamada.print") === "1"; } catch (e) { /* none */ } }
     // "Booked by" opens on the last one this browser used (desk review 6); "here now" and "collect" start unticked.

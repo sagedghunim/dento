@@ -53,6 +53,7 @@
       </select></label>
       {# Always rendered, also for a clinic with one section (Instinct review, 2026-11-21): book.js reads it on every service pick, and a missing box crashed the dialog. #}
       {% include "web/_qty_field.html" %}
+      {% include "web/_more_procedures.html" %}
     </fieldset>
 
     {% include "web/_when.html" with prefix="book" %}

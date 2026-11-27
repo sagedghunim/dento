@@ -1353,3 +1353,10 @@ button.chip-btn[aria-pressed="true"] { background: var(--teal-tint); border-colo
 .link-items .check { min-height: 44px; }
 .link-items .muted { font-size: .85rem; }
 .link-all { padding-inline: 8px; }
+
+/* More procedures in one booking (Saged, 2026-11-27): a row each, the procedure, its count and ✕. */
+.more-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.more-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; }
+.more-row > .field:first-child { flex: 1 1 14rem; min-width: 0; }
+.more-row .qty-field { flex: 0 0 auto; }
+.more-row .icon-btn { min-height: 44px; min-width: 44px; }

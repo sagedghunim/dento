@@ -1,6 +1,7 @@
 """Booking rules: who works when, the slot grid, the fee and the follow-up rule (design 5.1, R4.1)."""
 
 import datetime as dt
+import json
 from dataclasses import dataclass, field
 
 from django.utils.translation import gettext as _
@@ -141,6 +142,58 @@ def doctor_day_and_service(ctx, doctor_id, service_id, day, lock=False):
         raise ApiError("invalid", _("This service isn't offered any more."), fields={"service_id": "inactive"})
     service = ServiceInfo(sid, name, kind, price, follow_price if follow_active else None, section_id)
     return _doctor_from(rows, 8), service
+
+
+MAX_EXTRAS = 10  # more procedures one booking takes
+
+
+def booked_extras(ctx, more, main_service_id):
+    """The more procedures asked with a booking (Saged, 2026-11-27), in the order asked: each a price-list procedure
+    of this clinic that is still offered, in the member's sections, not the first service and not twice, its count
+    within its unit. One statement. Returns [{service_id, name, qty, amount}] (amount = list price x count)."""
+    if not more:
+        return []
+    from clinics.booking_services import COUNTED
+
+    rows = sql.rows(ctx, 'SELECT s.id, s.name, s.kind, s.price, s.is_active, s.section_id, p.unit '
+                         'FROM "clinics_service" s LEFT JOIN "clinical_procedure" p '
+                         'ON p.clinic_id = s.clinic_id AND p.id = s.procedure_id '
+                         'WHERE s.clinic_id = %s AND s.id = ANY(%s::bigint[])',
+                    [ctx.clinic_id, [m["service_id"] for m in more]])
+    found = {r[0]: r for r in rows}
+    scope = section_scope(ctx)
+    seen = {main_service_id}
+    out = []
+    for index, asked in enumerate(more):
+        row = found.get(asked["service_id"])
+        if row is None or row[2] != "procedure" or (scope is not None and row[5] not in scope):
+            raise not_found("service")
+        if not row[4]:
+            raise ApiError("invalid", _("This service isn't offered any more."),
+                           fields={f"more.{index}.service_id": "inactive"})
+        if row[0] in seen:
+            raise ApiError("invalid", _("This procedure is picked twice. Change its count instead."),
+                           fields={f"more.{index}.service_id": "twice"})
+        seen.add(row[0])
+        limit = 20 if row[6] is None else COUNTED.get(row[6])
+        qty = asked["qty"] if limit else 1
+        if qty > (limit or 1):
+            raise ApiError("invalid", _("Enter a count from 1 to %(max)s.") % {"max": limit},
+                           fields={f"more.{index}.qty": "range"})
+        out.append({"service_id": row[0], "name": row[1], "qty": qty, "amount": row[3] * qty})
+    return out
+
+
+def as_extras(value):
+    """Appointment.extras as a list: raw SQL hands jsonb back as text (Django's driver setup)."""
+    if isinstance(value, (str, bytes)):
+        value = json.loads(value)
+    return value or []
+
+
+def extras_total(extras):
+    """What a visit's more procedures cost together: `fee` less this is its first service's own line."""
+    return sum(e["amount"] for e in as_extras(extras))
 
 
 def require_working(doctor, section_id=None):

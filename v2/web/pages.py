@@ -297,7 +297,7 @@ def queue_context(ctx, day, today, data):
             for row in just_out:
                 # Less the credit he holds, as the booking box asks it (judge, 2026-11-27).
                 owes = max(0, owed.get(row["patient"]["id"], 0) - held.get(row["patient"]["id"], 0))
-                row["owes"] = _("Take %(amount)s from him") % {"amount": fmt.money(owes)} if owes else ""
+                row["owes"] = _take_from_him(owes) if owes else ""
     return {
         "just_out": just_out,
         "day": day, "today": today, "is_today": day == today, "groups": groups, "stats": stats,
@@ -402,6 +402,14 @@ def today_page(request, ctx):
 
         context["installments_due"] = installments.due(ctx, today)  # Saged, 2026-11-19
     return render(request, "web/today.html", context)
+
+
+def _take_from_him(owes):
+    """ "Take 1,200 EGP from him" as safe HTML: the sentence escaped, the amount styled (fmt.money is safe HTML)."""
+    from django.utils.html import escape
+    from django.utils.safestring import mark_safe
+
+    return mark_safe(escape(_("Take %(amount)s from him")) % {"amount": fmt.money(owes)})
 
 
 @fragment(perm=QUEUE_CODES)

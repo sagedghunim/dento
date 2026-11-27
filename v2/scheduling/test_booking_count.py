@@ -46,6 +46,6 @@ class BookingCountTests(PriceListCase):
                            ("Deep scaling and root planing, per quadrant", "quadrant"), ("Scaling and polishing", "")):
             self.assertRegex(html, rf'<option value="{self.service_of(name).id}"[^>]*data-unit="{unit}"', name)
         boxes = re.findall(r"<label[^>]*data-qty-box[^>]*>", html)
-        self.assertEqual(len(boxes), 2)  # Book and Walk-in
+        self.assertEqual(len(boxes), 4)  # Book and Walk-in, and the row of another procedure in each
         self.assertIn('data-tooth="كام سن؟"', boxes[0])
         self.assertNotIn("حشو", "".join(boxes))  # no more "for example 3 fillings"

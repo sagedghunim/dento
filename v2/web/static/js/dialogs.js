@@ -531,6 +531,59 @@ export function countOf(box) {
   return Number.isInteger(n) && n >= 1 && n <= COUNT_MAX[box.dataset.shown] ? n : 1;
 }
 
+// More procedures in one booking (Saged, 2026-11-27): "+ Another procedure" adds a row (a price-list procedure, its
+// count, ✕), up to 10. `onChange` runs when a row's procedure or the rows change (a count fires the form's "qty").
+const MORE_MAX = 10;
+
+export function wireMore(form, onChange) {
+  const box = form.querySelector("[data-more]");
+  if (!box) return { items: () => [], names: () => [], reset() {}, twice: () => false };
+  const list = box.querySelector("[data-more-list]");
+  const add = box.querySelector("[data-more-add]");
+  const row = box.querySelector("template[data-more-row]");
+  const rows = () => [...list.children];
+  const sync = () => { add.hidden = rows().length >= MORE_MAX; };
+  add.addEventListener("click", () => {
+    if (rows().length >= MORE_MAX) return;
+    list.append(row.content.cloneNode(true));
+    const added = list.lastElementChild;
+    showCount(added.querySelector("[data-qty-box]"), null);
+    added.querySelector("select").focus();
+    sync();
+  });
+  list.addEventListener("click", (event) => {
+    const remove = event.target.closest("[data-more-remove]");
+    if (!remove) return;
+    remove.closest("li").remove();
+    sync();
+    add.focus();
+    onChange();
+  });
+  list.addEventListener("change", (event) => {
+    if (event.target.name !== "more_service") return;
+    showCount(event.target.closest("li").querySelector("[data-qty-box]"), event.target.selectedOptions[0]);
+    onChange();
+  });
+  const picked = () => rows().map((li) => ({ select: li.querySelector("select"), box: li.querySelector("[data-qty-box]") }))
+    .filter((r) => r.select.value);
+  return {
+    items: () => picked().map((r) => ({ service_id: Number(r.select.value), qty: countOf(r.box) })),
+    names: () => picked().map((r) => ({ name: r.select.selectedOptions[0].textContent.trim(), qty: countOf(r.box) })),
+    // The same procedure twice, or the first service again: the server refuses it too.
+    twice(mainId) {
+      const ids = picked().map((r) => r.select.value);
+      return new Set(ids).size !== ids.length || ids.includes(String(mainId));
+    },
+    reset() { list.replaceChildren(); sync(); },
+  };
+}
+
+// The fee line with more procedures: "Fee: Filling 400 + Cleaning 200 = 600" (Saged, 2026-11-27).
+export function feeSum(t, moneyText, main, extras, total) {
+  const part = (p) => `${p.name}${p.qty > 1 ? ` × ${p.qty}` : ""} ${moneyText(p.amount)}`;
+  return t("fee_sum", { lines: [main, ...extras].map(part).join(" + "), amount: moneyText(total) });
+}
+
 // The price list's main services (Saged, 2026-11-22): the desk picks one (a chip), then one of its kinds in `select`.
 // Options carry data-family; data-off marks those the section or doctor leaves out. Options without a family (the
 // consultation) always show. Picking a main service with one kind picks it; otherwise the select's empty choice, or

@@ -1,0 +1,5 @@
+{% load i18n %}{# More procedures in one booking (Saged, 2026-11-27): Book and Walk-in, each its own line on the one bill. dialogs.js wireMore. #}<div class="more-procs" data-more>
+  <ul class="more-list" data-more-list></ul>
+  <button type="button" class="link-btn" data-more-add>+ {% translate "Another procedure" %}</button>
+  <template data-more-row><li class="more-row"><label class="field">{% translate "Procedure" %}<select name="more_service"><option value="">{% translate "Pick a procedure" %}</option>{% include "web/_price_list_options.html" %}</select></label>{% include "web/_qty_field.html" %}<button type="button" class="icon-btn danger-icon" data-more-remove aria-label="{% translate "Remove" %}" title="{% translate "Remove" %}"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></li></template>
+</div>

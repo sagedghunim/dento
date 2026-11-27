@@ -29,7 +29,7 @@ ROW_SQL = """
            a.doctor_id, a.section_id, a.patient_id, p.full_name AS patient_name, p.phone AS patient_phone,
            p.file_no AS patient_file_no, a.service_id, s.name AS service_name, s.name_en AS service_name_en,
            i.id AS invoice_id, i.number AS invoice_number, i.total AS invoice_total, i.paid AS invoice_paid,
-           a.visit_price, a.qty, a.continues_id, a.course_no
+           a.visit_price, a.qty, a.continues_id, a.course_no, a.extras
       FROM "scheduling_appointment" a
       JOIN "patients_patient" p ON p.clinic_id = a.clinic_id AND p.id = a.patient_id
       JOIN "clinics_service" s ON s.clinic_id = a.clinic_id AND s.id = a.service_id
@@ -81,6 +81,8 @@ def payload(clinic, r):
         "patient": {"id": r["patient_id"], "name": r["patient_name"], "phone": r["patient_phone"],
                     "file_no": r["patient_file_no"]},
         "service": {"id": r["service_id"], "name": pick(r["service_name"], r.get("service_name_en", ""))},
+        # More procedures booked with it (Saged, 2026-11-27): names and counts; their prices are on the bill.
+        "extras": [{"service_id": e["service_id"], "name": e["name"], "qty": e["qty"]} for e in rules.as_extras(r.get("extras"))],
         "invoice": invoice, "due": due,
     }
 
@@ -390,7 +392,7 @@ def month(ctx, doctor_id, first, section_id=None):
             "today": today.isoformat(), "days": days}
 
 
-def quote(ctx, doctor_id, service_id, day, patient_id=None, follow_up_id=None, goes_on=False):
+def quote(ctx, doctor_id, service_id, day, patient_id=None, follow_up_id=None, goes_on=False, more=None):
     """The fee and follow-up flag the booking would use (design 5.1). With `follow_up_id` (a plan session being
     booked) the session's own visit fee rule decides, as in booking; `visit_price` says which rule applied."""
     doctor, service = rules.doctor_day_and_service(ctx, doctor_id, service_id, day)
@@ -410,6 +412,8 @@ def quote(ctx, doctor_id, service_id, day, patient_id=None, follow_up_id=None, g
         found_price = visit_price_of(ctx, follow_up_id)
         visit_price = found_price if service.kind == "consultation" else ""
     fee, is_follow_up = rules.fee_for(service, eligible, visit_price)
+    # The more procedures' prices, each times its count, in the order asked (Saged, 2026-11-27).
+    more_fees = [e["amount"] for e in rules.booked_extras(ctx, more, service.id)]
     from billing import visibility
 
     same_day = []
@@ -429,10 +433,11 @@ def quote(ctx, doctor_id, service_id, day, patient_id=None, follow_up_id=None, g
         owed, credit = balances(ctx, [patient_id]).get(patient_id, 0), credits(ctx, [patient_id]).get(patient_id, 0)
     return visibility.fields(ctx, {
         "same_day": same_day,
-        "fee": fee, "is_follow_up": is_follow_up, "visit_price": visit_price, "service_price": service.price,
+        "fee": fee, "more_fees": more_fees, "is_follow_up": is_follow_up, "visit_price": visit_price,
+        "service_price": service.price,
         "follow_up_price": service.follow_up_price, "section_id": service.section_id,
         "doctor_works": bool(doctor.sessions_in(service.section_id)), "owed": owed, "credit": credit},
-        "fee", "service_price", "follow_up_price", "owed", "credit")
+        "fee", "more_fees", "service_price", "follow_up_price", "owed", "credit")
 
 
 def future_bookings(ctx, doctor_id, weekdays, today, page=500):

@@ -191,7 +191,15 @@ def visit_page(request, ctx, appointment_id):
     bill = None
     if ctx.can("money.view"):
         done = sum(p["amount"] for p in record["procedures"])
-        bill = {"fee": visit["fee"], "total": record["invoice"]["total"] if record["invoice"] else visit["fee"] + done}
+        # More procedures booked with it (Saged, 2026-11-27): a line each until the doctor records what was done.
+        from billing.services import booked_extras_of
+
+        extras = booked_extras_of(ctx, {"id": visit["id"]})
+        own = visit["fee"] - sum(e["amount"] for e in extras)
+        bill = {"fee": own, "extras": [] if record["procedures"] else extras,
+                # No invoice yet: once anything is recorded the booked extras cost 0 (billing._extras_rule).
+                "total": record["invoice"]["total"] if record["invoice"] else (own + done if record["procedures"]
+                                                                               else visit["fee"])}
     # The visit's use card (Saged, 2026-11-25): the section's items with what is left, each procedure's materials,
     # the procedures recorded whose materials haven't come off yet, and what this visit already took. What the card
     # holds comes off the stock at "Done with this visit". Stock only: no prices, never the bill.

@@ -1,0 +1,197 @@
+"""Several procedures in one booking (Saged, 2026-11-27).
+
+"وخليه فيه option كمان وقت الحجز إنك تحط كذا procedure": Book and Walk-in take more procedures after the first
+service, each with its count. The visit's fee is their total, the deposit and "collect" go on it, each procedure is
+its own line on the one bill, and a visit that didn't happen charges none of them. Once the doctor records what was
+done, the record charges it, so the booked lines cost 0 (never twice).
+"""
+
+from billing.tests import MoneyInvariantTests
+from clinics.models import Membership, Service
+from core.routing import clinic_transaction
+from core.testing import call, new_patient
+from scheduling.models import Appointment
+
+from .test_deposit import BRACES, CONSULT, DAY, DEPOSIT, SCALING, DepositTestCase
+
+
+class MoreProceduresTests(DepositTestCase):
+    def mirror(self, procedure):
+        with clinic_transaction(self.a.id, self.a.shard):
+            return Service.objects.get(clinic_id=self.a.id, procedure_id=procedure["id"]).id
+
+    def lines(self, visit_id):
+        return [line["amount"] for line in self.bill(visit_id)["lines"]]
+
+    def test_a_booking_bills_a_line_each_charges_their_total_and_a_no_show_charges_none(self):
+        with self.on(0):
+            braces, scaling = self.prices()
+            more = [{"service_id": self.mirror(braces), "qty": 1}, {"service_id": self.mirror(scaling), "qty": 1}]
+            total = CONSULT + BRACES + SCALING
+            q = call(self.desk, "GET", f"/api/v1/appointments/quote?doctor={self.owner_id}&service="
+                                       f"{self.services_a['consultation'].id}&day={DAY.isoformat()}"
+                                       f"&more={more[0]['service_id']}:1,{more[1]['service_id']}:1")
+            self.assertEqual(q.status_code, 200, q.content)
+            self.assertEqual((q.json()["fee"], q.json()["more_fees"]), (CONSULT, [BRACES, SCALING]))
+            self.deposit_on()
+            r = self.book(payment=self.deposit(), doctor_id=self.owner_id, more=more)
+            visit = r.json()["appointment"]
+            self.assertEqual(visit["fee"], total)
+            self.assertEqual([(e["service_id"], e["qty"]) for e in visit["extras"]], [(m["service_id"], 1) for m in more])
+            self.assertEqual(self.lines(visit["id"]), [CONSULT, BRACES, SCALING])
+            self.assertEqual(self.figures(visit["id"]), {"total": total, "paid": DEPOSIT, "due": total - DEPOSIT,
+                                                         "credit": 0, "deposit": DEPOSIT})
+            # The replay of the booking is what a GET answers (extras with names and counts, no amounts).
+            got = call(self.desk, "GET", f"/api/v1/appointments/{visit['id']}").json()["appointment"]
+            self.assertEqual(got["extras"], visit["extras"])
+            # A visit that didn't happen charges none of them; undoing it brings each price back.
+            self.assertEqual(self.act(visit["id"], "no-show", "booked").status_code, 200)
+            self.assertEqual(self.lines(visit["id"]), [0, 0, 0])
+            self.assertEqual(self.figures(visit["id"]), {"total": 0, "paid": DEPOSIT, "due": 0, "credit": DEPOSIT,
+                                                         "deposit": DEPOSIT})
+            self.assertEqual(self.act(visit["id"], "undo-no-show", "no_show").status_code, 200)
+            self.assertEqual(self.lines(visit["id"]), [CONSULT, BRACES, SCALING])
+            self.assertEqual(self.figures(visit["id"])["total"], total)
+        MoneyInvariantTests.check_invariants(self, [DAY])
+
+    def test_a_no_show_that_paid_more_than_the_deposit_keeps_only_that(self):
+        with self.on(0):
+            braces, scaling = self.prices()
+            self.deposit_on()
+            more = [{"service_id": self.mirror(scaling), "qty": 1}]
+            payment = {**self.deposit(), "amount": DEPOSIT + 250_00, "deposit_amount": DEPOSIT}
+            visit = self.book(payment=payment, doctor_id=self.owner_id, more=more).json()["appointment"]
+            self.assertEqual(self.figures(visit["id"])["paid"], DEPOSIT + 250_00)
+            self.assertEqual(self.act(visit["id"], "no-show", "booked").status_code, 200)
+            # What is paid beyond the deposit stays charged on the visit's own line; the procedure's line goes to 0.
+            self.assertEqual(self.lines(visit["id"]), [DEPOSIT + 250_00, 0])
+            self.assertEqual(self.figures(visit["id"])["due"], 0)
+            paid = [p for p in self.bill(visit["id"])["payments"] if not p["deposit"]]
+            self.assertEqual(self.refund(paid[0]["id"], 250_00).status_code, 201)
+            self.assertEqual(self.figures(visit["id"]), {"total": 0, "paid": DEPOSIT, "due": 0, "credit": DEPOSIT,
+                                                         "deposit": DEPOSIT})
+        MoneyInvariantTests.check_invariants(self, [DAY])
+
+    def test_a_percent_deposit_is_of_the_total(self):
+        with self.on(0):
+            braces, scaling = self.prices()
+            r = call(self.owner, "PUT", "/api/v1/settings/clinic",
+                     {"changes": {"booking_deposit": True, "booking_deposit_percent": 10}, "expected": {}})
+            self.assertEqual(r.status_code, 200, r.content)
+            more = [{"service_id": self.mirror(braces), "qty": 1}]
+            deposit = (CONSULT + BRACES) // 10
+            r = self.book(payment=self.deposit(CONSULT // 10), doctor_id=self.owner_id, more=more, expect=409)
+            self.assertEqual((r.json()["error"]["code"], r.json()["error"]["amount"]), ("deposit_changed", deposit))
+            visit = self.book(payment=self.deposit(deposit), doctor_id=self.owner_id, more=more).json()["appointment"]
+            self.assertEqual(self.figures(visit["id"])["deposit"], deposit)
+
+    def test_a_walk_in_collects_the_total_and_the_record_charges_what_was_done_once(self):
+        with self.on(0):
+            braces, scaling = self.prices()
+            body = {"new_patient": new_patient(), "doctor_id": self.doctor_id,
+                    "service_id": self.services_a["consultation"].id,
+                    "more": [{"service_id": self.mirror(scaling), "qty": 1}],
+                    "payment": {"amount": CONSULT + SCALING, "method": "cash"}}
+            r = call(self.desk, "POST", "/api/v1/appointments/walk-in", body)
+            self.assertEqual(r.status_code, 201, r.content)
+            visit = r.json()["appointment"]
+            self.assertEqual(self.figures(visit["id"]), {"total": CONSULT + SCALING, "paid": CONSULT + SCALING,
+                                                         "due": 0, "credit": 0, "deposit": 0})
+            self.assertEqual(self.act(visit["id"], "call", "waiting").status_code, 200)
+            # The doctor records the scaling: the record charges it, the booked line costs 0, never twice.
+            record = self.record(visit["id"], scaling)["procedure"]
+            self.assertEqual(self.figures(visit["id"])["total"], CONSULT + SCALING)
+            self.assertEqual(sorted(self.lines(visit["id"])), [0, SCALING, CONSULT])
+            # Gone again: the booked line's price is back.
+            r = call(self.doc, "DELETE", f"/api/v1/appointments/{visit['id']}/procedures/{record['id']}")
+            self.assertEqual(r.status_code, 200, r.content)
+            self.assertEqual(self.lines(visit["id"]), [CONSULT, SCALING])
+        MoneyInvariantTests.check_invariants(self, [DAY])
+
+    def test_refusals(self):
+        with self.on(0):
+            braces, scaling = self.prices()
+            sid = self.mirror(scaling)
+            consult = self.services_a["consultation"].id
+            for more, code, field in (
+                    ([{"service_id": sid, "qty": 1}, {"service_id": sid, "qty": 1}], 400, "more.1.service_id"),
+                    ([{"service_id": consult, "qty": 1}], 404, None),  # a consultation is no extra procedure
+                    ([{"service_id": 999_999_999, "qty": 1}], 404, None),
+                    ([{"service_id": sid, "qty": 99}], 400, "qty"),
+                    ("x", 400, "more"),
+                    ([{"service_id": sid, "qty": 1}] * 11, 400, "more")):
+                r = self.book(doctor_id=self.owner_id, more=more, expect=code)
+                if field:
+                    self.assertIn(field, r.json()["error"]["fields"], r.content)
+            # The first service again.
+            r = self.book(doctor_id=self.owner_id, service_id=sid, more=[{"service_id": sid, "qty": 1}], expect=400)
+            self.assertIn("مرتين", r.json()["error"]["message"])
+            with clinic_transaction(self.a.id, self.a.shard):
+                self.assertFalse(Appointment.objects.filter(clinic_id=self.a.id).exclude(extras=[]).exists())
+
+    def booked_with_scaling(self, deposit=False):
+        braces, scaling = self.prices()
+        if deposit:
+            self.deposit_on()
+        more = [{"service_id": self.mirror(scaling), "qty": 1}]
+        r = self.book(payment=self.deposit() if deposit else None, more=more, **self.slot(0))
+        return scaling, r.json()["appointment"]
+
+    def test_a_no_show_with_the_visit_line_taken_off_still_charges_none_of_them(self):
+        with self.on(0):
+            _scaling, visit = self.booked_with_scaling(deposit=True)
+            bill = self.bill(visit["id"])
+            r = call(self.desk, "DELETE", f"/api/v1/invoices/{bill['id']}/lines/{bill['lines'][0]['id']}")
+            self.assertEqual(r.status_code, 200, r.content)
+            self.assertEqual(self.lines(visit["id"]), [SCALING])
+            self.assertEqual(self.act(visit["id"], "no-show", "booked").status_code, 200)
+            self.assertEqual(self.lines(visit["id"]), [0])
+            self.assertEqual(self.figures(visit["id"])["total"], 0)
+        MoneyInvariantTests.check_invariants(self, [DAY])
+
+    def test_a_line_the_desk_adds_for_the_same_service_is_never_the_booked_one(self):
+        with self.on(0):
+            scaling, visit = self.booked_with_scaling(deposit=True)
+            bill = self.bill(visit["id"])
+            booked = bill["lines"][1]
+            r = call(self.desk, "DELETE", f"/api/v1/invoices/{bill['id']}/lines/{booked['id']}")
+            self.assertEqual(r.status_code, 200, r.content)
+            r = call(self.desk, "POST", f"/api/v1/invoices/{bill['id']}/lines",
+                     {"kind": "procedure", "service_id": self.mirror(scaling)})
+            self.assertEqual(r.status_code, 201, r.content)
+            self.to_the_room(visit["id"])
+            # The doctor records something: the booked line (gone) can't go to 0, the desk's own line stays.
+            self.record(visit["id"], scaling)
+            self.assertIn(SCALING, self.lines(visit["id"])[1:2])
+        MoneyInvariantTests.check_invariants(self, [DAY])
+
+    def test_a_fixed_discount_bigger_than_what_is_left_comes_down_never_charging_twice(self):
+        with self.on(0):
+            scaling, visit = self.booked_with_scaling(deposit=True)
+            bill = self.bill(visit["id"])
+            discount = CONSULT + 100_00  # more than the consultation alone
+            r = call(self.owner, "PUT", f"/api/v1/invoices/{bill['id']}/discount",
+                     {"discount": discount, "expected_discount": 0})
+            self.assertEqual(r.status_code, 200, r.content)
+            self.to_the_room(visit["id"])
+            # Recording the scaling: the booked scaling line costs 0, the record charges it, the discount fits.
+            self.record(visit["id"], scaling)
+            bill = self.bill(visit["id"])
+            self.assertEqual(sorted(line["amount"] for line in bill["lines"]), [0, SCALING, CONSULT])
+            self.assertEqual(bill["total"], CONSULT + SCALING - discount)
+        MoneyInvariantTests.check_invariants(self, [DAY])
+
+    def test_a_member_without_money_sees_no_amounts(self):
+        with self.on(0):
+            scaling, visit = self.booked_with_scaling()  # his own patient
+            sid = self.mirror(scaling)
+            with clinic_transaction(self.a.id, self.a.shard):  # the doctor as employed: no money.view
+                Membership.objects.filter(clinic_id=self.a.id, id=self.doctor_id).update(granted=[])
+            self.doc = self.a.client("doctor")
+            q = call(self.doc, "GET", f"/api/v1/appointments/quote?doctor={self.owner_id}&service="
+                                      f"{self.services_a['consultation'].id}&day={DAY.isoformat()}&more={sid}:1")
+            self.assertEqual(q.status_code, 200, q.content)
+            self.assertIsNone(q.json().get("more_fees"))
+            got = call(self.doc, "GET", f"/api/v1/appointments/{visit['id']}").json()["appointment"]
+            self.assertEqual(got["extras"], [{"service_id": sid, "name": got["extras"][0]["name"], "qty": 1}])
+            self.assertNotIn("amount", str(got["extras"]))

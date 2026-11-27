@@ -138,6 +138,10 @@ class InvoiceLine(models.Model):
     unit_price = models.BigIntegerField()
     amount = models.BigIntegerField()
     from_list = models.BooleanField(default=False)  # the service's list price
+    # The Nth more procedure booked with the visit (Saged, 2026-11-27; scheduling Appointment.extras[N-1]), set
+    # when the invoice is made. Its booked line is found by this, never by its service: a line the desk adds by
+    # hand for the same service is another line.
+    booked_n = models.SmallIntegerField(null=True, blank=True)
     # Who added it and when: the desk may remove its own line on the same business day (design 5.3).
     created_by_id = models.BigIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(db_default=Now())

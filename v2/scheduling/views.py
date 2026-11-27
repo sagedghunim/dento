@@ -68,6 +68,34 @@ def _qty(data):
     return value
 
 
+def _more(data):
+    """More procedures with the booking (Saged, 2026-11-27): [{service_id, qty}], up to rules.MAX_EXTRAS."""
+    value = data.get("more")
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > rules.MAX_EXTRAS:
+        raise ApiError("invalid", _("Up to %(max)s more procedures.") % {"max": rules.MAX_EXTRAS}, fields={"more": "range"})
+    out = []
+    for index, item in enumerate(value):
+        if not isinstance(item, dict):
+            raise ApiError("invalid", _("Pick a procedure"), fields={f"more.{index}": "object"})
+        out.append({"service_id": validate.ident(item.get("service_id"), f"more.{index}.service_id"), "qty": _qty(item)})
+    return out
+
+
+def _more_param(raw):
+    """The quote's `more=ID:QTY,ID:QTY`."""
+    items = []
+    for part in (raw or "").split(",")[:rules.MAX_EXTRAS + 1]:
+        if part:
+            sid, _sep, qty = part.partition(":")
+            # ASCII digits only and short: int() refuses "²" and very long numbers (no 500 on a bad link).
+            def number(text):
+                return int(text) if text.isascii() and text.isdigit() and len(text) <= 18 else None
+            items.append({"service_id": number(sid) if number(sid) is not None else sid, "qty": number(qty) or 1})
+    return _more({"more": items})
+
+
 @api("GET", headers=poll_headers)
 def today_view(request, ctx, data):
     """Today's queues with an ETag. The version is read before the data; every answer carries Poll-After.
@@ -122,7 +150,7 @@ def book_view(request, ctx, data):
                          if data.get("follow_up_id") is not None else None),
         # The desk saw "has a booking that day with another doctor" and books anyway (Saged, 2026-11-17).
         "confirm_other_doctor": validate.boolean(data, "confirm_other_doctor"),
-        "qty": _qty(data),
+        "qty": _qty(data), "more": _more(data),
         "continues_id": _optional_id(data, "continues_id"),  # a visit of the treatment this one continues
     }
     appointment, version = services.book(ctx, body)
@@ -144,7 +172,8 @@ def quote_view(request, ctx, data):
                            validate.ident(params.get("service"), "service"), day,
                            validate.ident(patient, "patient") if patient else None,
                            validate.ident(follow_up, "follow_up") if follow_up else None,
-                           params.get("continues") == "1")  # a visit of a treatment that goes on
+                           params.get("continues") == "1",  # a visit of a treatment that goes on
+                           _more_param(params.get("more")))
 
 
 @api("GET")
@@ -364,6 +393,7 @@ def walk_in_view(request, ctx, data):
         "service_id": _optional_id(data, "service_id"), "section_id": _optional_id(data, "section_id"),
         "note": validate.text(data, "note", 500, required=False), "payment": _payment(data, booking=True),
         "confirm_other_doctor": validate.boolean(data, "confirm_other_doctor"), "qty": _qty(data),
+        "more": _more(data),
         "continues_id": _optional_id(data, "continues_id"),
     }
     appointment, version, ahead = services.walk_in(ctx, body)

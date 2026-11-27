@@ -108,11 +108,12 @@ export function initPay({ onChanged } = {}) {
     }));
     const refund = dialog.querySelector("[data-refund]");
     if (refund) {
-      // A no-show gives back only the deposit (when the owner allows it); every other payment stays.
-      const refundable = payments.filter((p) => p.kind === "payment" && p.amount > p.refunded && (visit.status !== "no_show" || p.deposit));
-      // Only before going in (Saged, 2026-11-26); a no-show's deposit when the owner allows it. After going in,
-      // only what was paid over the bill (a deposit over a smaller bill). The server checks the same.
-      const before = ["booked", "waiting"].includes(visit.status) || (visit.status === "no_show" && config.deposit_back_no_show);
+      // A no-show gets back what it paid beyond the deposit (Saged, 2026-11-27); the deposit only when the owner allows it.
+      const refundable = payments.filter((p) => p.kind === "payment" && p.amount > p.refunded
+        && (visit.status !== "no_show" || !p.deposit || config.deposit_back_no_show));
+      // Only before going in (Saged, 2026-11-26), or for a no-show. After going in, only what was paid over the bill
+      // (a deposit over a smaller bill). The server checks the same.
+      const before = ["booked", "waiting", "no_show"].includes(visit.status);
       const over = ["booked", "waiting", "with_assistant", "ready", "in_room", "done"].includes(visit.status) && invoice ? Math.max(0, invoice.paid - invoice.total) : 0;
       refund.hidden = !refundable.length || !(before || over > 0);
       // Before going in, all of the visit's money goes back at once and the visit is cancelled (Saged, 2026-11-26):

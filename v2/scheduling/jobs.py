@@ -94,7 +94,7 @@ def _sweep(clinic_id, alias, now):
                                          [ctx.clinic_id, [r["id"] for r in rows]])}
         for r in rows:
             if r["id"] in billed:
-                billing.set_visit_line(ctx, r["id"], r["service_id"], 0, "no_show")
+                billing.settle_no_show(ctx, r["id"], r["service_id"], "no_show")
         deltas = Deltas()
         for r in rows:
             deltas.clinic_day(r["day"])

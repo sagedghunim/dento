@@ -316,6 +316,7 @@ class PhaseBTests(M2TestCase):
         self.finish()
         self.assertIn("خد منه", self.strip())
         self.assertIn("fu-owes", self.strip())
+        self.assertNotIn("&lt;", self.strip())  # the amount is HTML, never shown as text (Saged's phone, 2026-11-27)
         # A doctor never sees money (memory: employed doctor sees no money).
         self.assertNotIn("fu-owes", self.strip(self.doc))
 

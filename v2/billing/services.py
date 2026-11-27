@@ -18,6 +18,8 @@ and reads the type without a lock (the invoice keeps its own copy of the name an
 the clinic row (6) and then the type's row, and nothing else.
 """
 
+import json
+
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
@@ -102,13 +104,34 @@ def line_description(appointment):
     return appointment["service_name"][:200]
 
 
+def booked_extras_of(ctx, appointment):
+    """The visit's more procedures (scheduling Appointment.extras), from the dict when it carries them."""
+    if "extras" in appointment:
+        value = appointment["extras"]
+    else:
+        found = sql.row(ctx, 'SELECT extras FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s',
+                        [ctx.clinic_id, appointment["id"]])
+        value = found[0] if found else None
+    if isinstance(value, (str, bytes)):  # raw SQL hands jsonb back as text (Django's driver setup)
+        value = json.loads(value)
+    return value or []
+
+
 def create_invoice(ctx, appointment, number, paid=0, deposit=0):
     """The visit's invoice with one line for its service at the appointment's fee (one statement). `deposit` is
-    the part of `paid` that is a booking deposit. A booking for 3 of a procedure is one line of qty 3."""
+    the part of `paid` that is a booking deposit. A booking for 3 of a procedure is one line of qty 3. More
+    procedures booked with it (Saged, 2026-11-27) are a line each, after it; the fee is the total of them all."""
     fee = appointment["fee"]
+    extras = booked_extras_of(ctx, appointment)
+    own = fee - sum(e["amount"] for e in extras)  # the first service's own line
     qty = appointment.get("qty") or 1
-    if fee % qty:
+    if own % qty:
         qty = 1
+    services = [appointment["service_id"]] + [e["service_id"] for e in extras]
+    names = [line_description(appointment)] + [e["name"][:200] for e in extras]
+    counts = [qty] + [e["qty"] if e["amount"] % e["qty"] == 0 else 1 for e in extras]
+    amounts = [own] + [e["amount"] for e in extras]
+    units = [a // c for a, c in zip(amounts, counts)]
     now = timezone.now()
     found = sql.row(ctx, f"""
         WITH inv AS (
@@ -117,13 +140,16 @@ def create_invoice(ctx, appointment, number, paid=0, deposit=0):
             VALUES (%s, %s, %s, %s, 'open', %s, 0, %s, %s, %s, %s, %s) RETURNING {INVOICE_COLUMNS}),
         line AS (
             INSERT INTO "billing_invoice_line" (clinic_id, invoice_id, kind, service_id, description, qty, unit_price,
-                                                amount, from_list, created_by_id, created_at)
-            SELECT %s, inv.id, 'service', %s, %s, %s, %s, %s, true, %s, %s FROM inv)
+                                                amount, from_list, booked_n, created_by_id, created_at)
+            SELECT %s, inv.id, 'service', l.service_id, l.description, l.qty, l.unit_price, l.amount, true,
+                   CASE WHEN l.n > 1 THEN l.n - 1 END, %s, %s
+              FROM inv, unnest(%s::bigint[], %s::text[], %s::int[], %s::bigint[], %s::bigint[])
+                        WITH ORDINALITY AS l(service_id, description, qty, unit_price, amount, n)
+             ORDER BY l.n)
         SELECT {INVOICE_COLUMNS} FROM inv""", [
         ctx.clinic_id, number, appointment["patient_id"], appointment["id"], fee, fee, paid, deposit, now,
         ctx.membership_id,
-        ctx.clinic_id, appointment["service_id"], line_description(appointment), qty, fee // qty, fee, ctx.membership_id,
-        now])
+        ctx.clinic_id, ctx.membership_id, now, services, names, counts, units, amounts])
     return _invoice(found)
 
 
@@ -556,7 +582,7 @@ def refundable(ctx, appointment, amount=0, over=0, deposit=False, whole=None):
     """Money goes back only before the patient goes in: a booking called off or a patient who leaves the waiting
     room (Saged, 2026-11-26). Then all of the visit's money goes back at once, never a part (`whole`: what the bill
     holds paid), and the visit is cancelled (`refund`); only money paid over the bill may go back alone. A no-show's
-    deposit only when the owner's switch says so. After going in, only what was paid over the bill (`over`: a
+    deposit only when the owner's switch says so; what it paid beyond the deposit always (2026-11-27). After going in, only what was paid over the bill (`over`: a
     deposit over a smaller bill), never the visit's own money. A bill with no visit has no going in."""
     from clinics import settings as clinic_settings
 
@@ -573,7 +599,8 @@ def refundable(ctx, appointment, amount=0, over=0, deposit=False, whole=None):
                            409, fields={"amount": "refund_all"}, extra={"left": whole})
         return
     if status == "no_show":
-        if deposit and clinic_settings.effective(ctx.clinic.settings)["deposit_back_no_show"]:
+        # What a no-show paid beyond the deposit goes back (Saged, 2026-11-27); the deposit only by the owner's switch.
+        if not deposit or clinic_settings.effective(ctx.clinic.settings)["deposit_back_no_show"]:
             return
         raise ApiError("not_refundable", _("The clinic keeps the deposit of a patient who didn't come."), 409)
     raise ApiError("not_refundable", _("Money goes back only before the patient goes in."), 409)
@@ -629,6 +656,9 @@ def refund(ctx, payment_id, amount, method=None, note="", given_back=False, canc
     invoice = _invoice(sql.row(ctx, f'UPDATE "billing_invoice" SET paid = paid - %s, deposit = greatest(deposit - %s, 0) '
                                     f"WHERE clinic_id = %s AND id = %s RETURNING {INVOICE_COLUMNS}",
                                [amount, amount if was_deposit else 0, ctx.clinic_id, invoice["id"]]))
+    if appointment is not None and appointment["status"] == "no_show":
+        # A visit that didn't happen never leaves him owing (Saged, 2026-11-27), whichever payment went back first.
+        invoice = settle_no_show(ctx, appointment["id"], appointment["service_id"], "no_show_refund", strict=True)
     deltas = Deltas()
     record_change(ctx, "payment.refund", "payment", payment_id, before={"refunded": refunded - amount},
                   after={"refunded": refunded}, amount=amount, refund_id=row["id"], patient_id=invoice["patient_id"],
@@ -698,14 +728,15 @@ def give_back(ctx, invoice_id, method="cash"):
 # --- The visit's own line (Saged, 2026-11-16) ------------------------------------------------------------------
 
 
-def set_visit_line(ctx, appointment_id, service_id, amount, reason, only_from=None):
+def set_visit_line(ctx, appointment_id, service_id, amount, reason, only_from=None, extras=None):
     """Under the appointment's lock: the visit's own line (its service, the first such line) now charges `amount`.
 
     Used when the visit is marked "didn't come" (0: a visit that didn't happen charges no fee, so a kept deposit
-    owes nothing), when that is undone (the fee again, `only_from=0`), and by the arrival recompute. It never
+    owes nothing), when that is undone (the fee again), and by the arrival recompute. It never
     takes the ground from under money already paid: refused (False, nothing changes) when the bill has no such
     line, when a typed discount wouldn't fit what is left, or when more was paid than the new total and the
     deposit held (`fits`). A percent discount is computed again. Audited. Returns True when the line changed.
+    `extras` [(service_id, amount)]: the more procedures booked with the visit move with it, all or none.
     """
     invoice = open_invoice(ctx, appointment_id)
     if invoice is None:
@@ -713,22 +744,89 @@ def set_visit_line(ctx, appointment_id, service_id, amount, reason, only_from=No
     line = sql.row(ctx, 'SELECT id, amount, qty FROM "billing_invoice_line" WHERE clinic_id = %s AND invoice_id = %s '
                         "AND kind = 'service' AND service_id = %s ORDER BY id LIMIT 1",
                    [ctx.clinic_id, invoice["id"], service_id])
-    if line is None or line[1] == amount or (only_from is not None and line[1] != only_from):
+    if only_from is not None and (line is None or line[1] != only_from):
         return False
-    left = invoice["subtotal"] - line[1] + amount
+    moves = _booked_lines(ctx, invoice["id"], extras)
+    if line is None:
+        if not moves:
+            return False
+        amount = 0  # the desk took the visit's own line off: only its booked extras move
+    elif line[1] == amount and all(old == new for _id, old, _qty, new in moves):
+        return False
+    left = invoice["subtotal"] - (line[1] if line else 0) + amount + sum(new - old for _id, old, _qty, new in moves)
     percent = invoice["discount_percent"]
     if percent is None and invoice["discount"] > left:
         return False
     discount = invoice["discount"] if percent is None else percent_of(left, percent)
     if not fits(invoice, left - discount):
         return False
-    qty = line[2] if amount % line[2] == 0 else 1  # a booking for 3 keeps its count: the unit price changes
-    sql.run(ctx, 'UPDATE "billing_invoice_line" SET qty = %s, unit_price = %s, amount = %s WHERE clinic_id = %s '
-                 "AND id = %s", [qty, amount // qty, amount, ctx.clinic_id, line[0]])
-    move_subtotal(ctx, invoice["id"], amount - line[1])
-    record_change(ctx, "invoice.visit_fee", "invoice", invoice["id"], before={"line": line[0], "amount": line[1]},
-                  after={"amount": amount}, reason=reason, patient_id=invoice["patient_id"])
+    for line_id, old, count, new in [*([(line[0], line[1], line[2], amount)] if line else []), *moves]:
+        if old == new:
+            continue
+        qty = count if new % count == 0 else 1  # a booking for 3 keeps its count: the unit price changes
+        sql.run(ctx, 'UPDATE "billing_invoice_line" SET qty = %s, unit_price = %s, amount = %s WHERE clinic_id = %s '
+                     "AND id = %s", [qty, new // qty, new, ctx.clinic_id, line_id])
+    move_subtotal(ctx, invoice["id"], left - invoice["subtotal"])
+    record_change(ctx, "invoice.visit_fee", "invoice", invoice["id"],
+                  before={"line": line[0], "amount": line[1]} if line else {"line": None},
+                  after={"amount": amount, **({"extras": [[m[0], m[3]] for m in moves]} if moves else {})},
+                  reason=reason, patient_id=invoice["patient_id"])
     return True
+
+
+def _booked_lines(ctx, invoice_id, extras):
+    """The bill's lines of a visit's more procedures, with the amount each is to charge: [(line id, amount, qty, new
+    amount)]. `extras` [(service_id, new amount)] in the booking's order; the Nth is the line made for it
+    (booked_n), never a line the desk added for the same service. A line the bill no longer has is left out."""
+    if not extras:
+        return []
+    rows = sql.rows(ctx, 'SELECT id, booked_n, amount, qty FROM "billing_invoice_line" WHERE clinic_id = %s '
+                         "AND invoice_id = %s AND booked_n BETWEEN 1 AND %s ORDER BY booked_n",
+                    [ctx.clinic_id, invoice_id, len(extras)])
+    return [(r[0], r[2], r[3], extras[r[1] - 1][1]) for r in rows]
+
+
+def settle_no_show(ctx, appointment_id, service_id, reason, strict=False):
+    """Under the appointment's lock: a visit that didn't happen charges what is still paid beyond the deposit it
+    holds, and nothing when only the deposit is held (Saged, 2026-11-27): he never owes for it, and a kept deposit
+    stays a deposit. Only the visit's own line moves (to 0 at the least: other things on the bill stay charged); a typed discount stays as it is (the line carries it), a
+    percent one is met by the subtotal that leaves that total. `strict` (a refund): a bill that can't be settled so
+    refuses the refund, so money never goes back leaving him owing; else (marking "didn't come") it stays as it was.
+    Returns the invoice as it is now, or None without one."""
+    invoice = open_invoice(ctx, appointment_id)
+    if invoice is None:
+        return None
+    target = invoice["paid"] if invoice["paid"] > invoice["deposit"] else 0
+    if invoice["total"] == target:
+        return invoice
+    line = sql.row(ctx, 'SELECT id, amount FROM "billing_invoice_line" WHERE clinic_id = %s AND invoice_id = %s '
+                        "AND kind = 'service' AND service_id = %s ORDER BY id LIMIT 1",
+                   [ctx.clinic_id, invoice["id"], service_id])
+    # The more procedures booked with it didn't happen either (Saged, 2026-11-27): their lines go to 0 with it.
+    extras = [(e["service_id"], 0) for e in booked_extras_of(ctx, {"id": appointment_id})]
+    booked = sum(old for _id, old, _q, _n in _booked_lines(ctx, invoice["id"], extras))
+    others = invoice["subtotal"] - (line[1] if line else 0) - booked
+    percent = invoice["discount_percent"]
+    if percent is None:
+        subtotal = target + invoice["discount"]
+    elif percent < 100:
+        guess = target * 100 // (100 - percent)
+        subtotal = next((n for n in range(max(0, guess - 2), guess + 3) if n - percent_of(n, percent) == target), -1)
+    else:
+        subtotal = -1  # a free bill can't charge what is paid
+    amount = subtotal - others
+    if subtotal >= 0 and amount < 0:
+        # Other things on the bill stay charged (only the visit didn't happen): money paying for them stays too.
+        if strict:
+            raise ApiError("no_show_items", _("This money pays for other things on the bill, so it stays."), 409)
+        amount = 0
+    if (line is not None or booked) and subtotal >= 0 and set_visit_line(ctx, appointment_id, service_id, amount,
+                                                                         reason, extras=extras):
+        return open_invoice(ctx, appointment_id)
+    if strict:
+        raise ApiError("no_show_bill", _("This bill can't be settled for a visit that didn't happen. Ask the owner."),
+                       409)
+    return invoice
 
 
 # --- The visit (design E3) ------------------------------------------------------------------------------------
@@ -1225,6 +1323,7 @@ def swap_rule(ctx, appointment, invoice):
     Returns the invoice."""
     if invoice is None or invoice["status"] != "open" or appointment["service_id"] is None:
         return invoice
+    invoice = _extras_rule(ctx, appointment, invoice)
     found = sql.row(ctx, """
         SELECT a.service_removed, s.procedure_id,
                EXISTS (SELECT 1 FROM "clinical_visit_procedure" v WHERE v.clinic_id = a.clinic_id AND v.appointment_id = a.id),
@@ -1250,6 +1349,43 @@ def swap_rule(ctx, appointment, invoice):
     return invoice
 
 
+def _extras_rule(ctx, appointment, invoice):
+    """The more procedures booked with a visit (Saged, 2026-11-27): once the doctor records what was done, the record
+    charges it, so their booked lines cost 0 (done or not done, never twice); with no record left they cost their
+    booked prices again. More paid than the bill is then the patient's credit, as with the booked line (swap_rule)."""
+    extras = booked_extras_of(ctx, appointment)
+    if not extras:
+        return invoice
+    recorded = sql.row(ctx, 'SELECT 1 FROM "clinical_visit_procedure" WHERE clinic_id = %s AND appointment_id = %s '
+                            "LIMIT 1", [ctx.clinic_id, appointment["id"]]) is not None
+    moves = _booked_lines(ctx, invoice["id"], [(e["service_id"], 0 if recorded else e["amount"]) for e in extras])
+    change = sum(new - old for _id, old, _qty, new in moves)
+    if not change:
+        return invoice
+    if invoice["discount_percent"] is None and invoice["discount"] > invoice["subtotal"] + change:
+        # A fixed discount bigger than what is left: it comes down to it (the bill charges 0), never the booked
+        # lines staying charged next to the record (twice). The doctor's record is never refused for it.
+        lowered = invoice["subtotal"] + change
+        record_change(ctx, "invoice.discount", "invoice", invoice["id"], before={"discount": invoice["discount"]},
+                      after={"discount": lowered}, reason="booked_extras", patient_id=invoice["patient_id"])
+        invoice = _invoice(sql.row(ctx, f'UPDATE "billing_invoice" SET discount = %s, total = subtotal - %s '
+                                        f"WHERE clinic_id = %s AND id = %s RETURNING {INVOICE_COLUMNS}",
+                                   [lowered, lowered, ctx.clinic_id, invoice["id"]]))
+    for line_id, old, count, new in moves:
+        if old != new:
+            qty = count if new % count == 0 else 1
+            sql.run(ctx, 'UPDATE "billing_invoice_line" SET qty = %s, unit_price = %s, amount = %s '
+                         "WHERE clinic_id = %s AND id = %s", [qty, new // qty, new, ctx.clinic_id, line_id])
+    invoice = move_subtotal(ctx, invoice["id"], change)
+    if recorded and invoice["deposit"]:
+        # The patient came in, so the booking's deposit holds nothing now (as _set_removed).
+        invoice = _invoice(sql.row(ctx, f'UPDATE "billing_invoice" SET deposit = 0 WHERE clinic_id = %s AND id = %s '
+                                        f"RETURNING {INVOICE_COLUMNS}", [ctx.clinic_id, invoice["id"]]))
+    record_change(ctx, "invoice.booked_extras", "invoice", invoice["id"], before={"recorded": not recorded},
+                  after={"recorded": recorded, "change": change}, patient_id=invoice["patient_id"])
+    return invoice
+
+
 def _set_removed(ctx, appointment, invoice, was, removed):
     appointment_id = appointment["id"]
     # The booking's own line: its service, as set_visit_line finds it (a service line the desk added is another).
@@ -1271,7 +1407,7 @@ def _set_removed(ctx, appointment, invoice, was, removed):
     elif line is not None:
         amount = 0  # the line is there already (put back another way): nothing to add twice
     else:
-        fee, qty = appointment["fee"], appointment.get("qty") or 1
+        fee, qty = appointment["fee"] - sum(e["amount"] for e in booked_extras_of(ctx, appointment)), appointment.get("qty") or 1
         if fee % qty:
             qty = 1
         sql.run(ctx, """

@@ -4246,9 +4246,6 @@ msgstr "مفيش فلوس مدفوعة زيادة عن الفاتورة دي."
 msgid "Paid over the bill, given back"
 msgstr "مدفوع زيادة عن الفاتورة، اترجّع"
 
-msgid "Center doctor"
-msgstr "طبيب المركز"
-
 msgid "Pick a service"
 msgstr "اختار الخدمة"
 
@@ -5861,3 +5858,25 @@ msgstr "أقل مبلغ هو العربون {amount}. لو معاه أقل، ش�
 
 msgid "Take %(amount)s from him"
 msgstr "خد منه %(amount)s"
+
+msgid "This bill can't be settled for a visit that didn't happen. Ask the owner."
+msgstr "الفاتورة دي ما تتظبطش لزيارة ما حصلتش. كلّم صاحب الحساب."
+
+msgid "This money pays for other things on the bill, so it stays."
+msgstr "الفلوس دي دافعة حاجات تانية في الفاتورة، فما ترجعش."
+
+msgid "Pick a procedure"
+msgstr "اختار الإجراء"
+
+msgid "Another procedure"
+msgstr "إجراء كمان"
+
+msgid "Fee: {lines} = {amount}"
+msgstr "المبلغ: {lines} = {amount}"
+
+msgid "This procedure is picked twice. Change its count instead."
+msgstr "الإجراء ده متختار مرتين. غيّر العدد بتاعه بدل كده."
+
+#, python-format
+msgid "Up to %(max)s more procedures."
+msgstr "بحد أقصى %(max)s إجراءات زيادة."

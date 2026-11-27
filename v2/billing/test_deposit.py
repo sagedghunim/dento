@@ -437,7 +437,7 @@ class NoShowTests(DepositTestCase):
             self.assertEqual((self.day_money(DAY), self.day_money(DAY + dt.timedelta(days=1))), ((DEPOSIT, 0), (0, 0)))
         MoneyInvariantTests.check_invariants(self, [DAY, DAY + dt.timedelta(days=1)])
 
-    def test_a_no_show_that_paid_more_than_the_deposit_keeps_its_bill(self):
+    def test_a_no_show_gets_back_what_it_paid_beyond_the_deposit(self):
         with self.on(0):
             self.deposit_on()
             visit = self.book(payment=self.deposit(), doctor_id=self.owner_id).json()["appointment"]
@@ -445,14 +445,66 @@ class NoShowTests(DepositTestCase):
             self.assertEqual(self.act(visit["id"], "no-show", "booked").status_code, 200)
             self.assertEqual(self.figures(visit["id"]), {"total": CONSULT, "paid": CONSULT, "due": 0, "credit": 0,
                                                          "deposit": DEPOSIT})
-            # With the owner's switch on, only the deposit goes back; the other payment stays (Saged, 2026-11-26).
-            self.assertEqual(call(self.owner, "PUT", "/api/v1/settings/clinic", {"changes": {"deposit_back_no_show": True},
-                                                                                  "expected": {}}).status_code, 200)
             deposit, other = self.bill(visit["id"])["payments"][:2]
             self.assertTrue(deposit["deposit"])
-            r = self.refund(other["id"], 100)
+            # The switch off: the deposit stays, the rest goes back (Saged, 2026-11-27), in parts too, and he never
+            # owes for the visit that didn't happen.
+            r = self.refund(deposit["id"], DEPOSIT)
             self.assertEqual((r.status_code, r.json()["error"]["code"]), (409, "not_refundable"))
+            self.assertEqual(self.refund(other["id"], 50_00).status_code, 201)
+            self.assertEqual(self.figures(visit["id"]), {"total": DEPOSIT + 150_00, "paid": DEPOSIT + 150_00, "due": 0,
+                                                         "credit": 0, "deposit": DEPOSIT})
+            self.assertEqual(self.refund(other["id"], 150_00).status_code, 201)
+            self.assertEqual(self.figures(visit["id"]), {"total": 0, "paid": DEPOSIT, "due": 0, "credit": DEPOSIT,
+                                                         "deposit": DEPOSIT})
+            # With the owner's switch on, the deposit goes back too.
+            self.assertEqual(call(self.owner, "PUT", "/api/v1/settings/clinic", {"changes": {"deposit_back_no_show": True},
+                                                                                  "expected": {}}).status_code, 200)
             self.assertEqual(self.refund(deposit["id"], DEPOSIT).status_code, 201)
+            self.assertEqual(self.figures(visit["id"])["paid"], 0)
+
+
+    def no_show_paid_more(self, extra=200_00):
+        """A booking with the deposit, `extra` paid on top, then "didn't come": (visit, deposit payment, the other)."""
+        self.deposit_on()
+        visit = self.book(payment=self.deposit(), doctor_id=self.owner_id).json()["appointment"]
+        self.assertEqual(self.pay(visit["id"], extra).status_code, 201)
+        self.assertEqual(self.act(visit["id"], "no-show", "booked").status_code, 200)
+        deposit, other = self.bill(visit["id"])["payments"][:2]
+        return visit, deposit, other
+
+    def test_a_no_show_owes_nothing_when_the_deposit_goes_back_first(self):
+        with self.on(0):
+            visit, deposit, other = self.no_show_paid_more()
+            self.assertEqual(call(self.owner, "PUT", "/api/v1/settings/clinic", {"changes": {"deposit_back_no_show": True},
+                                                                                  "expected": {}}).status_code, 200)
+            self.assertEqual(self.refund(deposit["id"], DEPOSIT).status_code, 201)
+            self.assertEqual(self.figures(visit["id"]), {"total": 200_00, "paid": 200_00, "due": 0, "credit": 0,
+                                                         "deposit": 0})
+            self.assertEqual(self.refund(other["id"], 200_00).status_code, 201)
+            self.assertEqual(self.figures(visit["id"])["due"], 0)
+
+    def test_a_no_show_with_a_typed_discount_owes_nothing_after_the_refund(self):
+        with self.on(0):
+            self.deposit_on()
+            visit = self.book(payment=self.deposit(), doctor_id=self.owner_id).json()["appointment"]
+            bill = self.bill(visit["id"])
+            r = call(self.owner, "PUT", f"/api/v1/invoices/{bill['id']}/discount", {"discount": 100_00, "expected_discount": 0})
+            self.assertEqual(r.status_code, 200, r.content)
+            self.assertEqual(self.pay(visit["id"], 100_00).status_code, 201)
+            self.assertEqual(self.act(visit["id"], "no-show", "booked").status_code, 200)
+            other = self.bill(visit["id"])["payments"][1]
+            self.assertEqual(self.refund(other["id"], 100_00).status_code, 201)
+            self.assertEqual(self.figures(visit["id"]), {"total": 0, "paid": DEPOSIT, "due": 0, "credit": DEPOSIT,
+                                                         "deposit": DEPOSIT})
+
+    def test_undoing_a_no_show_after_a_part_went_back_brings_the_whole_fee_back(self):
+        with self.on(0):
+            visit, _deposit, other = self.no_show_paid_more()
+            self.assertEqual(self.refund(other["id"], 50_00).status_code, 201)
+            self.assertEqual(self.act(visit["id"], "undo-no-show", "no_show").status_code, 200)
+            self.assertEqual(self.figures(visit["id"]), {"total": CONSULT, "paid": CONSULT - 50_00, "due": 50_00,
+                                                         "credit": 0, "deposit": DEPOSIT})
 
 
 class MoveAndCancelTests(DepositTestCase):
@@ -891,6 +943,10 @@ class RandomDepositTests(DepositTestCase):
             for visit_id in visits:
                 visit = call(self.desk, "GET", f"/api/v1/appointments/{visit_id}").json()["appointment"]
                 self.assertGreaterEqual(visit["due"], 0, visit)
+                if visit["status"] == "no_show" and visit["invoice"]:  # never owes for the visit (Saged, 2026-11-27)
+                    others = sum(line["amount"] for line in self.rows(InvoiceLine)
+                                 if line["invoice_id"] == visit["invoice"]["id"] and line["service_id"] != visit["service"]["id"])
+                    self.assertLessEqual(visit["due"], others, visit)
                 if visit["invoice"]:
                     self.assertEqual(visit["due"] - visit["invoice"]["credit"],
                                      (visit["invoice"]["total"] - visit["invoice"]["paid"]) if visit["status"] != "cancelled" else 0, visit)

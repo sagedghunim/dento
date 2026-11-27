@@ -3,7 +3,7 @@
 1. The desk books from the doctor's price list: every procedure has a booking service that follows its name, price
    and status. A visit booked on one is charged once even when the doctor records that same procedure.
 2. No "Follow-up" in Book or Walk-in: a visit that goes on with a treatment takes its service at the full price.
-3. Today's rows have no file number and no counts line under the doctor; Walk-in says "Center doctor".
+3. Today's rows have no file number and no counts line under the doctor; Walk-in lists doctors' names only.
 4. Past shifts are the owner's; the desk keeps today's drawer.
 5. Money paid over a bill: the patient file links to the drawer, which asks once and gives it back.
 6. The owner writes each member's working hours, shown on Team only.
@@ -95,7 +95,7 @@ class BookingFromThePriceListTests(PriceListCase):
         html = self.desk.get("/today").content.decode()
         follow_up = self.services_a["follow_up"]
         self.assertIn('name="service_list"', html)
-        self.assertIn("طبيب المركز", html)
+        self.assertNotIn("طبيب المركز", html)  # doctors' names only (Saged, 2026-11-27)
         self.assertNotIn("أول طبيب يفضى", html)
         book = re.search(r'<select name="service_list">(.*?)</select>', html, re.S).group(1)
         walk_in = re.search(r'<select name="service">(.*?)</select>', html, re.S).group(1)

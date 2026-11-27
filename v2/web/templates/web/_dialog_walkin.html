@@ -33,8 +33,9 @@
     <div class="chips" data-consults role="group" aria-label="{% translate "Service" %}">{% for s in config.services %}{% if s.booking and s.kind == "consultation" %}<button type="button" class="chip-btn" data-consult="{{ s.id }}" aria-pressed="false"><bdi dir="auto">{{ s.name }}</bdi></button>{% endif %}{% endfor %}</div>
     {% include "web/_family_chips.html" %}
     <div class="grid-form">
+      {# Doctors' names only (Saged, 2026-11-27): no "Center doctor"; the dialog opens on the server's pick. #}
       <label class="field" data-doctor-box>{% translate "Doctor" %}<select name="doctor">
-        <option value="">{% translate "Center doctor" %}</option>
+        <option value="" disabled hidden>{% translate "Pick the doctor." %}</option>
         {% for g in groups %}{% if g.sessions %}<option value="{{ g.id }}" data-sections="{{ g.section_ids|join:',' }}">{{ g.name }}</option>{% endif %}{% endfor %}
       </select></label>
       <label class="field">{% translate "Service" %}<select name="service">
@@ -42,6 +43,7 @@
         {% include "web/_price_list_options.html" %}
       </select></label>
       {% include "web/_qty_field.html" %}
+      {% include "web/_more_procedures.html" %}
     </div>
     <p class="muted" data-defaults-note role="status" hidden></p>
     {% if config.perms.collect %}

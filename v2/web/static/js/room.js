@@ -357,6 +357,10 @@ window.addEventListener("hamada:procedure-recorded", (event) => addProcedure(eve
 function showBooked(answer) {
   const booked = document.querySelector("[data-booked]");
   if (booked && answer && typeof answer.booked_off === "boolean") booked.hidden = answer.booked_off;
+  // The more procedures booked with the visit cost nothing once the doctor records anything: the record charges
+  // what was done. Their lines leave the bill then (they only come with the page when nothing is recorded).
+  const recorded = Boolean(procList.querySelector("[data-record]"));
+  for (const li of document.querySelectorAll("[data-booked-extra]")) li.hidden = recorded;
 }
 
 // The X on a row (Saged, 2026-11-17): a procedure tapped by mistake goes, with its line, materials, plan step and
