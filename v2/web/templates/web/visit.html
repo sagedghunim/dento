@@ -131,7 +131,6 @@
       <span class="muted">{% translate "The desk books these when the visit is finished." %}</span>
     </div>
     <ul class="proc-list next-list" data-upcoming></ul>
-    {% if patient.phone|whatsapp %}<p class="next-send" data-next-send hidden><a class="btn ghost" href="/follow-ups/whatsapp/{{ patient.id }}" target="_blank" rel="noopener noreferrer">{% translate "Send the plan by WhatsApp" %}</a></p>{% endif %}
     <p class="empty-note" data-no-upcoming hidden>{% translate "No follow-up plan." %}</p>
     {# A plan, not one date (Saged, 2026-11-23): none by default; "Make a plan" asks how many sessions, then the gap #}
     {# between them, then what each one is. The days count from the session before; each row shows its date. #}

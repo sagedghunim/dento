@@ -584,8 +584,6 @@ function renderUpcoming(items) {
     return li;
   }));
   nextEmpty.hidden = items.length > 0;
-  const send = document.querySelector("[data-next-send]");  // the plan by WhatsApp: only with something to send
-  if (send) send.hidden = !items.length;
   window.dispatchEvent(new CustomEvent("hamada:upcoming"));  // "Make a plan" or "Add to the plan"
 }
 if (nextList) renderUpcoming(data.upcoming || []);

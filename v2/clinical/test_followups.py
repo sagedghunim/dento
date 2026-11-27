@@ -475,11 +475,12 @@ class PhaseBTests(M2TestCase):
         self.assertIn("لسه من غير حجز", second)  # not booked: the suggested day only, no time
         self.assertNotRegex(second, r"[0-9٠-٩]:[0-9٠-٩]")
         self.assertEqual(r["Cache-Control"], "no-store")
-        # The doctor's visit screen offers it too: the booked session, arrived and called in (its one visit today).
+        # The doctor's visit screen has no plan button: its one visit-summary button already sends the plan (Saged, 2026-11-27).
         self.assertEqual(self.act(booked["id"], "arrive", "booked").status_code, 200)
         self.assertEqual(self.act(booked["id"], "call", "waiting").status_code, 200)
-        again = booked
-        self.assertIn(f'href="{url}"', self.doc.get(f"/visits/{again['id']}").content.decode())
+        html = self.doc.get(f"/visits/{booked['id']}").content.decode()
+        self.assertNotIn(f'href="{url}"', html)
+        self.assertIn(f'href="/visits/{booked["id"]}/whatsapp"', html)
 
     def test_the_visit_summary_says_what_was_done_the_medicines_and_the_plan_without_prices(self):
         from urllib.parse import parse_qs, urlsplit
