@@ -344,11 +344,19 @@ function addProcedure(answer) {
   if (procList.hasAttribute("data-removable")) li.append(removeButton(nameOf(p)));
   procList.append(li);
   if (answer.invoice && procTotal) procTotal.textContent = moneyText(answer.invoice.total);
+  showBooked(answer);
   offerRecipe(catalogue.get(p.procedure_id), p);
   // Its materials come into the visit's use card (Saged, 2026-11-25).
   window.dispatchEvent(new CustomEvent("hamada:use-add", { detail: { record: p.id, procedure_id: p.procedure_id, qty: p.qty || 1 } }));
 }
 window.addEventListener("hamada:procedure-recorded", (event) => addProcedure(event.detail));
+
+// The booked line (Saged, 2026-11-27): it leaves the bill by itself when the doctor records something else, and
+// comes back when that goes. The server says which (`booked_off`).
+function showBooked(answer) {
+  const booked = document.querySelector("[data-booked]");
+  if (booked && answer && typeof answer.booked_off === "boolean") booked.hidden = answer.booked_off;
+}
 
 // The X on a row (Saged, 2026-11-17): a procedure tapped by mistake goes, with its line, materials, plan step and
 // tooth state, while the visit is on. Its key stays on the row until a definite answer, so a second tap or a resend
@@ -375,6 +383,7 @@ procList.addEventListener("click", async (event) => {
   window.dispatchEvent(new CustomEvent("hamada:use-drop", { detail: { record: Number(li.dataset.record) } }));
   if (isOk(result)) {
     if (result.data.invoice && procTotal) procTotal.textContent = moneyText(result.data.invoice.total);
+    showBooked(result.data);
     window.dispatchEvent(new CustomEvent("hamada:procedure-removed", { detail: result.data }));  // the chart
   }
   toast(t("removed", { name }));
@@ -1101,38 +1110,3 @@ if (fileDialog) {
   });
 }
 
-// --- The booked line (Saged, 2026-11-27): ✕ takes it off the bill when the visit was something else; the doctor
-// records what was done below. "Bring it back" puts it back at the booking's fee. ---
-const booked = document.querySelector("[data-booked]");
-if (booked) {
-  const error = document.querySelector("[data-booked-error]");
-  booked.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-remove-booked], [data-restore-booked]");
-    if (!button) return;
-    const removed = button.hasAttribute("data-remove-booked");
-    button.disabled = true;
-    error.textContent = "";
-    try {
-      // The page reloads after: what was typed is saved first, as the finish does.
-      if (box.value !== saved && !(await flush())) { error.textContent = t("note_unsaved"); return; }
-      if (!(await flushMedical())) { error.textContent = t("medical_unsaved"); return; }
-      const label = t(removed ? "booked_removed" : "booked_back");
-      const result = await save("POST", `/api/v1/appointments/${id}/service`, { removed }, { label, auto: true });
-      if (!result.settled) { renderPending(); error.textContent = t("booked_unknown"); return; }
-      if (!isOk(result)) { error.textContent = errorMessage(result, t("failed")); return; }
-      leaving = true;  // saved: no "leave the page?" question
-      try { sessionStorage.setItem("hamada.booked", removed ? "removed" : "back"); } catch (e) { /* none */ }
-      window.location.reload();
-    } finally {
-      button.disabled = false;
-    }
-  });
-  // After the reload: the message, and the focus on the line's button (the struck line says the rest).
-  let after = null;
-  try { after = sessionStorage.getItem("hamada.booked"); sessionStorage.removeItem("hamada.booked"); } catch (e) { /* none */ }
-  if (after) {
-    toast(t(after === "removed" ? "booked_removed" : "booked_back"));
-    const next = booked.querySelector("[data-remove-booked], [data-restore-booked]");
-    if (next) next.focus();
-  }
-}

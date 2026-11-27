@@ -130,7 +130,16 @@ def _record_answer(ctx, record_id):
     appointment_id = record["appointment_id"]
     return {"procedure": record, "invoice": visit_invoice(ctx, appointment_id) if visibility.sees(ctx) else None,
             "tooth": selectors.patient_tooth(ctx, record["patient_id"], record["tooth"]) if record["sets_tooth"] else None,
-            "version": current_version(ctx, appointment_id)}
+            "booked_off": _booked_off(ctx, appointment_id), "version": current_version(ctx, appointment_id)}
+
+
+def _booked_off(ctx, appointment_id):
+    """The booked line came off the bill by itself: the doctor recorded something else (Saged, 2026-11-27)."""
+    from core import sql
+
+    found = sql.row(ctx, 'SELECT service_removed FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s',
+                    [ctx.clinic_id, appointment_id])
+    return bool(found and found[0])
 
 
 def _replay_consult_only(ctx, stored):
@@ -185,7 +194,7 @@ def _removed_answer(ctx, appointment_id, restored=None):
     return {"invoice": visit_invoice(ctx, appointment_id) if visibility.sees(ctx) else None,
             "tooth_number": number,
             "tooth": selectors.patient_tooth(ctx, patient_id, number) if number is not None else None,
-            "version": current_version(ctx, appointment_id)}
+            "booked_off": _booked_off(ctx, appointment_id), "version": current_version(ctx, appointment_id)}
 
 
 def _replay_removed(ctx, stored):

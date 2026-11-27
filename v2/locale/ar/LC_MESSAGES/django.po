@@ -3164,9 +3164,6 @@ msgstr "تم حفظ الروشتة {n}"
 msgid "Procedure added: {name}"
 msgstr "تمت إضافة الإجراء: {name}"
 
-msgid "Returning"
-msgstr "متابع"
-
 msgid "Save the prescription"
 msgstr "حفظ الروشتة"
 
@@ -5716,9 +5713,6 @@ msgstr "دي بضاعة خسرناها، مش فلوس خرجت من الخزن�
 msgid "Nothing expired or broke this month."
 msgstr "مفيش توالف الشهر ده."
 
-msgid "Lower the discount before removing the booked line."
-msgstr "قلّل الخصم الأول، وبعدين شيل الحاجة المحجوزة."
-
 msgid "The booked line was taken off. Add what was done today, or bring it back."
 msgstr "الحاجة المحجوزة اتشالت. ضيف اللي اتعمل النهارده، أو رجّعها."
 
@@ -5731,26 +5725,11 @@ msgstr "الزيارة اتغيّرت وليه فلوس مردودة"
 msgid "Changed from %(booked)s to %(done)s"
 msgstr "اتغيّر من %(booked)s لـ %(done)s"
 
-msgid "Bring it back"
-msgstr "رجّعها"
-
-msgid "Taken off the bill. Add what was done today."
-msgstr "اتشالت من الفاتورة. ضيف اللي اتعمل النهارده."
-
-msgid "Back on the bill."
-msgstr "رجعت للفاتورة."
-
-msgid "Not confirmed yet. Use Try again at the top."
-msgstr "لسه ما اتأكدش. دوس «حاول مرة أخرى» اللي فوق."
-
-msgid "Taken off the bill"
-msgstr "اتشالت من الفاتورة"
-
-msgid "Add what was done today, or bring the booked line back, before finishing."
-msgstr "ضيف اللي اتعمل النهارده، أو رجّع الحاجة المحجوزة، قبل ما تخلّص الزيارة."
-
 msgid "The doctor took the booked line off and recorded nothing in its place. Ask the doctor first."
 msgstr "الدكتور شال الحاجة المحجوزة وما سجّلش حاجة مكانها. ارجع للدكتور الأول."
 
-msgid "The doctor took the booked line off. Bring it back first."
-msgstr "الدكتور شال الحاجة المحجوزة. لازم ترجع الأول."
+msgid "Came for:"
+msgstr "داخل على:"
+
+msgid "New client"
+msgstr "عميل جديد"

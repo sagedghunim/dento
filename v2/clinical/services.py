@@ -1062,6 +1062,7 @@ def record_procedure(ctx, appointment_id, request):
     # Something was done, so it is no longer a consultation only (Saged, 2026-11-25).
     sql.run(ctx, 'UPDATE "scheduling_appointment" SET consult_only = false WHERE clinic_id = %s AND id = %s '
                  "AND consult_only", [ctx.clinic_id, appointment_id])
+    invoice = billing.swap_rule(ctx, appointment, invoice)  # something else than was booked (Saged, 2026-11-27)
     # Its materials come off the stock at "Done with this visit", from the visit's use card (Saged, 2026-11-25):
     # inventory.services.finish_visit. On a visit already finished there is no finish to come, so they come off now,
     # as they are (items: lock order 9, after the appointment and invoice locks, as before).
@@ -1205,6 +1206,8 @@ def remove_procedure(ctx, appointment_id, record_id):
                              "AND procedure_id = %s AND id <> %s LIMIT 1",
                         [ctx.clinic_id, appointment_id, record["procedure_id"], record["id"]]) is not None
         invoice = billing.booked_procedure_rule(ctx, appointment, invoice, record["procedure_id"], still)
+    else:  # a package session or a line the desk removed: the bill is still locked here, in order, for swap_rule
+        invoice = billing.open_invoice(ctx, appointment_id, lock=True)
     from inventory.services import return_materials
 
     deltas = Deltas()
@@ -1213,6 +1216,7 @@ def remove_procedure(ctx, appointment_id, record_id):
     if record["tooth"] is not None and _undo_tooth(ctx, record):
         restored = (record["patient_id"], record["tooth"])
     sql.run(ctx, 'DELETE FROM "clinical_visit_procedure" WHERE clinic_id = %s AND id = %s', [ctx.clinic_id, record["id"]])
+    invoice = billing.swap_rule(ctx, appointment, invoice)  # the last other record gone: the booked line is back
     before = {name: record[name] for name in RECORD_FIELDS if name not in ("id", "created_at")}
     before["created_at"] = record["created_at"].isoformat()
     # Taken off after the visit had been finished with it on (the doctor went back in): the owner hears of it

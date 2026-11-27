@@ -86,9 +86,10 @@ class BookingFromThePriceListTests(PriceListCase):
         xray = self.procedure("Periapical X-ray")
         self.assertEqual(call(self.doc, "POST", url, {"procedure_id": xray["id"]}).status_code, 201)
         self.assertEqual(self.bill(visit["id"])["total"], filling["price"] + xray["price"])
-        # Removing the doctor's record brings the booking's price back.
+        # Removing the filling leaves only the X-ray, something else than was booked: the booking line leaves the
+        # bill by itself (Saged, 2026-11-27).
         self.assertEqual(call(self.doc, "DELETE", f"{url}/{record['id']}").status_code, 200)
-        self.assertEqual(self.bill(visit["id"])["total"], filling["price"] + xray["price"])
+        self.assertEqual(self.bill(visit["id"])["total"], xray["price"])
 
     def test_book_and_walk_in_offer_the_consultation_and_the_price_list_but_no_follow_up(self):
         html = self.desk.get("/today").content.decode()

@@ -197,7 +197,7 @@ def patient_credits(ctx, patient_id):
     # The booked line taken off (Saged, 2026-11-27): the file says what the visit changed from and to.
     for r in rows:
         booked, done = r.pop("booked"), r.pop("done")
-        r["changed"] = changed_text(booked, done or []) if booked else ""
+        r["changed"] = "، ".join(done or []) if booked else ""  # what the doctor did (Saged, 2026-11-27)
     return rows
 
 

@@ -1157,22 +1157,42 @@ def consultation_rule(ctx, appointment, invoice):
     return after
 
 
-def remove_service(ctx, appointment_id, removed):
-    """POST appointments/{id}/service {removed} (Saged, 2026-11-27): the visit was something else than was booked.
-    The doctor takes the booked line off the bill (✕) and records what was really done as procedures, or brings
-    the line back at the booking's fee. More paid than the bill then is the patient's credit ('ليه مردود'),
-    given back from the drawer; the visit can't finish with the line off and nothing recorded
-    (clinical.services.require_done). Only while the patient is in the room. Audited. Returns the invoice."""
-    appointment = lock_appointment(ctx, appointment_id)
-    if appointment["status"] != "in_room":
-        raise ApiError("status_changed", _("This can be changed only while the patient is in the room."), 409,
-                       fields={"status": appointment["status"]})
-    was = sql.row(ctx, 'SELECT service_removed FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s',
-                  [ctx.clinic_id, appointment_id])[0]
+def swap_rule(ctx, appointment, invoice):
+    """Under the appointment's and the invoice's locks, after the doctor recorded or removed a procedure
+    (Saged, 2026-11-27): a visit booked on a procedure that the doctor recorded something else for, and not the
+    booked one, was something else. The booked line comes off the bill by itself, and comes back when the last
+    record goes. More paid than the bill is then the patient's credit ('مردود'), given back from the drawer; the
+    owner hears of it at the finish (tell_service_over). A consultation keeps its own rule (consultation_rule).
+    Returns the invoice."""
+    if invoice is None or invoice["status"] != "open" or appointment["service_id"] is None:
+        return invoice
+    found = sql.row(ctx, """
+        SELECT a.service_removed, s.procedure_id,
+               EXISTS (SELECT 1 FROM "clinical_visit_procedure" v WHERE v.clinic_id = a.clinic_id AND v.appointment_id = a.id),
+               EXISTS (SELECT 1 FROM "clinical_visit_procedure" v WHERE v.clinic_id = a.clinic_id AND v.appointment_id = a.id
+                          AND v.procedure_id = s.procedure_id)
+          FROM "scheduling_appointment" a
+          JOIN "clinics_service" s ON s.clinic_id = a.clinic_id AND s.id = a.service_id
+         WHERE a.clinic_id = %s AND a.id = %s AND s.kind = 'procedure' AND s.procedure_id IS NOT NULL""",
+                    [ctx.clinic_id, appointment["id"]])
+    if found is None:
+        return invoice
+    was, procedure_id, any_record, booked_record = found
+    removed = any_record and not booked_record
     if was == removed:
-        return open_invoice(ctx, appointment_id, lock=False)  # already so: a harmless repeat
-    invoice, _created = ensure_invoice(ctx, appointment)
-    _require_open(invoice)
+        return invoice
+    invoice = _set_removed(ctx, appointment, invoice, was, removed)
+    if not removed and booked_record:
+        # Back because the booked procedure itself was recorded: its record prices it, so the line costs 0 again
+        # (booked_procedure_rule ran before, with no line to find); never charged twice.
+        invoice = booked_procedure_rule(ctx, appointment, invoice, procedure_id, True)
+    if removed and appointment.get("status") == "done":
+        tell_service_over(ctx, appointment["id"])  # recorded after the finish: the owner still hears of it
+    return invoice
+
+
+def _set_removed(ctx, appointment, invoice, was, removed):
+    appointment_id = appointment["id"]
     # The booking's own line: its service, as set_visit_line finds it (a service line the desk added is another).
     line = sql.row(ctx, 'SELECT id, amount FROM "billing_invoice_line" WHERE clinic_id = %s AND invoice_id = %s '
                         "AND kind = 'service' AND service_id = %s ORDER BY id LIMIT 1",
@@ -1181,7 +1201,7 @@ def remove_service(ctx, appointment_id, removed):
         amount = line[1] if line else 0
         if line is not None:
             if invoice["discount_percent"] is None and invoice["discount"] > invoice["subtotal"] - amount:
-                raise ApiError("discount_exceeds", _("Lower the discount before removing the booked line."), 409)
+                return invoice  # a fixed discount bigger than what is left: the line stays (the desk lowers it)
             sql.run(ctx, 'DELETE FROM "billing_invoice_line" WHERE clinic_id = %s AND id = %s', [ctx.clinic_id, line[0]])
             invoice = move_subtotal(ctx, invoice["id"], -amount)
         if invoice["deposit"]:
@@ -1203,22 +1223,14 @@ def remove_service(ctx, appointment_id, removed):
             ctx.membership_id, timezone.now()])
         invoice = move_subtotal(ctx, invoice["id"], fee)
         amount = fee
-    # Off, it is no consultation only either (that counts the booked line as what was done).
-    sql.run(ctx, 'UPDATE "scheduling_appointment" SET service_removed = %s, consult_only = consult_only AND NOT %s, '
-                 "updated_at = %s, updated_by_id = %s WHERE clinic_id = %s AND id = %s",
-            [removed, removed, timezone.now(), ctx.membership_id, ctx.clinic_id, appointment_id])
+    sql.run(ctx, 'UPDATE "scheduling_appointment" SET service_removed = %s, updated_at = %s, updated_by_id = %s '
+                 "WHERE clinic_id = %s AND id = %s",
+            [removed, timezone.now(), ctx.membership_id, ctx.clinic_id, appointment_id])
     if not removed:  # back on the bill: the rules that price it as if it had never left
         if sql.row(ctx, 'SELECT 1 FROM "billing_invoice_line" WHERE clinic_id = %s AND invoice_id = %s '
                         "AND kind = 'procedure' AND amount > 0 LIMIT 1", [ctx.clinic_id, invoice["id"]]):
             # Only to make it free with a paid procedure: with none, it stays at the booking's fee (a follow-up's).
             invoice = consultation_rule(ctx, appointment, invoice)
-        found = sql.row(ctx, """
-            SELECT s.procedure_id FROM "clinics_service" s
-             WHERE s.clinic_id = %s AND s.id = %s AND s.procedure_id IS NOT NULL AND EXISTS (
-                   SELECT 1 FROM "clinical_visit_procedure" v WHERE v.clinic_id = s.clinic_id AND v.appointment_id = %s
-                      AND v.procedure_id = s.procedure_id)""", [ctx.clinic_id, appointment["service_id"], appointment_id])
-        if found:
-            invoice = booked_procedure_rule(ctx, appointment, invoice, found[0], True)
     record_change(ctx, "appointment.service_remove" if removed else "appointment.service_restore", "appointment",
                   appointment_id, patient_id=appointment["patient_id"],
                   before={"service": appointment["service_name"], "amount": amount, "removed": was},

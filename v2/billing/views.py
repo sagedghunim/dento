@@ -427,29 +427,3 @@ def installments_cancel_view(request, ctx, data, patient_id):
 
     plan = installments.cancel(ctx, patient_id)
     return Result({"plan": plan}, target_type="patient", target_id=patient_id)
-
-
-@api("POST", perm="procedures.record", replay=lambda ctx, stored: _service_answer(ctx, stored["target_id"]))
-def change_service_view(request, ctx, data, appointment_id):
-    """POST {removed}: the doctor takes the booked line off the bill, or brings it back (Saged, 2026-11-27)."""
-    appointment_id = validate.path_id(appointment_id, services.not_found("appointment"))
-    services.remove_service(ctx, appointment_id, validate.boolean(data, "removed"))
-    from summaries.services import Deltas
-
-    day = sql.row(ctx, 'SELECT day FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s',
-                  [ctx.clinic_id, appointment_id])[0]
-    Deltas().clinic_day(day).write_clinics(ctx)
-    return Result(_service_answer(ctx, appointment_id), target_type="appointment", target_id=appointment_id)
-
-
-def _service_answer(ctx, appointment_id):
-    """The visit's open bill (none for a visit not billed yet) and the day's version, for the answer and a repeat."""
-    from scheduling.services import current_version
-
-    found = sql.row(ctx, 'SELECT id FROM "billing_invoice" WHERE clinic_id = %s AND appointment_id = %s '
-                         "AND status <> 'void' ORDER BY id DESC LIMIT 1", [ctx.clinic_id, appointment_id])
-    from . import visibility
-
-    seen = found and visibility.sees(ctx)  # a doctor without money.view gets no bill (Saged, 2026-11-16)
-    return {"invoice": selectors.invoice(ctx, found[0]) if seen else None,
-            "version": current_version(ctx, appointment_id)}

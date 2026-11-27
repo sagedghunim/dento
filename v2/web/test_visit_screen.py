@@ -48,7 +48,7 @@ class VisitScreenTests(M2TestCase):
         self.assertIn("Diabetes", html)
         self.assertIn("خلص الكشف", html)
         self.assertIn("ملاحظات الزيارة", html)
-        self.assertIn("مريض جديد", html)
+        self.assertIn("عميل جديد", html)
         self.assertIn("أول زيارة", html)
         self.assertIn('data-chart-url="/visits/%d/chart"' % visit["id"], html)  # a dental place
         self.assertIn('"called_at": "', html)
@@ -101,7 +101,7 @@ class VisitScreenTests(M2TestCase):
         again = self.in_room(patient_id=visit["patient"]["id"])
         html = self.doc.get(f"/visits/{again['id']}").content.decode()
         self.assertIn("حشو 36، تنظيف", html)
-        self.assertIn("متابع", html)
+        self.assertNotIn("عميل جديد", html)  # no word for one who came before (Saged, 2026-11-27)
 
     def test_a_doctor_never_has_two_patients_in_the_room(self):
         first = self.in_room()

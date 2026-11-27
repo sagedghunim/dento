@@ -548,19 +548,13 @@ def undo(ctx, appointment_id, action, seen):
     if seen != source:
         raise ApiError("invalid_transition", _("This action doesn't apply to a visit in that status."), 400,
                        fields={"status": "invalid"})
-    # The booked line off the bill belongs to the room (Saged, 2026-11-27): back in the queue, the bill would
-    # charge nothing. The UPDATE checks it too, so a removal racing the undo can't slip past.
-    off = " AND NOT service_removed" if action == "undo_call" else ""
-    if off and sql.row(ctx, 'SELECT 1 FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s '
-                            "AND service_removed", [ctx.clinic_id, appointment_id]):
-        raise ApiError("service_removed", _("The doctor took the booked line off. Bring it back first."), 409)
     now = timezone.now()
     extra_set, extra_params = "", []
     if action == "wait":  # the screens offer it to the visit's doctor; the change log says who
         extra_set, extra_params = ", wait_at = %s", [now]
     changed = sql.row(ctx, f'UPDATE "scheduling_appointment" SET status = {target_sql}, {column} = NULL{extra_set}, '
-                           "updated_at = %s, updated_by_id = %s WHERE clinic_id = %s AND id = %s AND status = %s"
-                           f"{off} RETURNING day, OLD.{column}, status",
+                           "updated_at = %s, updated_by_id = %s WHERE clinic_id = %s AND id = %s AND status = %s "
+                           f"RETURNING day, OLD.{column}, status",
                       [*extra_params, now, ctx.membership_id, ctx.clinic_id, appointment_id, source])
     if changed is None:
         return _unchanged(ctx, appointment_id, action, targets, None)
