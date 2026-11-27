@@ -47,7 +47,7 @@ Desk money at checkout (memory `desk-collect-owed-plus-deposit`, full example th
 - When he comes out of the room, the desk is told "خدي منه 1200".
 - When Sara books his next session, she sees he owes 1200. She is told to collect the deposit (by the owner's deposit rule; 100 is just an example) plus the 1200.
 - There is a box for what actually went into the drawer.
-- First check what already exists: the owed balance, the booking deposit rule, the drawer. Then explain the plan to Saged in Egyptian Arabic and confirm how a partial payment is split (his example: he only has 500). It is a money change, so it goes to the full panel review.
+- First check what already exists: the owed balance, the booking deposit rule, the drawer. Then explain the plan to Saged in Egyptian Arabic A partial payment is already settled: the desk ticks ✓ on the deposit, writes everything that went into the drawer in one box, the deposit is taken first and the rest comes off the old balance (500 = 100 deposit + 400 → he still owes 800). It is a money change, so it goes to the full panel review.
 - After that, remind Saged of `remind-feature-shortlist`.
 
 ## Open questions
