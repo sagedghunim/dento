@@ -39,8 +39,16 @@ Dento / Hamada multi-clinic platform v2: Django 6.1 + PostgreSQL 18 (sharded, ra
 - Local server: 127.0.0.1:8002 runs with `--noreload`, so restart it after Python changes.
 - Deploy: the script in memory `deploy-is-manual` (it archives main, so commit first). Then open https://dento-jet.vercel.app in Brave.
 
+- Visit screen: the "ابعت الخطة واتساب" button is gone (commit after e9c25b3, live). The summary button already sends the plan. The follow-ups page keeps its own plan button.
+
 ## Next step
-Ask Saged to try the live visit screen, including the new tooth names and the WhatsApp summary. Then remind him of the feature shortlist (memory `remind-feature-shortlist`: B, stopped midway + wa.me; then A, plan on WhatsApp).
+Desk money at checkout (memory `desk-collect-owed-plus-deposit`, full example there).
+- Saged's example: the patient paid 300, the doctor did work for 1500, so he owes 1200.
+- When he comes out of the room, the desk is told "خدي منه 1200".
+- When Sara books his next session, she sees he owes 1200. She is told to collect the deposit (by the owner's deposit rule; 100 is just an example) plus the 1200.
+- There is a box for what actually went into the drawer.
+- First check what already exists: the owed balance, the booking deposit rule, the drawer. Then explain the plan to Saged in Egyptian Arabic and confirm how a partial payment is split (his example: he only has 500). It is a money change, so it goes to the full panel review.
+- After that, remind Saged of `remind-feature-shortlist`.
 
 ## Open questions
 - Walk-in points, waiting for Saged's OK:
