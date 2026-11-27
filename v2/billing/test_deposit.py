@@ -722,9 +722,9 @@ class RefusalTests(DepositTestCase):
                         {"amount": DEPOSIT, "method": "gold", "deposit": True}, {"method": "cash", "deposit": True}):
                 self.assertEqual(self.book(expect=None, payment=bad, **self.slot(3)).status_code, 400, bad)
             self.assertEqual((self.rows(Appointment), self.rows(Payment)), ([], []))
-            # An ordinary upfront payment keeps its rules: today only, and never more than the fee.
-            r = self.book(expect=None, payment={"amount": DEPOSIT, "method": "cash"}, **self.slot(3))
-            self.assertEqual((r.status_code, r.json()["error"]["code"]), (400, "payment_not_today"))
+            # A payment ahead without the deposit pays the visit's fee (Saged, 2026-11-27), never more than it.
+            r = self.book(expect=None, payment={"amount": CONSULT + 1, "method": "cash"}, **self.slot(3))
+            self.assertEqual((r.status_code, r.json()["error"]["code"]), (409, "over_balance"))
             r = self.book(expect=None, payment={"amount": CONSULT + 1, "method": "cash"}, doctor_id=self.owner_id)
             self.assertEqual((r.status_code, r.json()["error"]["code"]), (409, "over_balance"))
 
@@ -1016,3 +1016,110 @@ class RegisterAutoCloseTests(DepositTestCase):
             self.assertIn("الخزنة اتقفلت لوحدها من غير عد", alerts)
             rows = self.owner.get("/finances/shifts", HTTP_X_MEMBERSHIP=str(self.owner.membership_id)).content.decode()
             self.assertIn("ما اتعدّتش", rows)
+
+
+class AheadTests(DepositTestCase):
+    """Money with a booking ahead (Saged, 2026-11-27): the desk writes all that went into the drawer. The deposit
+    first (fixed: never less), then the old balance oldest first, then the rest of the next visit's fee; the deposit
+    is part of that visit's total. Never more than all of it."""
+
+    def owing(self):
+        """A patient seen today and gone out without paying: owes the consultation. Returns (patient id, old visit)."""
+        old = self.book(doctor_id=self.owner_id).json()["appointment"]
+        self.to_the_room(old["id"])
+        self.assertEqual(self.act(old["id"], "finish", "in_room", client=self.owner).status_code, 200)
+        self.assertEqual(self.figures(old["id"])["due"], CONSULT)
+        return old["patient"]["id"], old
+
+    def ahead(self, patient_id, amount, deposit=True, expect=201, offset=3):
+        payment = {"amount": amount, "method": "cash"}
+        if deposit:
+            payment.update(deposit=True, deposit_amount=DEPOSIT)
+        return self.book(expect=expect, patient_id=patient_id, payment=payment, **self.slot(offset))
+
+    def test_a_visit_still_ahead_is_not_an_old_debt(self):
+        # Panel review: next week's bill (100 deposit paid) owes nothing yet: another booking never pays it, and the
+        # desk is never told to take it.
+        with self.on(0):
+            self.deposit_on()
+            first = self.book(payment=self.deposit(), **self.slot(3)).json()["appointment"]
+            patient = first["patient"]["id"]
+            r = call(self.desk, "GET", f"/api/v1/appointments/quote?doctor={self.doctor_id}"
+                                       f"&service={self.services_a['consultation'].id}&patient={patient}")
+            self.assertEqual(r.json()["owed"], 0)
+            most = self.ahead(patient, 10**9, expect=409, offset=5).json()["error"]["most"]
+            self.assertLessEqual(most, CONSULT)  # the next visit's fee only, nothing of the first
+            self.ahead(patient, most, offset=5)
+            self.assertEqual(self.figures(first["id"])["paid"], DEPOSIT)
+
+    def test_here_now_pays_todays_visit_first_even_from_the_box(self):
+        # Panel review: "deposit": false with "here now" is today's visit, paid first, never the old balance first.
+        with self.on(0):
+            patient, old = self.owing()
+            body = {"day": DAY.isoformat(), "starts_at": self.slot_iso(self.a, DAY, "13:00"), "doctor_id": self.doctor_id}
+            new = self.book(patient_id=patient, arrive=True, payment={"amount": 100_00, "method": "cash", "deposit": False},
+                            **body).json()["appointment"]
+            self.assertEqual(self.figures(old["id"])["due"], CONSULT)
+            self.assertEqual(self.figures(new["id"])["paid"], 100_00)
+
+    def test_part_of_it_pays_the_deposit_first_then_the_old_balance(self):
+        with self.on(0) as day:
+            self.deposit_on()
+            patient, old = self.owing()
+            before = self.day_money(day)[0]
+            new = self.ahead(patient, 250_00).json()["appointment"]  # 100 deposit + 150 off the old 300
+            self.assertEqual(self.figures(new["id"])["paid"], DEPOSIT)
+            self.assertEqual(self.figures(new["id"])["deposit"], DEPOSIT)
+            self.assertEqual(self.figures(old["id"])["due"], CONSULT - 150_00)
+            self.assertEqual(self.day_money(day)[0] - before, 250_00)
+            deposits = [p["amount"] for p in self.rows(Payment, invoice__appointment_id=new["id"], is_deposit=True)]
+            self.assertEqual(deposits, [DEPOSIT])
+
+    def test_everything_pays_the_old_balance_and_the_whole_next_visit(self):
+        with self.on(0):
+            self.deposit_on()
+            patient, old = self.owing()
+            r = self.ahead(patient, 10**9, expect=409)
+            self.assertEqual(r.json()["error"]["code"], "over_balance")
+            most = r.json()["error"]["most"]  # the deposit + the old 300 + the rest of the next visit's fee
+            self.assertIn(most, (CONSULT + CONSULT, CONSULT + FOLLOW))
+            new = self.ahead(patient, most).json()["appointment"]
+            self.assertEqual(self.figures(new["id"]), {"total": most - CONSULT, "paid": most - CONSULT, "due": 0,
+                                                       "credit": 0, "deposit": DEPOSIT})
+            self.assertEqual(self.figures(old["id"])["due"], 0)
+
+    def test_a_patient_who_owes_nothing_may_pay_the_whole_next_visit(self):
+        with self.on(0):
+            self.deposit_on()
+            new = self.book(payment={"amount": CONSULT, "method": "cash", "deposit": True, "deposit_amount": DEPOSIT},
+                            **self.slot(3)).json()["appointment"]
+            self.assertEqual(self.figures(new["id"]), {"total": CONSULT, "paid": CONSULT, "due": 0, "credit": 0,
+                                                       "deposit": DEPOSIT})
+
+    def test_never_less_than_the_deposit_and_nothing_is_written(self):
+        with self.on(0):
+            self.deposit_on()
+            patient, _old = self.owing()
+            payments = len(self.rows(Payment))
+            r = self.ahead(patient, DEPOSIT - 1, expect=400)
+            self.assertEqual((r.json()["error"]["code"], r.json()["error"]["least"]), ("below_deposit", DEPOSIT))
+            self.assertEqual(len(self.rows(Payment)), payments)
+
+    def test_without_the_deposit_it_all_pays_the_old_balance_first(self):
+        with self.on(0):
+            self.deposit_on()
+            patient, old = self.owing()
+            new = self.ahead(patient, 200_00, deposit=False).json()["appointment"]
+            self.assertEqual(self.figures(old["id"])["due"], CONSULT - 200_00)
+            self.assertIsNone(self.bill(new["id"]))
+
+    def test_the_box_unticked_on_a_booking_later_today_pays_the_old_balance_too(self):
+        # "deposit": false comes from the money ahead box: not "collect now" (which pays the fee first).
+        with self.on(0):
+            self.deposit_on()
+            patient, old = self.owing()
+            body = {"day": DAY.isoformat(), "starts_at": self.slot_iso(self.a, DAY, "13:00"), "doctor_id": self.doctor_id}
+            new = self.book(patient_id=patient, payment={"amount": 100_00, "method": "cash", "deposit": False},
+                            **body).json()["appointment"]
+            self.assertEqual(self.figures(old["id"])["due"], CONSULT - 100_00)
+            self.assertIsNone(self.bill(new["id"]))

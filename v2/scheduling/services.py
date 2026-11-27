@@ -77,6 +77,13 @@ def book(ctx, request, deltas=None):
     if request["new_patient"] is not None:
         ctx.require("patients.edit")
     is_deposit = bool(payment is not None and payment.get("deposit"))
+    # Money taken with a booking ahead (Saged, 2026-11-27): the deposit, the old balance and the next visit's fee in
+    # one amount, all that went into the drawer (billing.plan_ahead_money). Today's "collect now" pays the fee first.
+    # The deposit box ("deposit" sent, ticked or not) is money ahead too, even for a booking later today.
+    # Never for a patient here now: today's visit is paid first (panel review, 2026-11-27).
+    ahead = payment is not None and not request["arrive"] and (is_deposit or day != today or "deposit" in payment)
+    deposit = 0
+    shown = payment.get("deposit_amount", payment["amount"]) if is_deposit else 0  # the deposit the screen showed
     if payment is not None:
         ctx.require("billing.collect")
         if is_deposit:
@@ -84,19 +91,16 @@ def book(ctx, request, deltas=None):
             # Not for a patient who is here now (a walk-in, or "here now" in Book): they pay at the visit, so a
             # deposit is only ever money taken before the visit.
             percent = clinic_settings.deposit_percent(clinic)  # a percent is checked once the fee is known, below
-            asked = clinic_settings.deposit(clinic)
+            deposit = clinic_settings.deposit(clinic)
             if request["arrive"]:
                 raise ApiError("invalid", _("A patient who is here now pays at the visit, not a deposit."),
                                fields={"payment.deposit": "here_now"})
-            if not percent and not asked:
+            if not percent and not deposit:
                 raise ApiError("deposit_off", _("This clinic doesn't take a deposit with bookings."), 409,
                                fields={"payment": "deposit_off"})
-            if not percent and payment["amount"] != asked:
+            if not percent and shown != deposit:
                 raise ApiError("deposit_changed", _("The deposit amount changed. Reload and try again."), 409,
-                               fields={"payment.amount": "changed"}, extra={"amount": asked})
-        elif day != today:
-            raise ApiError("payment_not_today", _("A payment with a booking is only for today. Book, then take the payment."),
-                           fields={"payment": "not_today"})
+                               fields={"payment.amount": "changed"}, extra={"amount": deposit})
     if request["arrive"]:
         ctx.require("appointments.queue")
         if day != today:
@@ -155,15 +159,18 @@ def book(ctx, request, deltas=None):
             raise ApiError("invalid", _("Enter a count from 1 to %(max)s.") % {"max": limit}, fields={"qty": "range"})
     fee *= qty
     if is_deposit and clinic_settings.deposit_percent(clinic):
-        asked = clinic_settings.deposit(clinic, fee)  # a percent of this visit's fee (Saged, 2026-11-19)
-        if not asked:
+        deposit = clinic_settings.deposit(clinic, fee)  # a percent of this visit's fee (Saged, 2026-11-19)
+        if not deposit:
             raise ApiError("deposit_off", _("This visit has no fee, so it takes no deposit."), 409,
                            fields={"payment": "deposit_off"})
-        if payment["amount"] != asked:
+        if shown != deposit:
             raise ApiError("deposit_changed", _("The deposit amount changed. Reload and try again."), 409,
-                           fields={"payment.amount": "changed"}, extra={"amount": asked})
+                           fields={"payment.amount": "changed"}, extra={"amount": deposit})
     money = None
-    if payment is not None and not is_deposit:
+    if ahead:
+        bills = billing.patient_money(ctx, patient["id"]) if fields is None else []  # locked, before the counters
+        money = billing.plan_ahead_money(bills, fee, deposit, payment["amount"])
+    elif payment is not None:
         # The fee first, then the patient's older bills, never more (2026-11-27); credit held pays first
         # (Saged, 2026-11-24). The patient's open bills are locked here, before the counters (billing lock order).
         bills = billing.patient_money(ctx, patient["id"]) if fields is None else []
@@ -172,7 +179,9 @@ def book(ctx, request, deltas=None):
     # Writes, in the global lock order.
     if fields is not None:
         patient = patients.create(ctx, fields)  # counter patient_file
-    invoice_number = take_numbers(ctx, "invoice")[0] if payment is not None else None  # kept for ensure_invoice
+    # The new visit gets a bill only when money goes into it: all of it paying the old balance opens none.
+    opens_bill = money is not None and billing.pays_new_bill(money)
+    invoice_number = take_numbers(ctx, "invoice")[0] if opens_bill else None  # kept for ensure_invoice
     shift_id = None
     if payment is not None and payment["method"] == "cash":
         from finance.services import shift_for
@@ -182,10 +191,6 @@ def book(ctx, request, deltas=None):
     deltas.clinic_day(day)
     if money is not None:
         billing.booking_money_deltas(money, deltas, today, payment["method"], doctor.doctor_id, service.section_id, day)
-    elif payment is not None:
-        deltas.doctor_day(today, doctor.doctor_id, collected=payment["amount"])
-        deltas.money_day(today, service.section_id, payment["method"], collected=payment["amount"])
-        deltas.clinic_day(today, collected=payment["amount"])
     queue_no = deltas.write_doctors(ctx)
 
     now = timezone.now()
@@ -210,14 +215,6 @@ def book(ctx, request, deltas=None):
                   "service_name": service.name, "qty": qty}
         invoice = billing.pay_booking(ctx, money, locked, invoice_number, patient["id"], payment["method"], today,
                                       shift_id, doctor.doctor_id, service.section_id)
-    elif payment is not None:
-        locked = {"id": appointment.id, "status": appointment.status, "day": day, "doctor_id": doctor.doctor_id,
-                  "patient_id": patient["id"], "service_id": service.id, "fee": fee, "service_name": service.name,
-                  "section_id": service.section_id, "qty": qty}
-        # The summary changes are already in `deltas` above, so collect into a throwaway.
-        _payment, invoice = billing.collect(ctx, locked, payment["amount"], payment["method"], Deltas(),
-                                            invoice_number=invoice_number, today=today, shift_id=shift_id,
-                                            deposit=is_deposit)
     if request.get("follow_up_id") is not None:
         # The plan's session this booking is for: claimed under its row lock, or the whole booking is refused
         # (two people booking one session, a resend under a new key). Today's strip hears through the version.

@@ -288,6 +288,16 @@ def queue_context(ctx, day, today, data):
         from .followup_pages import decorate
 
         just_out = decorate(followups.just_out(ctx, today))
+        if just_out and perms["collect"]:
+            # He comes out owing (Saged, 2026-11-27): the desk is told "take 1,200 from him" while he is still there.
+            from billing.selectors import balances, credits
+
+            ids = [row["patient"]["id"] for row in just_out]
+            owed, held = balances(ctx, ids), credits(ctx, ids)
+            for row in just_out:
+                # Less the credit he holds, as the booking box asks it (judge, 2026-11-27).
+                owes = max(0, owed.get(row["patient"]["id"], 0) - held.get(row["patient"]["id"], 0))
+                row["owes"] = _("Take %(amount)s from him") % {"amount": fmt.money(owes)} if owes else ""
     return {
         "just_out": just_out,
         "day": day, "today": today, "is_today": day == today, "groups": groups, "stats": stats,

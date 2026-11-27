@@ -231,6 +231,8 @@ def balances(ctx, patient_ids, day=None):
 
     One grouped statement on the invoice_unpaid index, whatever the number of patients. With `day`, the
     invoices of that day's visits are left out: their rows show them as this visit's "owes".
+    The bills of visits still ahead (booked for today or later, a deposit paid) are left out too: their fee is not owed yet (panel
+    review, 2026-11-27).
     """
     if not patient_ids:
         return {}
@@ -238,10 +240,11 @@ def balances(ctx, patient_ids, day=None):
         SELECT i.patient_id, sum(i.total - i.paid)::bigint
           FROM "billing_invoice" i
          WHERE i.clinic_id = %s AND i.patient_id = ANY(%s::bigint[]) AND i.status = 'open' AND i.paid < i.total
-           AND (%s::date IS NULL OR i.appointment_id IS NULL OR NOT EXISTS (
+           AND (i.appointment_id IS NULL OR NOT EXISTS (
                 SELECT 1 FROM "scheduling_appointment" a
-                 WHERE a.clinic_id = i.clinic_id AND a.id = i.appointment_id AND a.day = %s::date))
-         GROUP BY i.patient_id""", [ctx.clinic_id, sorted(set(patient_ids)), day, day]))
+                 WHERE a.clinic_id = i.clinic_id AND a.id = i.appointment_id
+                   AND (a.day = %s::date OR (a.status = 'booked' AND a.day >= %s::date))))
+         GROUP BY i.patient_id""", [ctx.clinic_id, sorted(set(patient_ids)), day, business_day(ctx.clinic)]))
 
 
 def visit_invoice(ctx, appointment_id):

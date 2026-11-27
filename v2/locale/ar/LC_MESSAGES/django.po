@@ -273,10 +273,6 @@ msgstr ""
 msgid "I saved them, continue"
 msgstr "حفظتها، متابعة"
 
-msgid ""
-"A payment with a booking is only for today. Book, then take the payment."
-msgstr "الدفع مع الحجز لزيارات اليوم فقط. احجز أولًا ثم سجّل الدفع."
-
 msgid "A visit can be marked arrived only on its own day."
 msgstr "لا يمكن تسجيل وصول المريض إلا في يوم زيارته."
 
@@ -5847,3 +5843,21 @@ msgstr "الضرس اللبني الأول"
 
 msgid "second milk molar"
 msgstr "الضرس اللبني التاني"
+
+msgid "The amount can't be less than the deposit. Or untick the deposit."
+msgstr "المبلغ ما ينفعش يبقى أقل من العربون. لو معاه أقل، شيل علامة العربون."
+
+msgid "What went into the drawer (EGP)"
+msgstr "اللي دخل الدرج (جنيه)"
+
+msgid "Take the deposit {deposit} + the {owed} he owes = {total}"
+msgstr "المطلوب: العربون {deposit} + {owed} اللي عليه = {total}"
+
+msgid "He owes {owed} from before: take it"
+msgstr "عليه {owed} من قبل، خدها منه"
+
+msgid "At least the deposit {amount}, or untick the deposit."
+msgstr "أقل مبلغ هو العربون {amount}. لو معاه أقل، شيل علامة العربون."
+
+msgid "Take %(amount)s from him"
+msgstr "خد منه %(amount)s"

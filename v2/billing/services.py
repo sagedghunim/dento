@@ -813,17 +813,24 @@ def credit_of(invoice):
 
 def patient_money(ctx, patient_id):
     """The patient's open bills that owe something or hold credit, locked in id order, oldest first, each with its
-    visit's doctor, day and section (None for a bill with no visit)."""
+    visit's doctor, day and section (None for a bill with no visit). `ahead`: its visit has not come yet (booked,
+    today or later): the rest of its fee is not owed yet, so it is never paid as an old debt (panel review, 2026-11-27)."""
     rows = sql.rows(ctx, f"""
-        SELECT {", ".join("i." + f for f in INVOICE_FIELDS)}, i.created_at, a.doctor_id, a.day, a.section_id
+        SELECT {", ".join("i." + f for f in INVOICE_FIELDS)}, i.created_at, a.doctor_id, a.day, a.section_id,
+               a.status = 'booked' AND a.day >= %s AS ahead
           FROM "billing_invoice" i
           LEFT JOIN "scheduling_appointment" a ON a.clinic_id = i.clinic_id AND a.id = i.appointment_id
          WHERE i.clinic_id = %s AND i.patient_id = %s AND i.status = 'open' AND i.paid <> i.total
-         ORDER BY i.id FOR NO KEY UPDATE OF i""", [ctx.clinic_id, patient_id])
+         ORDER BY i.id FOR NO KEY UPDATE OF i""", [business_day(ctx.clinic), ctx.clinic_id, patient_id])
     n = len(INVOICE_FIELDS)
-    found = [dict(_invoice(r[:n]), created_at=r[n], doctor_id=r[n + 1], day=r[n + 2], section_id=r[n + 3])
-             for r in rows]
+    found = [dict(_invoice(r[:n]), created_at=r[n], doctor_id=r[n + 1], day=r[n + 2], section_id=r[n + 3],
+                  ahead=bool(r[n + 4])) for r in rows]
     return sorted(found, key=lambda i: (i["created_at"], i["id"]))
+
+
+def owing_bills(bills):
+    """The bills that owe now: not those of a visit still ahead."""
+    return [b for b in bills if b["paid"] < b["total"] and not b.get("ahead")]
 
 
 def plan_booking_money(bills, fee, cash):
@@ -834,7 +841,7 @@ def plan_booking_money(bills, fee, cash):
     "cash": [(target index, amount)]}. Refuses more than is owed (`most`: the cash that pays everything; Saged,
     2026-11-27: never kept as credit), and a payment that pays nothing.
     """
-    owing = [b for b in bills if b["paid"] < b["total"]]
+    owing = owing_bills(bills)  # never a visit still ahead
     targets, dues = [None, *owing], [fee, *(b["total"] - b["paid"] for b in owing)]
     sources = [(b, credit_of(b)) for b in bills if credit_of(b) > 0]
     need = sum(dues)
@@ -863,10 +870,51 @@ def plan_booking_money(bills, fee, cash):
     return {"targets": targets, "moves": moves, "cash": [tuple(p) for p in paid]}
 
 
+def plan_ahead_money(bills, fee, deposit, cash):
+    """Where the money taken with a booking ahead goes (Saged, 2026-11-27): the deposit first, then the patient's
+    older unpaid bills oldest first, then the rest of the new visit's fee. Target 0 is the new visit's bill.
+
+    The desk writes everything that went into the drawer, the deposit included. The deposit is fixed: less than it
+    is refused (`least`); with no deposit (unticked) the whole amount pays the old bills, then the new fee. More
+    than all of it is refused (`most`), never kept as credit. Credit the patient holds pays the older bills first
+    (as plan_booking_money); it never pays the deposit nor the new visit (that stays the desk's choice, in cash).
+    Same shape as plan_booking_money; a cash entry of 3 marks the deposit's payment.
+    """
+    owing = owing_bills(bills)  # never a visit still ahead
+    targets = [None, *owing]
+    left = [max(0, fee - deposit), *(b["total"] - b["paid"] for b in owing)]
+    order = [*range(1, len(targets)), 0]  # the old bills, then the rest of the new fee
+    moves = []
+    for bill, credit in [(b, credit_of(b)) for b in bills if credit_of(b) > 0]:
+        for index in order[:-1]:
+            part = min(credit, left[index])
+            if part > 0:
+                moves.append((bill, index, part))
+                left[index] -= part
+                credit -= part
+    most = deposit + sum(left)
+    if cash > most:
+        raise ApiError("over_balance", _("The amount is more than what is owed."), 409,
+                       fields={"payment.amount": "over_balance"}, extra={"most": most})
+    if cash < deposit:
+        raise ApiError("below_deposit", _("The amount can't be less than the deposit. Or untick the deposit."),
+                       fields={"payment.amount": "below_deposit"}, extra={"least": deposit})
+    paid = [(0, deposit, True)] if deposit else []
+    rest = cash - deposit
+    for index in order:
+        part = min(rest, left[index])
+        if part > 0:
+            paid.append((index, part))
+            rest -= part
+    if not moves and not paid:
+        raise ApiError("invalid", _("Enter an amount."), fields={"payment.amount": "range"})
+    return {"targets": targets, "moves": moves, "cash": paid, "deposit": deposit}
+
+
 def booking_money_deltas(plan, deltas, today, method, doctor_id, section_id, day):
     """The summary changes of a planned booking payment, before the doctor-days are written: the cash by the
     doctor and section of the visit it pays, and each touched bill's visit day (it shows what is owed)."""
-    for index, amount in plan["cash"]:
+    for index, amount, *_deposit in plan["cash"]:
         bill = plan["targets"][index]
         doctor, section = (doctor_id, section_id) if bill is None else (bill["doctor_id"], bill["section_id"])
         if doctor is not None:
@@ -879,11 +927,19 @@ def booking_money_deltas(plan, deltas, today, method, doctor_id, section_id, day
     deltas.clinic_day(day)
 
 
+def pays_new_bill(plan):
+    """Whether any of a planned booking payment goes into the new visit's bill (target 0)."""
+    return any(entry[0] == 0 for entry in plan["cash"]) or any(index == 0 for _s, index, _a in plan["moves"])
+
+
 def pay_booking(ctx, plan, appointment, number, patient_id, method, today, shift_id, doctor_id, section_id):
     """Carry out plan_booking_money: the new visit's bill (`number` already taken) is created with all it is paid,
     then the payment rows. The summaries were changed with booking_money_deltas. Returns the new bill."""
-    into_new = sum(a for _s, i, a in plan["moves"] if i == 0) + sum(a for i, a in plan["cash"] if i == 0)
-    invoice = create_invoice(ctx, appointment, number, paid=into_new)
+    into_new = sum(a for _s, i, a in plan["moves"] if i == 0) + sum(entry[1] for entry in plan["cash"] if entry[0] == 0)
+    # The deposit is part of the visit's total, not on top of it (Saged, 2026-11-27): 2,000 owed less 100 paid.
+    # No bill for the new visit when nothing goes into it (pays_new_bill); `number` is then None.
+    invoice = None if number is None else create_invoice(ctx, appointment, number, paid=into_new,
+                                                          deposit=plan.get("deposit", 0))
 
     def target(index):
         bill = plan["targets"][index]
@@ -892,14 +948,17 @@ def pay_booking(ctx, plan, appointment, number, patient_id, method, today, shift
     for source, index, amount in plan["moves"]:
         bill, doctor, section = target(index)
         move_credit(ctx, source, bill, doctor, section, patient_id, amount, today, paid_in=index == 0)
-    for index, amount in plan["cash"]:
+    for index, amount, *deposit in plan["cash"]:
         bill, doctor, section = target(index)
         if index:
-            sql.run(ctx, 'UPDATE "billing_invoice" SET paid = paid + %s WHERE clinic_id = %s AND id = %s',
-                    [amount, ctx.clinic_id, bill["id"]])
+            # Never past the old bill's total: the lock in patient_money holds it, and this says so (panel, 2026-11-27).
+            if sql.row(ctx, 'UPDATE "billing_invoice" SET paid = paid + %s WHERE clinic_id = %s AND id = %s '
+                            "AND paid + %s <= total RETURNING id", [amount, ctx.clinic_id, bill["id"], amount]) is None:
+                raise ApiError("over_balance", _("The amount is more than what is owed."), 409,
+                               fields={"payment.amount": "over_balance"})
         _insert_payment(ctx, bill, patient_id, doctor, "payment", method, amount, today,
                         _("Earlier balance") if index else "", section_id=section,
-                        shift_id=shift_id if method == "cash" else None)
+                        shift_id=shift_id if method == "cash" else None, is_deposit=bool(deposit))
     return invoice
 
 

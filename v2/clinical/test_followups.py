@@ -311,6 +311,14 @@ class PhaseBTests(M2TestCase):
 
     # --- the strip ---
 
+    def test_the_strip_tells_the_desk_what_he_owes_and_only_those_who_collect(self):
+        # He comes out owing (Saged, 2026-11-27): "خد منه 1200" while he is still at the desk.
+        self.finish()
+        self.assertIn("خد منه", self.strip())
+        self.assertIn("fu-owes", self.strip())
+        # A doctor never sees money (memory: employed doctor sees no money).
+        self.assertNotIn("fu-owes", self.strip(self.doc))
+
     def test_a_finished_visit_with_unbooked_follow_ups_shows_on_today_until_booked_or_put_off(self):
         self.assertEqual(self.strip(), "")  # still with the doctor
         before = self.queue()

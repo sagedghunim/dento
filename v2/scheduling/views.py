@@ -38,6 +38,9 @@ def _payment(data, name="payment", deposit=False, booking=False):
         if not deposit:
             raise ApiError("invalid", _("A deposit is taken only with a booking."), fields={f"{name}.deposit": "booking"})
         payment["deposit"] = validate.boolean(value, "deposit")
+    if deposit and value.get("deposit_amount") is not None:
+        # The deposit the screen showed; `amount` is all that went into the drawer (Saged, 2026-11-27).
+        payment["deposit_amount"] = parse_money(value.get("deposit_amount"), "deposit_amount", low=1)
     return payment
 
 

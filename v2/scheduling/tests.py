@@ -102,8 +102,10 @@ class BookingTests(M1TestCase):
 
     def test_payment_inside_a_booking_only_for_today_and_arrive_only_today(self):
         tomorrow = (today(self.a) + dt.timedelta(days=1)).isoformat()
-        r = self.book(expect=400, day=tomorrow, payment={"amount": 100, "method": "cash"})
-        self.assertEqual(r.json()["error"]["code"], "payment_not_today")
+        # Money may be taken with a booking ahead (Saged, 2026-11-27): the next visit's fee, never more.
+        fee = self.services_a["consultation"].price
+        r = self.book(expect=409, day=tomorrow, payment={"amount": fee + 1, "method": "cash"})
+        self.assertEqual(r.json()["error"]["code"], "over_balance")
         self.assertEqual(self.book(expect=409, day=tomorrow, arrive=True).json()["error"]["code"], "not_today")
         self.assertEqual(self.book(day=tomorrow).json()["appointment"]["day"], tomorrow)
 

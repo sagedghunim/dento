@@ -7,7 +7,7 @@
 // server links the two in the one request, and a resend (the same key) or a second person can't book it twice.
 import { errorMessage, fetchText, get, isOk } from "./api.js";
 import { countOf, courseOf, courseService, loadCourses, showCount, Submitter, wireFamilies, When, closeDialog, el, openDialog, openPrintTab, parseFragment, receiptUrl, wireClose } from "./dialogs.js";
-import { clockParts, localDigits, moneyText, parsePiastres, phoneText } from "./numbers.js";
+import { amountInput, clockParts, localDigits, moneyText, parsePiastres, phoneText } from "./numbers.js";
 import { initNewPatient } from "./newpatient.js";
 import { t } from "./strings.js";
 import { alertMessage, toast } from "./shell.js";
@@ -93,6 +93,9 @@ export function initBook({ onBooked, defaults } = {}) {
   const submitButton = dialog.querySelector("[data-submit]");
   const depositBox = dialog.querySelector("[data-deposit-box]");
   const money = moneyBox(dialog, form);
+  let owed = 0;    // the quote's old balance and credit, for the money ahead box
+  let credit = 0;
+  let aheadMost = null;  // the server's most, when it refused more (the numbers changed meanwhile)
   let patient = null;
   let quoteSeq = 0;
   let searchController = null;
@@ -220,6 +223,8 @@ export function initBook({ onBooked, defaults } = {}) {
     searchStatus.textContent = count ? t("results", { n: count }) : t("no_results");
   }
 
+  // The drawer amount: typed is kept (a late quote never overwrites it), and the button follows it.
+  field("drawer")?.addEventListener("input", () => { field("drawer").dataset.touched = "1"; labels(); });
   field("q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(search, 250); });
   field("q").addEventListener("keydown", (event) => {
     if (event.key === "Enter") { event.preventDefault(); clearTimeout(searchTimer); search(); }
@@ -327,19 +332,22 @@ export function initBook({ onBooked, defaults } = {}) {
     const service = serviceId();
     const day = when.day();
     const seq = ++quoteSeq;
-    if (!doctor || !service || !day) { fee.textContent = ""; money.reset(); return; }
+    if (!doctor || !service || !day) { fee.textContent = ""; money.reset(); owed = 0; credit = 0; labels(); return; }
     let url = `/api/v1/appointments/quote?doctor=${doctor}&service=${service}&day=${encodeURIComponent(day)}`;
     if (patient) url += `&patient=${patient.id}`;
     if (patient && courseOf(dialog)) url += "&continues=1";
     if (plan && patient) url += `&follow_up=${session().id}`;  // a plan session's own visit price
     const result = await get(url);
     if (seq !== quoteSeq) return;
-    if (!isOk(result)) { fee.textContent = errorMessage(result, ""); return; }
+    if (!isOk(result)) { fee.textContent = errorMessage(result, ""); owed = 0; credit = 0; labels(); return; }
     lastFee = result.data.fee == null ? null : result.data.fee * qty();
     // No fee line for someone without money.view: the quote carries no amount (Saged, 2026-11-16).
     fee.textContent = lastFee == null ? "" : t(result.data.is_follow_up ? "fee_follow_up" : "fee", { amount: moneyText(lastFee) });
     // The fee, plus what is owed from before, less the credit the patient holds (Saged, 2026-11-24).
     money.set(result.data, lastFee);  // also fills an untouched amount
+    owed = result.data.owed || 0;
+    credit = result.data.credit || 0;
+    aheadMost = null;
     labels();
   }
 
@@ -353,17 +361,60 @@ export function initBook({ onBooked, defaults } = {}) {
     const arrive = today && field("arrive") && field("arrive").checked;
     const deposit = takesDeposit(today, collect, arrive);
     if (depositBox) {
-      depositBox.hidden = !depositAmount() || collect || arrive;
+      const shown = aheadShown(collect, arrive);
+      depositBox.hidden = !shown;
+      depositBox.querySelector("[data-deposit-check]").hidden = !depositAmount();
       depositBox.querySelector("[data-deposit-label]").textContent = t("deposit_amount", { amount: moneyText(depositAmount()) });
-      depositBox.querySelector("[data-deposit-methods]").hidden = !deposit;
+      // What to take (Saged, 2026-11-27): the deposit + what he owes from before, e.g. 100 + 1,200 = 1,300.
+      const ask = (deposit ? depositAmount() : 0) + owing();
+      const line = depositBox.querySelector("[data-ahead-line]");
+      line.hidden = !owing();
+      line.textContent = !owing() ? "" : deposit
+        ? t("ahead_take", { owed: moneyText(owing()), deposit: moneyText(depositAmount()), total: moneyText(ask) })
+        : t("ahead_owed", { owed: moneyText(owing()) });
+      const drawer = field("drawer");
+      if (!drawer.dataset.touched) drawer.value = ask ? amountInput(ask) : "";
+      depositBox.querySelector("[data-deposit-methods]").hidden = !aheadPayment(collect, arrive);
     }
-    submitButton.textContent = collect || deposit ? t("book_collect") : arrive ? t("book_arrive") : t("book");
+    const takes = deposit || Boolean(aheadPayment(collect, arrive));
+    submitButton.textContent = collect || takes ? t("book_collect") : arrive ? t("book_arrive") : t("book");
   }
 
   // The booking deposit (Saged, 2026-11-16): the clinic's amount, ticked by default. Not with "collect now" (that is
   // the payment) nor for a patient who is here now (they pay at the visit).
   function takesDeposit(today, collect, arrive) {
     return Boolean(depositBox && depositAmount() && !collect && !arrive && field("deposit").checked);
+  }
+
+  // What he owes from before, less the credit he holds.
+  function owing() { return Math.max(0, owed - credit); }
+
+  // The money ahead box: for a booking that does not collect now and whose patient is not here now, when there is a
+  // deposit to take or an old balance to collect.
+  function aheadShown(collect, arrive) {
+    return Boolean(depositBox && !collect && !arrive && (depositAmount() || owing()));
+  }
+
+  // All that went into the drawer: the deposit first (when ticked), then the old balance, then the rest of the next
+  // visit's fee (billing.plan_ahead_money). Nothing typed and no deposit: no payment.
+  function aheadPayment(collect, arrive) {
+    if (!aheadShown(collect, arrive)) return null;
+    const ticked = takesDeposit(isToday(), collect, arrive);
+    const amount = parsePiastres(field("drawer").value);
+    if (!ticked && !amount) return null;
+    const out = { amount, method: form.querySelector('[name="deposit_method"]:checked').value, deposit: ticked };
+    if (ticked) out.deposit_amount = depositAmount();
+    return out;
+  }
+
+  // The most it can take: the old balance and the next visit's whole fee (the deposit is part of that fee).
+  function aheadProblem(payment) {
+    if (payment.deposit && payment.amount < payment.deposit_amount) return t("below_deposit", { amount: moneyText(payment.deposit_amount) });
+    // A fixed deposit may be more than the fee (a free follow-up): the server takes deposit + old balance then.
+    const most = aheadMost != null ? aheadMost
+      : lastFee == null ? null : Math.max(lastFee, payment.deposit ? payment.deposit_amount : 0) + owing();
+    if (most != null && payment.amount > most) return t("over_text", { most: moneyText(most), typed: moneyText(payment.amount) });
+    return "";
   }
 
   // A fixed amount, or a percent of the fee shown (to the nearest pound, as the server works it out).
@@ -389,8 +440,9 @@ export function initBook({ onBooked, defaults } = {}) {
     const collect = today && field("collect") && field("collect").checked && (lastFee !== 0 || money.owes());
     if (collect) {
       out.payment = { amount: parsePiastres(field("amount").value), method: form.querySelector('[name="method"]:checked').value };
-    } else if (takesDeposit(today, false, out.arrive)) {
-      out.payment = { amount: depositAmount(), method: form.querySelector('[name="deposit_method"]:checked').value, deposit: true };
+    } else {
+      const ahead = aheadPayment(false, out.arrive);
+      if (ahead) out.payment = ahead;
     }
     return out;
   }
@@ -403,7 +455,8 @@ export function initBook({ onBooked, defaults } = {}) {
     if (!b.day) return t("need_day");
     if (when.needsTime() && !when.picked()) return t("need_time");
     if (b.payment && b.payment.amount == null) return t("bad_amount");
-    if (b.payment && !b.payment.deposit) return money.problem(b.payment);
+    if (b.payment && "deposit" in b.payment) return aheadProblem(b.payment);
+    if (b.payment) return money.problem(b.payment);
     return "";
   }
 
@@ -422,6 +475,8 @@ export function initBook({ onBooked, defaults } = {}) {
     if (result && !isOk(result)) {
       depositAnswer(result);
       money.refused(result);
+      const error = result.data && result.data.error;
+      if (error && error.code === "over_balance" && Number.isInteger(error.most) && b.payment && "deposit" in b.payment) aheadMost = error.most;
       if (np) np.refused(result);
       showConflict(dialog, result, { onConfirm: () => { confirmOther = true; form.requestSubmit(); } });
     }
@@ -436,8 +491,12 @@ export function initBook({ onBooked, defaults } = {}) {
     }
     // "Collected" only when the answer's invoice shows the money (M1 decision R2), never from what was sent.
     // Part of it may have paid older bills: the visit's own bill shows at least its share (Saged, 2026-11-24).
-    const paid = Boolean(b.payment && appointment.invoice && appointment.invoice.paid > 0);
-    if (tab && paid) tab.location.href = receiptUrl(appointment.invoice.id);
+    // Money ahead may pay older bills only: then there is no new bill. The server takes all of it or refuses, so a
+    // booked answer means the amount sent went into the drawer.
+    const ahead = Boolean(b.payment && "deposit" in b.payment && b.payment.amount > 0);
+    const taken = ahead ? b.payment.amount : appointment.invoice ? appointment.invoice.paid : 0;
+    const paid = Boolean(b.payment && (ahead || (appointment.invoice && appointment.invoice.paid > 0)));
+    if (tab && paid && appointment.invoice) tab.location.href = receiptUrl(appointment.invoice.id);
     else if (tab) tab.close();
     if (!more) dialog.close();
     // The toast says when: the day and the time, or the turn on a queue day (Saged, 2026-11-13).
@@ -445,8 +504,8 @@ export function initBook({ onBooked, defaults } = {}) {
                     time: appointment.starts_at ? clockText(appointment.starts_at) : "" };
     const bookedKey = appointment.starts_at ? "booked_at" : appointment.day !== config.today ? "booked_day" : "booked";
     if (paid) {
-      toast(t("booked_paid", { ...names, amount: moneyText(appointment.invoice.paid) }),
-        printing && !tab ? { label: t("print_receipt"), href: receiptUrl(appointment.invoice.id) } : null);
+      toast(t("booked_paid", { ...names, amount: moneyText(taken) }),
+        printing && !tab && appointment.invoice ? { label: t("print_receipt"), href: receiptUrl(appointment.invoice.id) } : null);
     } else {
       toast(t(bookedKey, names));
       if (b.payment) alertMessage(t("booked_not_paid"));
@@ -490,6 +549,8 @@ export function initBook({ onBooked, defaults } = {}) {
     confirmOther = false;
     hideConflict(dialog);
     if (field("amount")) delete field("amount").dataset.touched;
+    if (field("drawer")) delete field("drawer").dataset.touched;
+    owed = 0; credit = 0; aheadMost = null;
     showCount(qtyBox, null);
     families.reset();
     if (field("print")) { try { field("print").checked = localStorage.getItem("hamada.print") === "1"; } catch (e) { /* none */ } }
