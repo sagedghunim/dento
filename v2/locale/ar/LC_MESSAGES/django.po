@@ -5845,9 +5845,6 @@ msgstr "شيل {name}"
 msgid "No service with this name."
 msgstr "مفيش خدمة بالاسم ده."
 
-msgid "Most booked"
-msgstr "الأكتر حجزًا"
-
 msgid "Type to search"
 msgstr "اكتب للبحث"
 
@@ -5963,3 +5960,9 @@ msgstr "الخطة اتحفظت. المكتب هيحجزها لما الكشف �
 
 msgid "You chose consultation only. Untick it first to add anything else."
 msgstr "إنت مختار «كشف بس». شيل علامة الصح من على «كشف بس» الأول عشان تزوّد حاجة تانية."
+
+msgid "Procedure price {amount}"
+msgstr "سعر الإجراء {amount}"
+
+msgid "Procedures price {amount}"
+msgstr "سعر الإجراءات {amount}"

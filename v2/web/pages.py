@@ -113,12 +113,16 @@ def _booking_groups(ctx, services):
         key = p["family"] or f"c-{p['category']}"
         first[key] = min(first.get(key, p["sort"]), p["sort"])
     families = []
+    from scheduling.rules import section_scope
+    scope = section_scope(ctx)  # an assistant limited to sections books only there (the server refuses the rest)
     for s in services:
         p = found.get(s["procedure_id"])
         # What a booking counts (Saged, 2026-11-22): teeth, quadrants, arches or units; "" is one, not counted.
         unit = p["unit"] if p else None
         s["unit"] = unit if unit in COUNTED else ("" if unit or s["kind"] != "procedure" else "unit")
         s["booking"] = s["kind"] == "consultation" or (p is not None and p["category"] not in VISIT_FEE_CATEGORIES)
+        if scope is not None and s.get("section_id") not in scope:
+            s["booking"] = False
         s["family"], s["group"] = "", ""
         if p is None or not s["booking"]:
             continue

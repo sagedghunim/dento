@@ -1362,6 +1362,7 @@ button.chip-btn[aria-pressed="true"] { background: var(--teal-tint); border-colo
 .quick-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-block-end: 10px; }
 .quick-picks:empty { display: none; }
 .quick-picks .chip-btn { min-height: 40px; }
+.quick-head { margin: 0 0 6px; font-size: .9rem; color: var(--muted); font-weight: 600; }
 .proc-rows { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .proc-row { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 .proc-row .proc-n { font-weight: 700; }
@@ -1386,3 +1387,5 @@ button.chip-btn[aria-pressed="true"] { background: var(--teal-tint); border-colo
 .plan-only-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
 .plan-rename { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex-basis: 100%; }
 .plan-rename input { flex: 1 1 200px; }
+/* The procedure's price shows by the Collect box beside the old debt (Saged, 2026-11-28): the foot's fee line hides then. */
+dialog:has([data-collect-fields]:not([hidden]) [data-money-line]:not([hidden])) [data-fee] { display: none; }

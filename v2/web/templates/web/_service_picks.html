@@ -3,7 +3,9 @@
 (the doctor sets them at the visit). The first row is the visit's service. Book and Walk-in; picks.js wirePicks.{% endcomment %}
 <div class="proc-picks" data-picks data-popular="{{ config.popular|join:',' }}">
   <ul hidden data-pick-source>{% for s in config.services %}{% if s.booking %}<li data-id="{{ s.id }}" data-kind="{{ s.kind }}" data-section="{{ s.section_id|default_if_none:'' }}" data-group="{{ s.group }}">{{ s.name }}</li>{% endif %}{% endfor %}</ul>
-  <div class="quick-picks" role="group" aria-label="{% translate "Most booked" %}" data-quick></div>
+  {# Saged, 2026-11-28: the chips are headed "الأكثر استخدامًا", not "الخدمة", and come only from what the clinic booked. #}
+  <p class="quick-head" id="{{ picks_id }}-quick-head" data-quick-head hidden>{% translate "Most used" %}</p>
+  <div class="quick-picks" role="group" aria-labelledby="{{ picks_id }}-quick-head" data-quick></div>
   <ol class="proc-rows" data-pick-rows></ol>
   <button type="button" class="btn ghost small" data-pick-add><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>{% translate "Another procedure" %}</button>
   <template data-pick-row>

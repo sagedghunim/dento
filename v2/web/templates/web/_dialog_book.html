@@ -43,7 +43,7 @@
     {% endif %}
 
     <fieldset class="group">
-      <legend>{% translate "Service" %}</legend>
+      <legend class="visually-hidden">{% translate "Procedures" %}</legend>
       <div hidden>{# the main service, set from the tick list (wireTicks) #}
       <div class="chips" data-services>{% for s in config.services %}{% if s.booking and s.kind == "consultation" %}<label class="chip" data-section="{{ s.section_id|default_if_none:'' }}"><input type="radio" name="service" value="{{ s.id }}" data-kind="{{ s.kind }}"><span><bdi dir="auto">{{ s.name }}</bdi></span></label>{% endif %}{% endfor %}</div>
       <label class="field" data-price-list hidden>{% translate "Which kind?" %}<select name="service_list">
@@ -51,7 +51,7 @@
         {% include "web/_price_list_options.html" %}
       </select></label>
       </div>
-      {% include "web/_service_picks.html" %}
+      {% include "web/_service_picks.html" with picks_id="book" %}
     </fieldset>
 
     {% include "web/_when.html" with prefix="book" %}

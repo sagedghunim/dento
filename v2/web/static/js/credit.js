@@ -12,6 +12,7 @@ export function moneyBox(dialog, form) {
   let fee = null;
   let owed = 0;
   let credit = 0;
+  let count = 1;  // procedures in the fee
   let most = null;  // what pays everything; the server's number when it refused one
 
   const typed = () => parsePiastres(amount.value) || 0;
@@ -19,6 +20,9 @@ export function moneyBox(dialog, form) {
   function show() {
     if (!line) return;
     const parts = [];
+    // The procedure's price first, beside what is owed (Saged, 2026-11-28): "سعر الإجراء 150 · عليه 400 من قبل ·
+    // المطلوب كله 550", by the Collect box; the fee line at the foot then hides (app.css), as it confused.
+    if ((owed > 0 || credit > 0) && fee != null) parts.push(t(count > 1 ? "money_prices" : "money_price", { amount: moneyText(fee) }));
     if (owed > 0) parts.push(t("money_owed", { amount: moneyText(owed) }));
     if (credit > 0) parts.push(t("money_credit", { amount: moneyText(credit) }));
     if (parts.length && most != null) parts.push(t(credit > 0 ? "money_ask" : "money_all", { amount: moneyText(most) }));
@@ -43,8 +47,9 @@ export function moneyBox(dialog, form) {
 
   return {
     // The quote's answer and the visit's fee (null when unknown or hidden). Returns the amount to propose.
-    set(data, visitFee) {
+    set(data, visitFee, procedures = 1) {
       fee = visitFee;
+      count = procedures;
       owed = (data && data.owed) || 0;
       credit = (data && data.credit) || 0;
       most = fee == null ? null : Math.max(0, fee + owed - credit);

@@ -237,7 +237,7 @@ export function initWalkIn({ onBooked } = {}) {
       ? feeSum(t, moneyText, { name, qty: qty(), amount: own }, more.names().map((m, i) => ({ ...m, amount: moreFees[i] })), lastFee)
       : t(result.data.is_follow_up ? "fee_follow_up" : "fee", { amount: moneyText(lastFee) });
     // The fee, plus what is owed from before, less the credit the patient holds (Saged, 2026-11-24).
-    money.set(result.data, lastFee);  // also fills an untouched amount
+    money.set(result.data, lastFee, 1 + more.items().length);  // also fills an untouched amount
   }
 
   let configCache = null;

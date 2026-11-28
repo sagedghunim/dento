@@ -26,6 +26,7 @@ export function wirePicks(form, { setMain, onChange }) {
   const rowTemplate = box.querySelector("template[data-pick-row]");
   const add = box.querySelector("[data-pick-add]");
   const quick = box.querySelector("[data-quick]");
+  const quickHead = box.querySelector("[data-quick-head]");
   const ordinals = t("proc_ordinals").split(",");
   const uid = (form.closest("dialog") || form).id || "picks";
   let off = () => false;
@@ -33,9 +34,15 @@ export function wirePicks(form, { setMain, onChange }) {
   let lastMain = null;
   let dropped = null;  // the consultation a procedure took the place of: back when the procedures all go
 
-  const usable = (s) => !off(s.section);
+  // Only the first row (the visit's service, which sets the section and the doctor) keeps to the section; every
+  // other row offers every procedure (Saged, 2026-11-28: "كل الأوبشنز مفتوحة").
+  const usable = (s, row) => (rows[0] && row !== rows[0]) || !off(s.section);
   const picked = () => rows.map((r) => r.id).filter(Boolean);
+  const extras = () => rows.slice(1).map((r) => r.id).filter(Boolean);
   const mainId = () => (rows[0] && rows[0].id) || null;
+  // A first procedure that is not a consultation keeps the consultation out of every other row (Saged, 2026-11-28):
+  // out of their lists and out of the chips.
+  const noConsult = () => Boolean(mainId()) && !byId.get(mainId()).consult;
 
   function paint() {
     rows.forEach((r, i) => {
@@ -50,8 +57,10 @@ export function wirePicks(form, { setMain, onChange }) {
     });
     add.hidden = rows.length >= MAX_ROWS;
     const ids = picked();
-    const shown = [...popular, ...all.map((s) => s.id).filter((id) => !popular.includes(id))]
-      .map((id) => byId.get(id)).filter(usable).slice(0, QUICK);
+    // Only what the clinic really booked most (Saged, 2026-11-28), never filled up from the price list.
+    const shown = popular.map((id) => byId.get(id)).filter((s) => (mainId() || usable(s, rows[0])) && !(s.consult && noConsult()))
+      .slice(0, QUICK);
+    quickHead.hidden = quick.hidden = !shown.length;
     quick.replaceChildren(...shown.map((s) => {
       const chip = el("button", "chip-btn");
       chip.type = "button";
@@ -113,7 +122,9 @@ export function wirePicks(form, { setMain, onChange }) {
       // A row showing its own pick lists everything; typing filters, the names that start with it first.
       const q = row.id && typed === byId.get(row.id).name ? "" : plain(typed);
       const others = picked().filter((id) => id !== row.id);
-      const shown = all.filter((s) => usable(s) && !others.includes(s.id) && (!q || plain(s.name).includes(q)))
+      const noCons = row !== rows[0] && noConsult();
+      const shown = all.filter((s) => usable(s, row) && !others.includes(s.id) && !(s.consult && noCons)
+        && (!q || plain(s.name).includes(q)))
         .sort((a, b) => (q && plain(a.name).startsWith(q) ? 0 : 1) - (q && plain(b.name).startsWith(q) ? 0 : 1));
       let group = null;
       const items = [];
@@ -219,8 +230,9 @@ export function wirePicks(form, { setMain, onChange }) {
   reset();
 
   return {
-    items: () => picked().slice(1).map((id) => ({ service_id: Number(id), qty: 1 })),
-    names: () => picked().slice(1).map((id) => ({ name: byId.get(id).name, qty: 1 })),
+    // Rows 2+ only: an emptied first row never makes the second the main service.
+    items: () => extras().map((id) => ({ service_id: Number(id), qty: 1 })),
+    names: () => extras().map((id) => ({ name: byId.get(id).name, qty: 1 })),
     twice: () => false,  // a service in one row is left out of the other rows' lists
     reset,
     // The dialog picked its main service itself (its default, a treatment that goes on): the first row shows it.
@@ -230,6 +242,7 @@ export function wirePicks(form, { setMain, onChange }) {
       const dup = want && rows.slice(1).find((r) => r.id === want);
       if (dup) { rows.splice(rows.indexOf(dup), 1); dup.li.remove(); }
       set(rows[0], want);
+      procedurePicked(rows[0]);
       lastMain = want;
       paint();
     },
@@ -237,7 +250,7 @@ export function wirePicks(form, { setMain, onChange }) {
     filter(fn) {
       off = fn;
       let main = false;
-      rows.forEach((r, i) => { if (r.id && !usable(byId.get(r.id))) { set(r, null); if (i === 0) main = true; } });
+      if (rows[0] && rows[0].id && !usable(byId.get(rows[0].id), rows[0])) { set(rows[0], null); main = true; dropped = null; }
       if (main) changed(); else paint();
     },
   };

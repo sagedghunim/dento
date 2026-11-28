@@ -31,7 +31,7 @@
     </fieldset>
     <div class="chips" data-consults hidden role="group" aria-label="{% translate "Service" %}">{% for s in config.services %}{% if s.booking and s.kind == "consultation" %}<button type="button" class="chip-btn" data-consult="{{ s.id }}" aria-pressed="false"><bdi dir="auto">{{ s.name }}</bdi></button>{% endif %}{% endfor %}</div>
     {# Like New booking (Saged, 2026-11-28): the services as ticks, then the doctor as chips; no time, the next turn. #}
-    <fieldset class="group"><legend>{% translate "Service" %}</legend>{% include "web/_service_picks.html" %}</fieldset>
+    <fieldset class="group"><legend class="visually-hidden">{% translate "Procedures" %}</legend>{% include "web/_service_picks.html" with picks_id="walkin" %}</fieldset>
     <fieldset class="group" data-doctor-box>
       <legend>{% translate "Doctor" %}</legend>
       <div class="chips" data-doctors data-working="{% for g in groups %}{% if g.sessions %}{{ g.id }},{% endif %}{% endfor %}">{% for d in config.doctors %}<label class="chip" data-sections="{{ d.sections|join:',' }}"><input type="radio" name="doctor" value="{{ d.id }}"><span><bdi dir="auto">{{ d.name }}</bdi></span></label>{% endfor %}</div>
