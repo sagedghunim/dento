@@ -129,12 +129,16 @@ class ConsultOnlyTests(M2TestCase):
         # Not after the visit is over.
         self.assertEqual(call(self.doc, "POST", f"{url}/consult-only", {"on": False}).status_code, 409)
 
-    def test_a_recorded_procedure_ends_consultation_only(self):
-        # Once something was done it is no longer a consultation only (Saged, 2026-11-25).
+    def test_consultation_only_refuses_a_procedure_until_unticked(self):
+        # "Consultation only" ticked: nothing else can be added until it is unticked (Saged, 2026-11-28).
         visit = self.in_room()
         url = f"/api/v1/appointments/{visit['id']}"
         call(self.doc, "POST", f"{url}/consult-only", {"on": True})
         filling = self.procedure("Composite filling, one surface")["id"]
+        r = call(self.doc, "POST", f"{url}/procedures", {"procedure_id": filling, "tooth": 36})
+        self.assertEqual((r.status_code, r.json()["error"]["code"]), (409, "consult_only"))
+        self.assertTrue(self.appointment(visit["id"]).consult_only)
+        call(self.doc, "POST", f"{url}/consult-only", {"on": False})
         r = call(self.doc, "POST", f"{url}/procedures", {"procedure_id": filling, "tooth": 36})
         self.assertEqual(r.status_code, 201, r.content)
         self.assertFalse(self.appointment(visit["id"]).consult_only)

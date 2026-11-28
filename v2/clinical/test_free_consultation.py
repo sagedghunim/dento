@@ -1,8 +1,8 @@
 """The owner's money options (Saged, 2026-11-19).
 
 1. `consultation_free_with_procedure`: with it on, a consultation visit that gets a procedure charges the procedure
-   only; the consultation line is back at its list price when the last procedure is removed. Off (the default), the
-   bill has both.
+   only; the consultation line is back at its list price when the last procedure is removed. On by default (Saged,
+   2026-11-28), and the visit screen leaves the free line off; off, the bill has both.
 2. The deposit and this option are set by the account's owner only, even for someone given settings.manage.
 """
 
@@ -34,19 +34,25 @@ class FreeConsultationTests(M2TestCase):
     def lines(self, invoice):
         return sorted((line["kind"], line["amount"]) for line in invoice["lines"])
 
-    def test_off_by_default_the_bill_has_both(self):
-        invoice = self.record()["invoice"]
+    def test_off_the_bill_has_both(self):
+        self.option(False)
+        body = self.record()
+        invoice = body["invoice"]
+        self.assertFalse(body["booked_off"])
         self.assertEqual(self.lines(invoice), sorted([("service", self.fee), ("procedure", self.filling["price"])]))
 
-    def test_on_the_procedure_only_and_the_fee_comes_back_when_it_is_removed(self):
-        self.option()
+    def test_on_by_default_the_procedure_only_and_the_fee_comes_back_when_it_is_removed(self):
         body = self.record()
         self.assertEqual(self.lines(body["invoice"]), sorted([("service", 0), ("procedure", self.filling["price"])]))
         self.assertEqual(body["invoice"]["total"], self.filling["price"])
+        self.assertTrue(body["booked_off"])  # the visit screen leaves the free consultation off (Saged, 2026-11-28)
+        page = self.doc.get(f"/visits/{self.visit['id']}").content.decode()
+        self.assertRegex(page, r"data-booked hidden")
         r = call(self.doc, "DELETE", f"/api/v1/appointments/{self.visit['id']}/procedures/{body['procedure']['id']}")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(self.lines(r.json()["invoice"]), [("service", self.fee)])
         self.assertEqual(r.json()["invoice"]["total"], self.fee)
+        self.assertFalse(r.json()["booked_off"])
 
     def test_a_procedure_visit_keeps_its_fee(self):
         self.option()

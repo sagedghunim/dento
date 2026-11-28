@@ -22,8 +22,9 @@ DEFAULTS = {
     "booking_deposit_percent": 0,
     # A no-show's deposit can be given back (Saged, 2026-11-26): off, the clinic keeps it.
     "deposit_back_no_show": False,
-    # The consultation costs nothing when a procedure is done in the same visit (Saged, 2026-11-19): off by default.
-    "consultation_free_with_procedure": False,
+    # The consultation costs nothing when a procedure is done in the same visit (Saged, 2026-11-19). On by default
+    # (Saged, 2026-11-28): its line leaves the visit's bill with the first procedure and is back when the last goes.
+    "consultation_free_with_procedure": True,
     # Installments (Saged, 2026-11-19): what a new plan starts with; the desk or the doctor changes it per patient.
     "installment_down_percent": 30,
     "installment_every": "month",

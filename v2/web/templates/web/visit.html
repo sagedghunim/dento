@@ -106,7 +106,7 @@
     {% endif %}
     <ul class="proc-list bill" aria-label="{% translate "Done today" %}">
       {# The booked line goes off the bill by itself when the doctor records something else (Saged, 2026-11-27). #}
-      <li class="bill-fee" data-booked{% if config.service_removed %} hidden{% endif %}><span class="proc-what"><bdi dir="auto">{{ visit.service.name }}</bdi>{% if visit.qty > 1 %} × {{ visit.qty|digits }}{% endif %}</span>{% if perms.money %}<span class="num">{{ bill.fee|money }}</span>{% endif %}</li>
+      <li class="bill-fee" data-booked{% if config.service_removed or config.booked_free %} hidden{% endif %}><span class="proc-what"><bdi dir="auto">{{ visit.service.name }}</bdi>{% if visit.qty > 1 %} × {{ visit.qty|digits }}{% endif %}</span>{% if perms.money %}<span class="num">{{ bill.fee|money }}</span>{% endif %}</li>
       {% for e in bill.extras %}<li class="bill-fee" data-booked-extra><span class="proc-what"><bdi dir="auto">{{ e.name }}</bdi>{% if e.qty > 1 %} × {{ e.qty|digits }}{% endif %}</span>{% if perms.money %}<span class="num">{{ e.amount|money }}</span>{% endif %}</li>{% endfor %}
     </ul>
     <ul class="proc-list bill" data-procedures{% if perms.record %} data-removable{% endif %}>

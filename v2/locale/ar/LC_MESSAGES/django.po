@@ -5960,3 +5960,6 @@ msgstr "الخطة بتعدّي سنتين. قصّر الفروق."
 
 msgid "The plan is saved. The desk books it when the visit is finished."
 msgstr "الخطة اتحفظت. المكتب هيحجزها لما الكشف يخلص."
+
+msgid "You chose consultation only. Untick it first to add anything else."
+msgstr "إنت مختار «كشف بس». شيل علامة الصح من على «كشف بس» الأول عشان تزوّد حاجة تانية."

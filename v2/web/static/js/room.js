@@ -430,6 +430,13 @@ if (adder) {
   }
 
   async function record(body) {
+    // "Consultation only" ticked: nothing else goes on until it is unticked (Saged, 2026-11-28; the server refuses too).
+    const consultOnly = document.querySelector("[data-consult-only]");
+    if (consultOnly && consultOnly.checked) {
+      adder.querySelector("[data-error]").textContent = t("consult_only_on");
+      consultOnly.focus();
+      return;
+    }
     const p = catalogue.get(body.procedure_id);
     const result = await submitter.run("POST", `/api/v1/appointments/${id}/procedures`, body, `${t("record")} · ${p ? p.name : ""}`);
     if (!result) {  // not confirmed: only "Try again" (the same key and body) or "Discard"
@@ -1075,8 +1082,8 @@ if (rxDialog) {
 // --- "Consultation only" (Saged, 2026-11-24): the patient was seen and nothing else was done ---
 const consultBox = document.querySelector("[data-consult-only]");
 if (consultBox) {
-  // A procedure on the visit means it isn't a consultation only (Saged, 2026-11-25): the box is cleared and locked
-  // while any is recorded (the server clears it too), and comes back when the last one is removed.
+  // A procedure on the visit means it isn't a consultation only (Saged, 2026-11-25): the box is locked while any is
+  // recorded, and comes back when the last one is removed. Ticked, it refuses any procedure (Saged, 2026-11-28).
   const hasProcedure = () => Boolean(procList && procList.querySelector("[data-record]"));
   const lockConsult = () => {
     const done = hasProcedure();
@@ -1089,6 +1096,8 @@ if (consultBox) {
   consultBox.addEventListener("change", async () => {
     const on = consultBox.checked;
     consultBox.disabled = true;
+    const addError = document.querySelector("[data-add-procedure] [data-error]");
+    if (addError && !on && addError.textContent === t("consult_only_on")) addError.textContent = "";
     const result = await save("POST", `/api/v1/appointments/${id}/consult-only`, { on }, { label: t("consult_only") });
     lockConsult();
     if (result.settled && isOk(result)) return;

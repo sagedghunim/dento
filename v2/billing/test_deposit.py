@@ -42,6 +42,11 @@ class DepositTestCase(M2TestCase):
             Service.objects.filter(clinic_id=self.a.id, kind="follow_up").update(price=FOLLOW)
             Membership.objects.filter(clinic_id=self.a.id, id=self.a.membership("assistant").id).update(
                 granted=["billing.refund", "billing.discount"])
+        # These amounts count the consultation next to a procedure: the owner's switch, on by default since
+        # 2026-11-28, is off here (its own tests: clinical.test_free_consultation).
+        r = call(self.a.client("owner"), "PUT", "/api/v1/settings/clinic",
+                 {"changes": {"consultation_free_with_procedure": False}, "expected": {}})
+        self.assertEqual(r.status_code, 200, r.content)
 
     @contextlib.contextmanager
     def on(self, offset=0, hour=19):

@@ -1001,6 +1001,11 @@ def record_procedure(ctx, appointment_id, request):
     status = appointment["status"]
     if status in ("booked", "cancelled", "no_show"):
         raise ApiError("visit_closed", _("Record procedures on a visit that has arrived."), 409, fields={"status": status})
+    # "Consultation only" ticked: nothing else goes on the visit until it is unticked (Saged, 2026-11-28). The row is
+    # locked above, so set_consult_only (which takes the same lock) can't tick it meanwhile.
+    if sql.row(ctx, 'SELECT 1 FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s AND consult_only',
+               [ctx.clinic_id, appointment_id]):
+        raise ApiError("consult_only", _("You chose consultation only. Untick it first to add anything else."), 409)
     if procedure["section_id"] != appointment["section_id"]:
         raise ApiError("invalid", _("This procedure belongs to another section."), fields={"procedure_id": "section"})
     tooth, surfaces = request["tooth"], request["surfaces"]
@@ -1059,9 +1064,6 @@ def record_procedure(ctx, appointment_id, request):
         ctx.clinic_id, appointment_id, appointment["patient_id"], procedure["id"], plan_item["id"] if plan_item else None,
         tooth, surfaces, request["area"], qty, unit_price, qty * unit_price, line_id, request["note"], now,
         ctx.membership_id, package["id"] if package else None, plan_item["status"] if plan_item else ""])[0]
-    # Something was done, so it is no longer a consultation only (Saged, 2026-11-25).
-    sql.run(ctx, 'UPDATE "scheduling_appointment" SET consult_only = false WHERE clinic_id = %s AND id = %s '
-                 "AND consult_only", [ctx.clinic_id, appointment_id])
     invoice = billing.swap_rule(ctx, appointment, invoice)  # something else than was booked (Saged, 2026-11-27)
     # Its materials come off the stock at "Done with this visit", from the visit's use card (Saged, 2026-11-25):
     # inventory.services.finish_visit. On a visit already finished there is no finish to come, so they come off now,
@@ -1377,6 +1379,9 @@ def set_consult_only(ctx, appointment_id, on):
     from scheduling import rules
 
     rules.guard(ctx, appointment_id)
+    # The appointment's lock first, as record_procedure takes it: a procedure being recorded meanwhile is seen below,
+    # never a visit both "consultation only" and with a procedure (Saged, 2026-11-28).
+    billing.lock_appointment(ctx, appointment_id)
     if on and sql.row(ctx, 'SELECT 1 FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s AND service_removed',
                       [ctx.clinic_id, appointment_id]):
         # The booked line is off the bill (Saged, 2026-11-27): nothing is left to be a consultation only.

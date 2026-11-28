@@ -75,6 +75,10 @@ class BookedLineSwapTests(PriceListCase):
         self.assertEqual(answer["invoice"]["total"], self.dear["price"] + self.cheap["price"])
 
     def test_a_booked_consultation_stays_on_its_own_rule(self):
+        # The owner's free-consultation switch off (on by default since 2026-11-28): the consultation stays charged.
+        r = call(self.a.client("owner"), "PUT", "/api/v1/settings/clinic",
+                 {"changes": {"consultation_free_with_procedure": False}, "expected": {}})
+        self.assertEqual(r.status_code, 200, r.content)
         visit = self.in_room(service="consultation")
         answer = self.record(visit["id"], self.cheap)
         self.assertFalse(answer["booked_off"])

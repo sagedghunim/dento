@@ -18,6 +18,7 @@ export function wirePicks(form, { setMain, onChange }) {
   if (!box) return { items: () => [], names: () => [], reset() {}, twice: () => false, sync() {}, filter() {} };
   const all = [...box.querySelectorAll("[data-pick-source] li")].map((li) => ({
     id: li.dataset.id, name: li.textContent.trim(), section: li.dataset.section || "", group: li.dataset.group || "",
+    consult: li.dataset.kind === "consultation",
   }));
   const byId = new Map(all.map((s) => [s.id, s]));
   const popular = (box.dataset.popular || "").split(",").filter((id) => byId.has(id));
@@ -30,6 +31,7 @@ export function wirePicks(form, { setMain, onChange }) {
   let off = () => false;
   let rows = [];  // [{li, input, list, id}]
   let lastMain = null;
+  let dropped = null;  // the consultation a procedure took the place of: back when the procedures all go
 
   const usable = (s) => !off(s.section);
   const picked = () => rows.map((r) => r.id).filter(Boolean);
@@ -58,6 +60,21 @@ export function wirePicks(form, { setMain, onChange }) {
       chip.append(bdi(s.name));
       return chip;
     }));
+  }
+  // A procedure picked takes the consultation's place (Saged, 2026-11-28): its row goes by itself, and comes back
+  // when the procedures picked after it are all removed. A consultation the user removed stays removed.
+  function procedurePicked(row) {
+    if (!row.id || byId.get(row.id).consult) return;
+    rows.filter((r) => r !== row && r.id && byId.get(r.id).consult).forEach((r) => {
+      dropped = r.id;
+      rows.splice(rows.indexOf(r), 1);
+      r.li.remove();
+    });
+  }
+  function emptied() {
+    if (!dropped || picked().length) return;
+    set(rows[0], dropped);
+    dropped = null;
   }
   function changed() {
     const main = mainId();
@@ -90,7 +107,7 @@ export function wirePicks(form, { setMain, onChange }) {
       else input.removeAttribute("aria-activedescendant");
     };
     const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); active = -1; };
-    const choose = (s) => { set(row, s.id); close(); changed(); };
+    const choose = (s) => { set(row, s.id); close(); procedurePicked(row); changed(); };
     const open = () => {
       const typed = input.value.trim();
       // A row showing its own pick lists everything; typing filters, the names that start with it first.
@@ -129,11 +146,16 @@ export function wirePicks(form, { setMain, onChange }) {
     input.addEventListener("focus", open);
     input.addEventListener("click", () => { if (list.hidden) open(); });
     input.addEventListener("input", () => {
-      if (!input.value.trim() && row.id) { row.id = null; changed(); }
+      if (!input.value.trim() && row.id) { row.id = null; changed(); }  // the consultation waits for the blur
       open();
     });
     // Words typed but not picked go back to the row's pick: a service comes from the list only.
-    input.addEventListener("blur", () => { close(); set(row, row.id); });
+    // Every pick cleared: the consultation the procedures took the place of comes back then, never mid-typing.
+    input.addEventListener("blur", () => {
+      close();
+      set(row, row.id);
+      if (dropped && !picked().length) { emptied(); changed(); }
+    });
     list.addEventListener("mousedown", (event) => event.preventDefault());  // its scrollbar keeps the list open
     input.addEventListener("keydown", (event) => {
       const opts = options();
@@ -155,10 +177,12 @@ export function wirePicks(form, { setMain, onChange }) {
     });
   }
   function removeRow(row) {
-    if (rows.length === 1) { set(row, null); changed(); return; }
+    if (row.id && byId.get(row.id).consult) dropped = null;  // removed by the user: it stays removed
+    if (rows.length === 1) { set(row, null); emptied(); changed(); return; }
     const at = rows.indexOf(row);
     rows.splice(at, 1);
     row.li.remove();
+    emptied();
     changed();
     (rows[at] || rows[at - 1]).input.focus();
   }
@@ -180,6 +204,7 @@ export function wirePicks(form, { setMain, onChange }) {
     const row = rows.find((r) => !r.id) || addRow();
     if (!row) return;
     set(row, chip.dataset.id);
+    procedurePicked(row);
     changed();
   });
 
@@ -188,6 +213,7 @@ export function wirePicks(form, { setMain, onChange }) {
     rows = [];
     addRow();
     lastMain = null;
+    dropped = null;
     paint();
   }
   reset();

@@ -134,12 +134,31 @@ def _record_answer(ctx, record_id):
 
 
 def _booked_off(ctx, appointment_id):
-    """The booked line came off the bill by itself: the doctor recorded something else (Saged, 2026-11-27)."""
+    """The booked line came off the bill by itself: the doctor recorded something else (Saged, 2026-11-27), or it
+    is a consultation the owner's switch made free with a procedure (Saged, 2026-11-28)."""
     from core import sql
 
     found = sql.row(ctx, 'SELECT service_removed FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s',
                     [ctx.clinic_id, appointment_id])
-    return bool(found and found[0])
+    return bool(found and found[0]) or consultation_free(ctx, appointment_id)
+
+
+def consultation_free(ctx, appointment_id):
+    """The visit's consultation line costs 0 next to a paid procedure line (billing.consultation_rule): the visit
+    screen leaves it off, and shows it again with its price when the last procedure goes (Saged, 2026-11-28).
+    Read from the line itself, so the screen never hides a consultation that is still charged."""
+    from core import sql
+
+    return sql.row(ctx, """
+        SELECT 1 FROM "scheduling_appointment" a
+          JOIN "clinics_service" s ON s.clinic_id = a.clinic_id AND s.id = a.service_id AND s.kind = 'consultation'
+          JOIN "billing_invoice" i ON i.clinic_id = a.clinic_id AND i.appointment_id = a.id AND i.status = 'open'
+          JOIN "billing_invoice_line" l ON l.clinic_id = i.clinic_id AND l.invoice_id = i.id AND l.kind = 'service'
+                                       AND l.service_id = a.service_id AND l.amount = 0
+         WHERE a.clinic_id = %s AND a.id = %s
+           AND EXISTS (SELECT 1 FROM "billing_invoice_line" p WHERE p.clinic_id = i.clinic_id AND p.invoice_id = i.id
+                          AND p.kind = 'procedure' AND p.amount > 0)  -- the rule's own test
+         LIMIT 1""", [ctx.clinic_id, appointment_id]) is not None
 
 
 def _replay_consult_only(ctx, stored):

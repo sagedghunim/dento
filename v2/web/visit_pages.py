@@ -176,6 +176,10 @@ def visit_page(request, ctx, appointment_id):
     # The booked line taken off the bill (Saged, 2026-11-27): shown struck through, with "Bring it back".
     config["service_removed"] = sql.row(ctx, 'SELECT service_removed FROM "scheduling_appointment" WHERE clinic_id = %s '
                                              "AND id = %s", [ctx.clinic_id, visit["id"]])[0]
+    # A consultation made free by a procedure leaves the small bill too (Saged, 2026-11-28); back when it goes.
+    from clinical.views import consultation_free
+
+    config["booked_free"] = consultation_free(ctx, visit["id"])
     # The doctor's six most used procedures are one tap each; the rest are found by typing (Saged, 2026-11-13).
     by_id = {p["id"]: p for p in config["procedures"]}
     top = [by_id[i] for i in followups.top_procedures(ctx, visit["doctor_id"], visit["section_id"], today) if i in by_id]         if by_id else []
