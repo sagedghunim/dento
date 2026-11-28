@@ -1,72 +1,70 @@
 # HANDOFF
 
 ## Project
-- Dento (Hamada platform v2): a multi-clinic dental app. Django 6.1 on PostgreSQL 18 (sharded: default, shard_1, shard_2) with a plain JS front end. Live at dento-jet.vercel.app (Neon). The laptop copy runs at 127.0.0.1:8002.
+- Dento (Hamada platform v2): a multi-clinic dental app. Django 6.1 on PostgreSQL 18 (sharded: default, shard_1, shard_2) with a plain JS front end.
+- Live at dento-jet.vercel.app (Neon). The laptop copy runs at 127.0.0.1:8002.
 
 ## State now
-- Live (commit d052de8, deployed 2026-11-28):
-  - Two owner switches in HAMADA's alerts and permissions: doctors see prices, and doctors can book.
-  - A doctor who is allowed to book gets the desk's Book dialog, with only themselves as the doctor. The old "اعمل خطة" plan form is removed.
+- Live, commit 61b7727:
+  - Two owner switches: doctors see prices, and doctors can book. A doctor who may book gets the desk's Book dialog, with only themselves as the doctor. The old "اعمل خطة" form is gone.
   - The just-out card shows for every doctor.
-  - An installment payment takes any amount up to what is left. Migration billing 0013 fixes the back-dated demo plans.
-  - Visit screen: the button shows "جاري إنهاء الكشف…" while it works. Any error is shown above the button.
-- All affected test modules pass. The full suite was last run before the final test fixes: 919 tests, all 6 failures since fixed.
-- Not done: the panel review (three seniors, judge and chief judge) of the permission and data-model changes in this batch.
-- The "Done with the visit" hang: not reproduced (laptop finish 0.5 s, live API ~200 ms). Waiting for Saged's screenshot of the message that now appears.
+  - An installment payment takes any amount up to what is left.
+  - Booking a follow-up session picks the planned procedure (Root canal), not Consultation.
+  - "This visit" lists only real treatments (never a consultation, x-ray or cleaning).
+  - "Later" works on rows with more than 12 sessions.
+  - The visit screen's finish button shows "جاري إنهاء الكشف…" and any error appears above it.
+- Not yet checked by Saged on the live site: the follow-up booking and "Later".
+- Owed: the panel review (three seniors, judge and chief judge) of the permission and settings changes.
 
 ## Decisions
-- Doctor switches live in the clinic settings (DOCTOR_SWITCHES). `effective_codes(..., clinic_settings)` applies them. Reason: the owner controls rules by on/off switches.
-- `team.codes_of(member, clinic_settings)` takes the settings explicitly, because the Clinic row of another place's member sits on another shard.
-- A doctor books only for themselves: `clinic_config` filters the doctors list with `own_doctor(ctx)`.
+- Doctor switches live in the clinic settings (DOCTOR_SWITCHES) and are applied by `effective_codes(..., clinic_settings)`.
+- `team.codes_of(member, clinic_settings)`, because another place's member sits on another shard.
+- Plan items map to a booking service through `clinics_service.procedure_id`. Rows carry `data-service`; book.js uses `planService()` and `planCourse()`.
 
 ## Key paths
 - Tests: `cd v2; export PATH=/c/work/pgsql/bin:$PATH PSYCOPG_IMPL=python; .venv/Scripts/python.exe manage.py test --noinput -v 1`
-  - The full run takes ~14 min.
-  - Never run two test runs at once: they share the test databases.
-- Deploy: `deploy5.sh` in an old session's scratchpad. It archives main (commit first), runs migrate_all on Neon, then `vercel --prod`.
-- Files touched in this batch:
-  - Settings and permissions: `v2/clinics/settings.py`, `v2/clinics/permissions.py`, `v2/clinics/team.py`, `v2/core/api.py`.
-  - Alerts: `v2/web/alerts.py`, `v2/web/static/js/alerts.js`.
-  - Pages: `v2/web/pages.py`.
-  - Visit screen: `v2/web/static/js/room.js`, `v2/web/templates/web/visit.html`.
-  - Booking pick lists: `v2/web/static/js/picks.js`, `v2/web/templates/web/_service_picks.html`.
-- Keep each file's line endings as in HEAD. CRLF files: scheduling/models.py, _dialog_walkin.html, team.py.
+  - The full run takes ~14 min. Never run two test runs at once.
+- Deploy: `deploy5.sh` in an old session's scratchpad. It archives main (commit first), migrates Neon, then runs `vercel --prod`.
+- Keep each file's line endings as in HEAD. CRLF files: scheduling/models.py, _dialog_walkin.html, clinics/team.py.
 
 ## Next step
-- Live since commit 61b7727 (not yet checked in a browser, ask Saged):
-  - booking from a follow-up picks the planned procedure, not Consultation;
-  - "This visit" lists only real treatments;
-  - "Later" takes rows with more than 12 sessions (it used to fail with "item_ids must list 1 to 12 ids").
-- Next: ask Saged whether the booking now shows Root canal and whether "Later" works. Then do the open questions below.
-- The older notes, kept for context:
-- Saged's screenshot (SARA, New booking opened from a follow-up "Session 1 of 2: Root canal treatment, two canals"):
-  - The "This visit" box defaulted to "Continues: Consultation, started 2026-11-24 (this is visit 3)".
-  - It lists many near-identical "Continues: Consultation/Cleaning…" lines.
-  - The Service chip defaulted to Consultation.
-- His words: "eh da 3lshan msh fahm" and "واحد مثلا كتبتله روت كانال… المفروض دي الكشف الجاي… لما يتفتح بقى الكشف مكتوب كونسلتيشن، هو اصلا مفيش كونسلتيشن اصلا. كاتب روت".
-- Proposed fix (get his OK first):
-  - A booking from a follow-up picks the planned procedure (Root canal) as the service and the treatment, never Consultation.
-  - Consultations and cleanings never count as an open treatment.
-  - The "This visit" box shows only when there is a real open treatment: one line per treatment, in plain Arabic.
-- Memory: this-visit-box-confusing.md.
+- Build "plans as chains", after Saged's OK on the corrected design below (explain first). Memory: patient-file-treatment-chains.md and this-visit-box-confusing.md.
+  - **Key correction (Saged, angry):** a chain is one PLAN of DIFFERENT procedures, e.g. root canal → post and core → crown. It is not one procedure repeated.
+  - Patient file:
+    - Visits stay in date order.
+    - Each visit shows its own procedure, plus a coloured plan tag "خطة ضرس 6 · 2 من 3".
+    - Tapping the tag filters to that plan.
+    - A line at the top lists the open plans.
+    - The plan's name is made from its tooth or first procedure; the doctor can edit it.
+  - Booking and walk-in:
+    - With no plan, NOTHING about "continuation" shows.
+    - With a plan, show "الخطة: خطة ضرس 6 · الجلسة 2 من 3 (وتد)", choosable when there are several.
+    - Never break the pick lists (scroll and type-to-filter).
+  - His words: "لو مفيش بلان اصلا… ما يظهرش تاني دي تكملة للسيشن… لو كانت بلان… تظهر ان دي بلان فلان… ودي تكملة لايه… مش… تبوظ لي… السلايدر والفلتر".
 
-## Open questions
-- Finish-button root cause: waiting for Saged's screenshot of the message above the button (memory finish-button-never-silent.md).
-- Follow-ups recipes redesign plus a default plan for every procedure. Show him the defaults list first (memory ready-followups-dialog.md).
-  - Remove: the fee chips, the empty "الجلسة" box, and "بعد أنهي إجراء".
-  - New flow: pick the procedure, then a "أول إجراء" row (days plus a pick list), then "زوّد جلسة كمان" rows.
-  - Rows are chained: each row's days count from the previous session.
-- B (stopped midway plus a wa.me reminder), then A (plan on WhatsApp).
-- Reminders: before/after photos, Patients page finances, the inventory system, phone navigation to Inventory.
-- The panel review owed for the switches and permissions batch.
-
-## Waiting for Saged's OK (2026-11-28, full details in memory)
-- Patient file (memory patient-file-treatment-chains.md):
-  - Visits stay in date order.
-  - Each treatment visit gets a coloured tag: "روت كانال · ضرس 6 · 2 من 3".
-  - Tapping a tag filters to that treatment.
-  - A line at the top lists the open treatments.
-- Booking and walk-in (memory this-visit-box-confusing.md):
-  - With no plan, nothing about "continuation" shows.
-  - With a plan, show "خطة روت كانال ضرس 6 · الجلسة 2 من 3", choosable.
-  - Never break the pick lists (scroll and filter).
+## Open questions (in Saged's order)
+1. **Finish button hang** ("زرار done with the visit دايما بيعلق… عند حمادة او احمد سامي… حتى السكرتارية"; the visit screen; "مفيش أي رد"). Not reproduced. Ask him for a screenshot of the message that now shows above the button. Memory: finish-button-never-silent.md.
+2. **Follow-ups section redesign** (Prescriptions → "المتابعات بعد كل إجراء" → the "زوّد متابعات" dialog). Memory: ready-followups-dialog.md.
+   - Remove:
+     - the "سعر الكشف في الجلسة دي" chips (من غير كشف / سعر الإعادة / كشف كامل);
+     - the empty "الجلسة" box;
+     - "بعد أنهي إجراء".
+   - New flow:
+     - pick the procedure (pick list with filter);
+     - a "أول إجراء" row: after how many days, plus a pick list for that session's procedure;
+     - "زوّد جلسة كمان" adds rows; each row's days count from the previous session, not from today;
+     - moving one date shifts the rest.
+   - Default data: every existing procedure gets a ready follow-up plan. Show him the list of defaults first.
+   - This must fit the chained-plan design above.
+3. **B:** patients who stopped midway, with a wa.me reminder button. **Then A:** send the treatment plan on WhatsApp. Explain each first; he said "khls kolo".
+4. **Patients page finances:** payments, what the patient owes, refunds. He says the page has many problems. Review the page, list the problems, then explain.
+5. **Phone navigation:** he can't reach Inventory on the phone (no menu or slider). Later he wants a phone preview he can try from the chat.
+6. **Inventory and suppliers:** remind him.
+7. **Before/after photos** in the patient file: remind him.
+8. **Alerts questions** (ask in plain words, never the word "مسودة"):
+   - Should "voided an expense" move to its own group "المصاريف"?
+   - Should an empty unsent supplier order delete itself?
+9. **Booking polish:**
+   - an inline "picked twice" hint;
+   - an aria-label on each row's ✕.
+10. **Desk money:** a no-show who prepaid the whole next fee. Should the part over the deposit go back as "مردود"? To confirm.
