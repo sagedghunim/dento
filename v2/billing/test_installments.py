@@ -158,6 +158,23 @@ class InstallmentTests(M2TestCase):
         r = self.make(parts=[{"due_on": today(self.a).isoformat(), "amount": owed}])
         self.assertEqual(r.status_code, 201, r.content)
 
+    def test_a_bill_that_drops_after_the_plan_never_leaves_a_payment_refused(self):
+        # Saged, 2026-11-29: plan "370 left", paying 197.34 refused as "more than what is owed": a bill of the plan
+        # came down after it was made (discount, procedure taken off, void). What came off covers the parts in order.
+        from django.db.models import F
+
+        from billing.models import Invoice
+
+        self.assertEqual(self.make(parts=[{"due_on": today(self.a).isoformat(), "amount": self.owed}]).status_code, 201)
+        cut = self.owed // 2
+        with clinic_transaction(self.a.id, self.a.shard):
+            Invoice.objects.filter(clinic_id=self.a.id, patient_id=self.patient).update(discount=F("discount") + cut, total=F("total") - cut)
+        plan = call(self.desk, "GET", self.url).json()["plan"]
+        self.assertEqual(plan["left"], self.owed - cut)
+        r = call(self.desk, "POST", self.url + "/payments", {"amount": self.owed - cut, "method": "cash"})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(call(self.desk, "GET", self.url).json()["plan"]["status"], "done")
+
     def test_another_clinic_never_reaches_the_plan(self):
         self.assertEqual(self.make().status_code, 201)
         before = call(self.desk, "GET", self.url).json()["plan"]["parts"]

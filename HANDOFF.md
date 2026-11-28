@@ -13,9 +13,7 @@
 
 ## Next step
 1. Check the dialog on 127.0.0.1:8002 in Brave (new plan, %, rows, reschedule, the card's collect); also at 390px.
-2. Hear Saged on the two open questions.
-3. Then BACKLOG item 1 (Patients page finances).
+2. Then BACKLOG item 1 (Patients page finances).
 
 ## Open questions (details in BACKLOG "From the installments review")
-- «شهر» in a row = 30 days or a calendar month?
-- due() speed cap; a discount or void after the plan; plan↔bills by created_at.
+- due() speed cap; plan↔bills by created_at.

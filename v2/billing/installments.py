@@ -176,17 +176,26 @@ def cancel(ctx, patient_id):
 
 
 def _covered(ctx, plans):
-    """{plan id: what was paid on its bills since it was made}: payments less refunds, one statement."""
+    """{plan id: what of it is covered}: what was paid on its bills since it was made (payments less refunds), or
+    more when its bills now owe less than that leaves (a discount, a procedure taken off, a bill voided after the
+    plan: Saged, 2026-11-29, "370 left, 197.34 refused"): the plan never asks for more than its bills owe, and what
+    came off covers the parts in order, like a payment. One statement."""
     if not plans:
         return {}
     rows = sql.rows(ctx, """
-        SELECT pl.id, coalesce(sum(CASE WHEN y.kind = 'refund' THEN -y.amount ELSE y.amount END), 0)
+        SELECT pl.id, pl.total,
+               coalesce((SELECT sum(CASE WHEN y.kind = 'refund' THEN -y.amount ELSE y.amount END)
+                           FROM "billing_invoice" i
+                           JOIN "billing_payment" y ON y.clinic_id = i.clinic_id AND y.invoice_id = i.id
+                                                   AND y.received_at >= pl.created_at
+                          WHERE i.clinic_id = pl.clinic_id AND i.patient_id = pl.patient_id
+                            AND i.created_at <= pl.created_at), 0),
+               coalesce((SELECT sum(greatest(i.total - i.paid, 0)) FROM "billing_invoice" i
+                          WHERE i.clinic_id = pl.clinic_id AND i.patient_id = pl.patient_id
+                            AND i.created_at <= pl.created_at AND i.status = 'open'), 0)
           FROM "billing_installment_plan" pl
-          JOIN "billing_invoice" i ON i.clinic_id = pl.clinic_id AND i.patient_id = pl.patient_id
-                                  AND i.created_at <= pl.created_at
-          JOIN "billing_payment" y ON y.clinic_id = i.clinic_id AND y.invoice_id = i.id AND y.received_at >= pl.created_at
-         WHERE pl.clinic_id = %s AND pl.id = ANY(%s::bigint[]) GROUP BY pl.id""", [ctx.clinic_id, list(plans)])
-    return {plan_id: int(amount) for plan_id, amount in rows}
+         WHERE pl.clinic_id = %s AND pl.id = ANY(%s::bigint[])""", [ctx.clinic_id, list(plans)])
+    return {plan_id: max(int(paid), int(total) - int(owes)) for plan_id, total, paid, owes in rows}
 
 
 def _parts(ctx, plan_ids):
