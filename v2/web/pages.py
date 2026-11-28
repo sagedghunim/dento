@@ -179,7 +179,7 @@ def clinic_config(ctx, today):
 
     effective = clinic_settings.effective(ctx.clinic.settings)
     return {
-        "services": services, "families": families, "doctors": doctors, "sections": places.sections(ctx),
+        "services": services, "families": families, "doctors": doctors, "sections": places.sections(ctx) if places.is_center(ctx.clinic) else [],  # sections: centers only (Saged, 2026-11-28)
         "me": {"membership_id": ctx.membership_id, "role": ctx.membership.role, "treats": _treats(ctx)},
         "today": today.isoformat(), "last_day": (today + dt.timedelta(days=365)).isoformat(),
         "digits": effective["digits"], "print_language": effective["print_language"],
