@@ -18,5 +18,4 @@
 
 ## Open questions (details in BACKLOG "From the installments review")
 - «شهر» in a row = 30 days or a calendar month?
-- In a reschedule, is the % taken of what is left or of the original amount?
 - due() speed cap; a discount or void after the plan; plan↔bills by created_at.

@@ -30,6 +30,7 @@ if (card && dialog) {
   // One request key until a definite answer: a dropped line never sends a second plan (Submitter, as on Today).
   const submitter = new Submitter(dialog, { label: t("inst_title") });
   let base = 0;
+  let pctOf = 0;  // what the % is of: always the plan's original amount (Saged, 2026-11-29), even when rescheduling
   let sentCount = 0;  // the parts of the request sent, for the toast after a "Try again"  // what is being split: all he owes, or what is left of the running plan
   let mode = "new";
   wireClose(dialog);
@@ -43,7 +44,7 @@ if (card && dialog) {
     if (!down.value.trim()) return 0;
     if (pct.getAttribute("aria-pressed") === "true") {
       const hundredths = parsePiastres(down.value);  // "12,5" or "١٢٫٥" → 1250 = 12.5%
-      return hundredths !== null && hundredths <= 10000 ? Math.round((base * hundredths) / 10000) : null;
+      return hundredths !== null && hundredths <= 10000 ? Math.round((pctOf * hundredths) / 10000) : null;
     }
     const p = parsePiastres(down.value);
     return p === null || p === undefined || Number.isNaN(p) ? null : p;
@@ -110,6 +111,7 @@ if (card && dialog) {
     if (submitter.holdsUnknown()) { openDialog(dialog, opener); return; }  // never a new key over an unknown save
     mode = which;
     base = which === "reschedule" ? plan.left : Number(defaults.owed) || 0;  // the server's own sum
+    pctOf = which === "reschedule" ? plan.total : base;
     form.reset();
     rows.replaceChildren();
     pct.setAttribute("aria-pressed", "false");
