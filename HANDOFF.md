@@ -33,6 +33,12 @@
 - Keep each file's line endings as in HEAD. CRLF files: scheduling/models.py, _dialog_walkin.html, team.py.
 
 ## Next step
+- Live since commit 61b7727 (not yet checked in a browser, ask Saged):
+  - booking from a follow-up picks the planned procedure, not Consultation;
+  - "This visit" lists only real treatments;
+  - "Later" takes rows with more than 12 sessions (it used to fail with "item_ids must list 1 to 12 ids").
+- Next: ask Saged whether the booking now shows Root canal and whether "Later" works. Then do the open questions below.
+- The older notes, kept for context:
 - Saged's screenshot (SARA, New booking opened from a follow-up "Session 1 of 2: Root canal treatment, two canals"):
   - The "This visit" box defaulted to "Continues: Consultation, started 2026-11-24 (this is visit 3)".
   - It lists many near-identical "Continues: Consultation/Cleaning…" lines.
