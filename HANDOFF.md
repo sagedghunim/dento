@@ -59,3 +59,14 @@
 - B (stopped midway plus a wa.me reminder), then A (plan on WhatsApp).
 - Reminders: before/after photos, Patients page finances, the inventory system, phone navigation to Inventory.
 - The panel review owed for the switches and permissions batch.
+
+## Waiting for Saged's OK (2026-11-28, full details in memory)
+- Patient file (memory patient-file-treatment-chains.md):
+  - Visits stay in date order.
+  - Each treatment visit gets a coloured tag: "روت كانال · ضرس 6 · 2 من 3".
+  - Tapping a tag filters to that treatment.
+  - A line at the top lists the open treatments.
+- Booking and walk-in (memory this-visit-box-confusing.md):
+  - With no plan, nothing about "continuation" shows.
+  - With a plan, show "خطة روت كانال ضرس 6 · الجلسة 2 من 3", choosable.
+  - Never break the pick lists (scroll and filter).
