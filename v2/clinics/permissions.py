@@ -77,11 +77,16 @@ TEMPLATES = {
 }
 
 
-def effective_codes(role, granted=(), revoked=()):
-    """(template ∪ granted) − revoked, limited to known codes; the owner always has everything."""
+def effective_codes(role, granted=(), revoked=(), clinic_settings=None):
+    """(template ∪ granted) − revoked, limited to known codes; the owner always has everything. With the clinic's
+    stored settings, less what the owner's doctor switches take from every doctor (Saged, 2026-11-28)."""
     if role == "owner":
         return ALL
     codes = frozenset((TEMPLATES.get(role, frozenset()) | set(granted)) - set(revoked)) & ALL
+    if clinic_settings is not None:
+        from .settings import doctor_limits
+
+        codes -= doctor_limits(role, clinic_settings)
     return codes if MONEY_VIEW in codes else codes - NEEDS_MONEY
 
 

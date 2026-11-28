@@ -108,7 +108,11 @@
   <span data-k="fee">{% translate "Fee: {amount}" %}</span>
   <span data-k="fee_follow_up">{% translate "Fee: {amount} (follow-up price)" %}</span>
   <span data-k="fee_sum">{% translate "Fee: {lines} = {amount}" %}</span>
-  <span data-k="more_twice">{% translate "This procedure is picked twice. Change its count instead." %}</span>
+  <span data-k="not_working">{% translate "{name} doesn't work today." %}</span>
+  <span data-k="proc_n">{% translate "Procedure {n}" %}</span>
+  <span data-k="proc_ordinals">{% translate "1,2,3,4,5,6,7,8,9,10,11" context "procedure ordinals, comma separated" %}</span>
+  <span data-k="proc_remove">{% translate "Remove {name}" %}</span>
+  <span data-k="proc_none">{% translate "No service with this name." %}</span>
   <span data-k="book">{% translate "Book" %}</span>
   <span data-k="book_arrive">{% translate "Book and mark arrived" %}</span>
   <span data-k="book_collect">{% translate "Book and collect" %}</span>
@@ -276,6 +280,7 @@
   <span data-k="medical_saved">{% translate "Saved in the patient file" %}</span>
   <span data-k="medical_offline">{% translate "Not saved in the file yet: no connection. Retrying…" %}</span>
   <span data-k="medical_unsaved">{% translate "The patient's medical file isn't saved yet. Check the connection and try again." %}</span>
+  <span data-k="finishing">{% translate "Finishing the visit…" %}</span>
   <span data-k="finish_unknown">{% translate "Finishing isn't confirmed yet. Use Try again at the top." %}</span>
   <span data-k="proc_added">{% translate "Procedure added: {name}" %}</span>
   <span data-k="need_tooth">{% translate "Enter the tooth number." %}</span>
@@ -294,8 +299,6 @@
   <span data-k="in_days">{% translate "In {n} days" %}</span>
   <span data-k="in_weeks">{% translate "In {n} weeks" %}</span>
   <span data-k="in_months">{% translate "In {n} months" %}</span>
-  <span data-k="fu_bad_days">{% translate "Write a number of days, weeks or months, up to two years." %}</span>
-  <span data-k="fu_title">{% translate "Follow-ups" %}</span>
   <span data-k="fu_count_1">{% translate "One session" %}</span>
   <span data-k="fu_count_2">{% translate "Two sessions" %}</span>
   <span data-k="fu_count_n">{% translate "{n} sessions" %}</span>
@@ -309,12 +312,6 @@
   <span data-k="fu_later">{% translate "Later" %}</span>
   <span data-k="fu_snoozed">{% translate "{name}: put off for a week." %}</span>
   <span data-k="fu_kept">{% translate "{name}: kept in Follow-ups." %}</span>
-  <span data-k="plan_session">{% translate "Session {n}" %}</span>
-  <span data-k="plan_need_what">{% translate "Pick what each session is." %}</span>
-  <span data-k="plan_make">{% translate "Make a plan" %}</span>
-  <span data-k="plan_more">{% translate "Add sessions to the plan" %}</span>
-  <span data-k="plan_too_far">{% translate "The plan goes past two years. Make the gaps shorter." %}</span>
-  <span data-k="plan_saved">{% translate "The plan is saved. The desk books it when the visit is finished." %}</span>
   <span data-k="recipe_title">{% translate "Follow-ups after a procedure" %}</span>
   <span data-k="recipe_none">{% translate "No follow-ups." %}</span>
   <span data-k="recipe_edit">{% translate "Edit" %}</span>

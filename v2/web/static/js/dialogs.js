@@ -1,6 +1,6 @@
 // Native <dialog>s (design 7.1, 7.6) and the browser half of safe repeats for their forms (design 7.4).
 import { discardPending, errorMessage, get, isOk, newKey, save } from "./api.js";
-import { asciiDigits, clockParts, localDigits } from "./numbers.js";
+import { clockParts, localDigits } from "./numbers.js";
 import { t } from "./strings.js";
 
 // --- Opening and closing: focus returns to the button that opened the dialog ---
@@ -501,81 +501,6 @@ export function courseService(dialog) {
   const select = dialog.querySelector('[name="continues_id"]');
   const option = select && select.value ? select.selectedOptions[0] : null;
   return option && option.dataset.service ? Number(option.dataset.service) : null;
-}
-
-// How many of the picked service (Saged, 2026-11-22), by its price-list unit: teeth, quadrants, jaws or units, each
-// with its ceiling (the server checks the same, clinics/booking_services.COUNTED). A consultation, a whole case or a
-// session is one, and the box is hidden. A procedure service outside the price list (no data-unit) counts units.
-const COUNT_MAX = { tooth: 20, quadrant: 4, arch: 2, unit: 20 };
-
-function unitOf(option) {
-  if (!option || option.dataset.kind !== "procedure") return "";
-  const unit = option.dataset.unit ?? "unit";
-  return unit in COUNT_MAX ? unit : "";
-}
-
-export function showCount(box, option) {
-  if (!box) return;
-  const unit = unitOf(option);
-  if (box.dataset.shown !== unit) box.querySelector("input").value = "1";  // another kind of count starts at 1
-  box.dataset.shown = unit;
-  box.hidden = !unit;
-  if (!unit) return;
-  box.querySelector("[data-qty-label]").textContent = box.dataset[unit];
-  box.querySelector("input").max = String(COUNT_MAX[unit]);
-}
-
-export function countOf(box) {
-  if (!box || box.hidden || !box.dataset.shown) return 1;
-  const n = Number(asciiDigits(box.querySelector("input").value.trim()));
-  return Number.isInteger(n) && n >= 1 && n <= COUNT_MAX[box.dataset.shown] ? n : 1;
-}
-
-// More procedures in one booking (Saged, 2026-11-27): "+ Another procedure" adds a row (a price-list procedure, its
-// count, ✕), up to 10. `onChange` runs when a row's procedure or the rows change (a count fires the form's "qty").
-const MORE_MAX = 10;
-
-export function wireMore(form, onChange) {
-  const box = form.querySelector("[data-more]");
-  if (!box) return { items: () => [], names: () => [], reset() {}, twice: () => false };
-  const list = box.querySelector("[data-more-list]");
-  const add = box.querySelector("[data-more-add]");
-  const row = box.querySelector("template[data-more-row]");
-  const rows = () => [...list.children];
-  const sync = () => { add.hidden = rows().length >= MORE_MAX; };
-  add.addEventListener("click", () => {
-    if (rows().length >= MORE_MAX) return;
-    list.append(row.content.cloneNode(true));
-    const added = list.lastElementChild;
-    showCount(added.querySelector("[data-qty-box]"), null);
-    added.querySelector("select").focus();
-    sync();
-  });
-  list.addEventListener("click", (event) => {
-    const remove = event.target.closest("[data-more-remove]");
-    if (!remove) return;
-    remove.closest("li").remove();
-    sync();
-    add.focus();
-    onChange();
-  });
-  list.addEventListener("change", (event) => {
-    if (event.target.name !== "more_service") return;
-    showCount(event.target.closest("li").querySelector("[data-qty-box]"), event.target.selectedOptions[0]);
-    onChange();
-  });
-  const picked = () => rows().map((li) => ({ select: li.querySelector("select"), box: li.querySelector("[data-qty-box]") }))
-    .filter((r) => r.select.value);
-  return {
-    items: () => picked().map((r) => ({ service_id: Number(r.select.value), qty: countOf(r.box) })),
-    names: () => picked().map((r) => ({ name: r.select.selectedOptions[0].textContent.trim(), qty: countOf(r.box) })),
-    // The same procedure twice, or the first service again: the server refuses it too.
-    twice(mainId) {
-      const ids = picked().map((r) => r.select.value);
-      return new Set(ids).size !== ids.length || ids.includes(String(mainId));
-    },
-    reset() { list.replaceChildren(); sync(); },
-  };
 }
 
 // The fee line with more procedures: "Fee: Filling 400 + Cleaning 200 = 600" (Saged, 2026-11-27).

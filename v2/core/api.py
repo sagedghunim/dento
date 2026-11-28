@@ -188,7 +188,7 @@ def build_ctx(request, user, alias, clinic_id, membership_id):
             raise ApiError("mfa_required", _("Enter the code from your authenticator app."), 403)
     return Ctx(
         clinic=clinic, membership=membership, user_id=user.id, actor="member",
-        codes=effective_codes(membership.role, membership.granted, membership.revoked),
+        codes=effective_codes(membership.role, membership.granted, membership.revoked, clinic.settings),
         mfa_verified=bool(request.session.get(SESSION_MFA)), request_id=getattr(request, "request_id", ""),
         ip=client_ip(request), alias=alias,
     )

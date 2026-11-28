@@ -1,6 +1,8 @@
 """A doctor's own patients and visits (Saged, 2026-11-13) and the walk-in (design G5)."""
 
 import datetime as dt
+import json
+import re
 import uuid
 
 from core.testing import call, new_patient
@@ -8,7 +10,7 @@ from core.testing import call, new_patient
 from .testing import M1TestCase, today
 
 
-class OwnPatientsTests(M1TestCase):
+class OwnSetup(M1TestCase):
     """A doctor never sees or acts on another doctor's patients or visits: they are 404, as another place's are
     (Saged, 2026-11-13). The owner works a queue, the doctor works slots."""
 
@@ -34,6 +36,9 @@ class OwnPatientsTests(M1TestCase):
 
     def get(self, url, client=None):
         return call(client or self.doctor, "GET", url)
+
+
+class OwnPatientsTests(OwnSetup):
 
     def test_another_doctors_visit_is_404_for_every_action(self):
         for action, status in (("call", "waiting"), ("cancel", "waiting"), ("undo-arrive", "waiting")):
@@ -187,3 +192,45 @@ class WalkInTests(M1TestCase):
     def test_another_places_doctor_is_404(self):
         r = self.walk_in(doctor_id=self.b.membership("owner").id)
         self.assertEqual(r.status_code, 404)
+
+
+class DoctorSwitchesTests(OwnSetup):
+    """The owner's two switches on the Alerts page (Saged, 2026-11-28): doctors see their prices, doctors book.
+    A doctor who may book gets the desk's Book window in the visit."""
+
+    def switch(self, name, value, client=None):
+        return call(client or self.owner, "PUT", "/api/v1/settings/clinic",
+                    {"changes": {name: value}, "expected": {name: not value}})
+
+    def test_booking_off_takes_the_book_window_and_the_api_from_doctors_only(self):
+        self.assertEqual(self.act(self.own_visit, "call", "waiting", client=self.doctor).status_code, 200)
+        html = self.doctor.get(f"/visits/{self.own_visit}").content.decode()
+        self.assertIn("data-book-next", html)
+        config = re.search(r'id="clinic-config" type="application/json">(.*?)</script>', html).group(1)
+        self.assertEqual([d["id"] for d in json.loads(config)["doctors"]], [self.doctor_id])  # only themselves
+        self.assertEqual(self.switch("doctors_book", False).status_code, 200)
+        doctor = self.a.client("doctor")
+        html = doctor.get(f"/visits/{self.own_visit}").content.decode()
+        self.assertNotIn("data-book-next", html)
+        self.assertNotIn('id="book-dialog"', html)
+        day = self.appointment(self.own_visit).day
+        r = self.book(client=doctor, expect=403, doctor_id=self.doctor_id, patient_id=self.own_patient,
+                      starts_at=self.slot_iso(self.a, day, "13:40"))
+        self.assertEqual(r.status_code, 403)
+        self.book(new_patient=new_patient(full_name="Desk Still Books", phone="01011112222"))  # the desk is unchanged
+
+    def test_prices_off_takes_prices_and_money_from_doctors_only(self):
+        from clinics.permissions import effective_codes
+
+        self.assertIn("prices.edit", effective_codes("doctor", ["prices.edit"], [], {}))
+        off = {"doctors_prices": False}
+        self.assertFalse({"prices.edit", "money.view"} & effective_codes("doctor", ["prices.edit", "money.view"], [], off))
+        self.assertIn("money.view", effective_codes("owner", [], [], off))
+        self.assertEqual(self.switch("doctors_prices", False).status_code, 200)
+        r = call(self.a.client("doctor"), "GET", f"/api/v1/appointments/{self.own_visit}/payments")
+        self.assertIn(r.status_code, (403, 404, 405))
+
+    def test_only_the_owner_sees_and_changes_the_switches(self):
+        self.assertIn("data-doctor-switches", self.owner.get("/alerts").content.decode())
+        self.assertNotIn("data-doctor-switches", self.desk.get("/alerts").content.decode())
+        self.assertIn(self.switch("doctors_book", False, client=self.desk).status_code, (403, 400))

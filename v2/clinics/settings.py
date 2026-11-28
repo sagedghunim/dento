@@ -37,12 +37,16 @@ DEFAULTS = {
     # The WhatsApp text of a purchase order (Saged, 2026-11-25), with {supplier}, {clinic} and {items} (or their
     # Arabic names); "" is the built-in text (inventory.orders.default_message).
     "order_message": "",
+    # The owner's two switches for every doctor (Saged, 2026-11-28): the price list's prices, and booking at all
+    # (with booking on, a doctor books with the desk's own Book dialog).
+    "doctors_prices": True,
+    "doctors_book": True,
 }
 # Money policies only the account's owner sets (Saged, 2026-11-19), even for someone with settings.manage.
 OWNER_ONLY = {"booking_deposit", "booking_deposit_amount", "booking_deposit_percent", "deposit_back_no_show",
               "consultation_free_with_procedure",
               "installment_down_percent", "installment_every", "installment_count", "approvals",
-              "orders_auto_send", "order_message"}
+              "orders_auto_send", "order_message", "doctors_prices", "doctors_book"}
 MAX_DEPOSIT = 100_000_00  # EGP 100,000
 ORDER_MESSAGE_MAX = 1000
 # Every action someone does that can wait (Saged, 2026-11-25: "بإذن" on everything). Not here: money put into the
@@ -68,9 +72,24 @@ _RULES = {
     "installment_every": lambda v: v in ("week", "2weeks", "month"),
     "installment_count": lambda v: isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 24,
     "orders_auto_send": lambda v: isinstance(v, bool),
+    "doctors_prices": lambda v: isinstance(v, bool),
+    "doctors_book": lambda v: isinstance(v, bool),
     "order_message": lambda v: isinstance(v, str) and len(v) <= ORDER_MESSAGE_MAX,
     "approvals": lambda v: isinstance(v, list) and len(set(v)) == len(v) and all(k in APPROVAL_KINDS for k in v),
 }
+
+
+# What each of the owner's doctor switches takes from every doctor when it is off.
+DOCTOR_SWITCHES = {"doctors_prices": frozenset({"prices.edit", "money.view"}),
+                   "doctors_book": frozenset({"appointments.book"})}
+
+
+def doctor_limits(role, stored):
+    """The codes the owner's switches take from this role (a doctor's only), from the clinic's stored settings."""
+    if role != "doctor":
+        return frozenset()
+    values = effective(stored)
+    return frozenset().union(*(codes for key, codes in DOCTOR_SWITCHES.items() if not values[key]))
 
 
 def effective(stored):

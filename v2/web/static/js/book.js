@@ -6,7 +6,8 @@
 // booking moves straight to the next one; "skip" passes one over. Each booking carries its follow-up's id, so the
 // server links the two in the one request, and a resend (the same key) or a second person can't book it twice.
 import { errorMessage, fetchText, get, isOk } from "./api.js";
-import { countOf, courseOf, courseService, feeSum, loadCourses, showCount, Submitter, wireFamilies, wireMore, When, closeDialog, el, openDialog, openPrintTab, parseFragment, receiptUrl, wireClose } from "./dialogs.js";
+import { courseOf, courseService, feeSum, loadCourses, Submitter, wireFamilies, When, closeDialog, el, openDialog, openPrintTab, parseFragment, receiptUrl, wireClose } from "./dialogs.js";
+import { wirePicks } from "./picks.js";
 import { amountInput, clockParts, localDigits, moneyText, parsePiastres, phoneText } from "./numbers.js";
 import { initNewPatient } from "./newpatient.js";
 import { t } from "./strings.js";
@@ -270,12 +271,18 @@ export function initBook({ onBooked, defaults } = {}) {
     if (!(id && setService(id))) { if (priceList) priceList.value = ""; families.reset(); pickFirstService(); }
     quote();
   }
-  // How many (Saged, 2026-11-19, 2026-11-22): 3 fillings are booked once, at 3 times the price; the count follows
-  // the service's unit (teeth, quadrants, jaws), and a cleaning or a consultation has none.
-  const qtyBox = form.querySelector("[data-qty-box]");
-  const qty = () => countOf(qtyBox);
-  function showQty() { showCount(qtyBox, pickedService()); }
-  const more = wireMore(form, () => quote());  // more procedures in the one booking (Saged, 2026-11-27)
+  // No count when booking (Saged, 2026-11-28): the doctor sets the count and the teeth at the visit.
+  const qty = () => 1;
+  // The services as ticks (Saged, 2026-11-28): the first is the visit's service, the rest more procedures.
+  const more = wirePicks(form, {
+    setMain(id) {
+      if (id && setService(id)) return;
+      form.querySelectorAll('[name="service"]').forEach((input) => { input.checked = false; });
+      if (priceList) priceList.value = "";
+    },
+    onChange: () => quote(),
+  });
+  function showQty() { more.sync(serviceId()); }  // the dialog's own pick shows as a tick
   function serviceName() {
     const p = pickedService();
     return !p ? "" : (p.tagName === "OPTION" ? p.textContent : p.closest("label").textContent).trim();
@@ -283,6 +290,7 @@ export function initBook({ onBooked, defaults } = {}) {
 
   function filterBySection() {
     const section = sectionId();
+    more.filter((s) => Boolean(section) && Boolean(s) && s !== section);
     form.querySelectorAll("[data-services] .chip").forEach((chip) => {
       chip.hidden = Boolean(section) && Boolean(chip.dataset.section) && chip.dataset.section !== section;
       if (chip.hidden) chip.querySelector("input").checked = false;
@@ -463,7 +471,6 @@ export function initBook({ onBooked, defaults } = {}) {
     if (!b.patient_id && !b.new_patient) return t("need_patient");
     if (b.new_patient) { const missing = np.problem(b.new_patient); if (missing) return missing; }
     if (!b.service_id) return t("need_service");
-    if (b.more && more.twice(b.service_id)) return t("more_twice");
     if (!b.doctor_id) return t("need_doctor");
     if (!b.day) return t("need_day");
     if (when.needsTime() && !when.picked()) return t("need_time");
@@ -564,7 +571,6 @@ export function initBook({ onBooked, defaults } = {}) {
     if (field("amount")) delete field("amount").dataset.touched;
     if (field("drawer")) delete field("drawer").dataset.touched;
     owed = 0; credit = 0; aheadMost = null;
-    showCount(qtyBox, null);
     more.reset();
     families.reset();
     if (field("print")) { try { field("print").checked = localStorage.getItem("hamada.print") === "1"; } catch (e) { /* none */ } }
@@ -587,7 +593,7 @@ export function initBook({ onBooked, defaults } = {}) {
     when.setDoctor(fixedDoctor || doctorId || d.doctorId || "");
     if (!when.doctor()) pickOnlyDoctor();
     fixed = fixedDoctor && when.doctor() === Number(fixedDoctor) ? Number(fixedDoctor) : null;
-    doctorBox.hidden = Boolean(fixed);
+    doctorBox.hidden = false;  // the doctor stays changeable (Saged, 2026-11-28), the Today pick first
     if (plan) suggestDay();
     if (given) showPicked(given);
     else { patient = null; picked.hidden = true; finder.hidden = false; if (newBox) newBox.hidden = true; field("q").value = query; }

@@ -252,6 +252,16 @@ def read(ctx, patient_id):
             "finished": covered >= plan["total"]}
 
 
+def earlier(ctx, patient_id, skip=None, limit=10):
+    """The patient's ended plans (paid in full or cancelled), newest first, kept in sight (Saged, 2026-11-28):
+    a new plan closes the old one but never wipes it. [{id, total, status, created_at, ended_at, parts}]."""
+    rows = sql.dicts(ctx, 'SELECT id, total, status, created_at, ended_at FROM "billing_installment_plan" '
+                          "WHERE clinic_id = %s AND patient_id = %s AND status <> 'active' AND id <> %s "
+                          "ORDER BY id DESC LIMIT %s", [ctx.clinic_id, patient_id, skip or 0, limit])
+    parts = _parts(ctx, [r["id"] for r in rows]) if rows else {}
+    return [{**r, "parts": parts.get(r["id"], [])} for r in rows]
+
+
 def due(ctx, today=None, limit=50):
     """Running plans with a part due today or late and not paid: [{patient, amount due today, late}], for Today."""
     today = today or business_day(ctx.clinic)

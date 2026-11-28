@@ -19,16 +19,13 @@ class DoneTodayFieldTests(M2TestCase):
 
 
 class PlanTests(M2TestCase):
-    def test_no_plan_by_default_and_the_builder_offers_counts_and_gaps(self):
+    def test_the_next_card_offers_the_desks_book_window_not_a_plan_form(self):
+        # Saged, 2026-11-28: the doctor's own plan form is gone; a doctor who may book books as the desk does.
         html = self.doc.get(f"/visits/{self.in_room()['id']}").content.decode()
         card = html.split("data-next-card")[1].split("</section>")[0]
-        self.assertIn("data-plan-start", card)
-        self.assertIn("data-plan-form", card)
-        for n in range(1, 7):
-            self.assertIn(f'data-n="{n}"', card.split("data-plan-count")[1].split("</div>")[0])
-        self.assertIn('data-n="3" data-unit="1"', card)  # 3 days
-        self.assertIn('data-n="1" data-unit="30"', card)  # a month
-        self.assertNotIn("data-next-when", card)
+        self.assertIn("data-book-next", card)
+        self.assertNotIn("data-plan-form", card)
+        self.assertIn('id="book-dialog"', html)
 
     def test_a_three_session_plan_is_saved_at_once_with_the_days_added_up(self):
         visit = self.in_room()

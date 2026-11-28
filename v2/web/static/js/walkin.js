@@ -3,7 +3,8 @@
 // /appointments/walk-in books today at the next turn, marked arrived, under one key until a definite answer.
 import { errorMessage, fetchText, get, isOk } from "./api.js";
 import { hideConflict, patientFrom, patientMeta, showConflict } from "./book.js";
-import { countOf, courseOf, courseService, feeSum, loadCourses, showCount, Submitter, wireFamilies, wireMore, el, openDialog, parseFragment, wireClose } from "./dialogs.js";
+import { closeDialog, courseOf, courseService, feeSum, loadCourses, Submitter, wireFamilies, el, openDialog, parseFragment, wireClose } from "./dialogs.js";
+import { wirePicks } from "./picks.js";
 import { localDigits, moneyText, parsePiastres } from "./numbers.js";
 import { moneyBox } from "./credit.js";
 import { initNewPatient } from "./newpatient.js";
@@ -105,14 +106,33 @@ export function initWalkIn({ onBooked } = {}) {
   const serviceId = () => Number(field("service").value) || null;
 
   // How many (Saged, 2026-11-19, 2026-11-22): by the service's unit (teeth, quadrants, jaws); none for a cleaning.
-  const qtyBox = form.querySelector("[data-qty-box]");
-  const qty = () => countOf(qtyBox);
-  const more = wireMore(form, () => quote());  // more procedures in the one visit (Saged, 2026-11-27)
-  // The main services (Saged, 2026-11-22): the consultation always shows, a main service's kinds once it is picked.
+  const qty = () => 1;  // no count when booking (Saged, 2026-11-28): the doctor sets it at the visit
   const families = wireFamilies(form, field("service"));
+  // The services as ticks (Saged, 2026-11-28): the first is the visit's service, the rest more procedures.
+  const more = wirePicks(form, {
+    setMain(id) { if (id) families.show(id); field("service").value = id ? String(id) : ""; },
+    onChange: () => quote(),
+  });
+  const doctorChip = () => form.querySelector('[name="doctor"]:checked');
+  // A doctor who doesn't work today, or nobody working (Saged, 2026-11-28): it says so and books another day.
+  const working = new Set((form.querySelector("[data-doctors]").dataset.working || "").split(",").filter(Boolean));
+  const noDoctor = form.querySelector("[data-no-doctor]");
+  function showWorking() {
+    const chip = doctorChip();
+    const text = chip ? (working.has(chip.value) ? "" : t("not_working", { name: chip.closest("label").textContent.trim() }))
+      : (defaults.message || "");
+    noDoctor.querySelector("[data-no-doctor-text]").textContent = text;
+    noDoctor.hidden = !text;
+  }
+  noDoctor.querySelector("[data-book-later]").addEventListener("click", () => {
+    if (!closeDialog(dialog)) return;
+    const book = document.querySelector("[data-open-book]");
+    if (book) book.click();
+  });
   // The consultation as the first chip (Saged, 2026-11-23): picked by default, pressed while it is the service.
   const consults = form.querySelector("[data-consults]");
   function markConsult() {
+    more.sync(serviceId());
     if (!consults) return;
     for (const chip of consults.querySelectorAll("[data-consult]")) {
       const option = [...field("service").options].find((o) => o.value === chip.dataset.consult);
@@ -130,8 +150,9 @@ export function initWalkIn({ onBooked } = {}) {
 
   // Only the services of the chosen doctor's sections (a doctor's sections are those of their sessions today).
   function filterServices() {
-    const option = field("doctor").selectedOptions[0];
-    const sections = option && option.dataset.sections ? option.dataset.sections.split(",") : [];
+    const chip = doctorChip();
+    const sections = chip ? (chip.closest("label").dataset.sections || "").split(",").filter(Boolean) : [];
+    more.filter((section) => sections.length > 0 && Boolean(section) && !sections.includes(section));
     for (const o of field("service").options) {
       if (!o.value) continue;
       if (sections.length > 0 && Boolean(o.dataset.section) && !sections.includes(o.dataset.section)) o.dataset.off = "1";
@@ -165,7 +186,7 @@ export function initWalkIn({ onBooked } = {}) {
 
   form.addEventListener("change", (event) => {
     const name = event.target.name;
-    if (name === "doctor") { field("service").value = ""; filterServices(); quote(); }  // filterServices picks one
+    if (name === "doctor") { field("service").value = ""; filterServices(); showWorking(); quote(); }  // filterServices picks one
     if (name === "service") quote();
     if (name === "qty") quote();
     if (name === "continues_id") followCourse();
@@ -180,8 +201,7 @@ export function initWalkIn({ onBooked } = {}) {
     if (seq !== openSeq) return;
     if (!isOk(result)) { note.textContent = errorMessage(result, ""); note.hidden = !note.textContent; return; }
     defaults = result.data;
-    note.textContent = defaults.message || "";
-    note.hidden = !note.textContent;
+    note.hidden = true;  // the notice says it (showWorking)
     if (!field("doctor").value && defaults.doctor_id) {
       field("doctor").value = String(defaults.doctor_id);
       if (field("doctor").value !== String(defaults.doctor_id)) field("doctor").value = "";  // not in the list
@@ -189,6 +209,7 @@ export function initWalkIn({ onBooked } = {}) {
       filterServices();
     }
     pickService(field("doctor").value && Number(field("doctor").value) === defaults.doctor_id ? defaults.service_id : null);
+    showWorking();
     quote();
   }
 
@@ -198,7 +219,6 @@ export function initWalkIn({ onBooked } = {}) {
     const service = serviceId();
     const seq = ++quoteSeq;
     markConsult();
-    showCount(qtyBox, field("service").selectedOptions[0]);
     if (!doctor || !service) { fee.textContent = ""; lastFee = null; money.reset(); return; }
     let url = `/api/v1/appointments/quote?doctor=${doctor}&service=${service}&day=${encodeURIComponent(config().today)}`;
     if (patient) url += `&patient=${patient.id}`;
@@ -248,7 +268,8 @@ export function initWalkIn({ onBooked } = {}) {
   function check(b) {
     if (!b.patient_id && !b.new_patient) return t("need_patient");
     if (b.new_patient) { const missing = np.problem(b.new_patient); if (missing) return missing; }
-    if (b.more && more.twice(b.service_id)) return t("more_twice");
+    if (!noDoctor.hidden) return noDoctor.querySelector("[data-no-doctor-text]").textContent;
+    if (!b.service_id) return t("need_service");
     if (b.payment && b.payment.amount == null) return t("bad_amount");
     if (b.payment) return money.problem(b.payment);
     return "";
@@ -301,7 +322,7 @@ export function initWalkIn({ onBooked } = {}) {
     defaults = { doctor_id: null, service_id: null };
     field("doctor").value = doctorId ? String(doctorId) : "";
     if (field("doctor").value !== String(doctorId || "")) field("doctor").value = "";  // not working today
-    form.querySelector("[data-doctor-box]").hidden = Boolean(field("doctor").value);
+    noDoctor.hidden = true;  // the doctor stays changeable (Saged, 2026-11-28)
     field("service").value = "";
     filterServices();
     openDialog(dialog, opener);

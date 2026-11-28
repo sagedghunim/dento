@@ -29,6 +29,15 @@
   </ul>
 </section>
 {% endif %}
+{# The owner's two switches for every doctor (Saged, 2026-11-28); each saves at once. #}
+{% if doctors %}<section class="card" data-doctor-switches aria-labelledby="doctors-title">
+  <h2 id="doctors-title">{% translate "The doctors" %}</h2>
+  <div class="switch-list">
+    <label class="check"><input type="checkbox" name="doctors_prices"{% if doctors.doctors_prices %} checked{% endif %}><span>{% translate "Doctors see the prices of their services" %}</span></label>
+    <label class="check"><input type="checkbox" name="doctors_book"{% if doctors.doctors_book %} checked{% endif %}><span>{% translate "Doctors can book (the desk's own Book window)" %}</span></label>
+  </div>
+  <p class="muted" role="status" data-doctors-status></p>
+</section>{% endif %}
 {# The owner picks which kinds reach them (Saged, 2026-11-24); each switch saves at once. #}
 <details class="card alert-settings" data-alert-settings>
   <summary>{% translate "Which alerts reach you" %}{% if some_off %} <span class="pill grey">{% translate "Some are off" %}</span>{% endif %}</summary>

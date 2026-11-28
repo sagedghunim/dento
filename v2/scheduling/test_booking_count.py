@@ -5,7 +5,6 @@ scaling and polishing is a whole case, booked once whatever count is sent. Book 
 unit's own words, and no count for a case.
 """
 
-import re
 
 from core.testing import call, new_patient
 
@@ -45,7 +44,6 @@ class BookingCountTests(PriceListCase):
         for name, unit in (("Composite filling, two surfaces", "tooth"), ("Night guard", "arch"),
                            ("Deep scaling and root planing, per quadrant", "quadrant"), ("Scaling and polishing", "")):
             self.assertRegex(html, rf'<option value="{self.service_of(name).id}"[^>]*data-unit="{unit}"', name)
-        boxes = re.findall(r"<label[^>]*data-qty-box[^>]*>", html)
-        self.assertEqual(len(boxes), 4)  # Book and Walk-in, and the row of another procedure in each
-        self.assertIn('data-tooth="كام سن؟"', boxes[0])
-        self.assertNotIn("حشو", "".join(boxes))  # no more "for example 3 fillings"
+        # No count box when booking (Saged, 2026-11-28): the procedures are pick rows, the doctor sets counts at the visit.
+        self.assertNotIn("data-qty-box", html)
+        self.assertEqual(html.count("data-picks"), 2)  # Book and Walk-in

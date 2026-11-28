@@ -25,11 +25,12 @@ class PriceListTests(M2TestCase):
             self.assertEqual(names[name]["family"], FAMILY_OF[name])
         self.assertGreater(names["Clear aligners"]["price"], 0)  # a starting price, the clinic's to change
 
-    def test_book_and_walk_in_show_the_main_services_first(self):
+    def test_book_and_walk_in_list_the_services_by_main_service(self):
         html = self.desk.get("/today").content.decode()
-        self.assertEqual(html.count("data-families"), 2)  # Book and Walk-in
+        # The main-service chips gave way to the procedure rows (Saged, 2026-11-28); the price list keeps its families.
+        self.assertEqual(html.count("data-picks"), 2)  # Book and Walk-in
         self.assertIn('data-family="restoration"', html)
-        self.assertIn(">حشو</bdi>", html)
+        self.assertIn('data-group="حشو"', html)  # the pick list groups by main service
         filling = self.procedure("Composite filling, one surface")
         self.assertRegex(html, r'data-family="restoration">' + re.escape(filling["name_ar"]))
         self.assertNotIn('data-family="examination"', html)  # the visit fee covers an examination

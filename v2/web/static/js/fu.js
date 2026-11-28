@@ -13,8 +13,10 @@ export function planOf(row) {
 
 export function openPlan(book, row, opener) {
   const plan = planOf(row);
-  if (!plan.length) return;
-  book.open({ patient: patientFrom(row), doctorId: Number(row.dataset.doctor), sectionId: row.dataset.section, plan, opener });
+  const base = { patient: patientFrom(row), doctorId: Number(row.dataset.doctor), sectionId: row.dataset.section, opener };
+  // A visit with no follow-ups (Today's strip, data-visit): the plain Book dialog for him and his doctor.
+  if (plan.length) book.open({ ...base, plan });
+  else if (row.dataset.visit) book.open(base);
 }
 
 // "Later". keepListed (Today's strip): the row only leaves the strip and stays in Follow-ups. True once it is done.
@@ -23,8 +25,8 @@ export async function later(row, keepListed) {
   row.dataset.busy = "1";
   row.actionKey = row.actionKey || newKey();
   row.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-  const body = { item_ids: planOf(row).map((item) => item.id) };
-  if (keepListed) body.keep_listed = true;
+  const body = row.dataset.visit ? { visit_ids: [Number(row.dataset.visit)] } : { item_ids: planOf(row).map((item) => item.id) };
+  if (keepListed && !row.dataset.visit) body.keep_listed = true;
   const result = await save("POST", "/api/v1/follow-ups/snooze", body, { key: row.actionKey, label: `${t("fu_later")} · ${row.dataset.name}` });
   delete row.dataset.busy;
   row.querySelectorAll("button").forEach((b) => { b.disabled = false; });

@@ -137,7 +137,7 @@ def visit_page(request, ctx, appointment_id):
     from clinical.selectors import visit_record
     from patients import selectors as patients
 
-    from .pages import _perms
+    from .pages import _dialog_context, _perms
 
     visit = _own_visit(ctx, appointment_id)
     if visit is None:
@@ -223,6 +223,8 @@ def visit_page(request, ctx, appointment_id):
         "plan_offer": plan_offer,
         "dental": perms["chart"] and teeth.is_dental(ctx, visit["section_id"]),
         "discount_types": _discount_types(ctx, visit["id"]),
+        # The doctor books with the desk's own Book window when the owner allows it (Saged, 2026-11-28).
+        "book": _dialog_context(ctx, today) if perms["book"] else None,
     })
 
 

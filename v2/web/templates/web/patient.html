@@ -98,7 +98,8 @@
 <section class="card installments-card" aria-labelledby="inst-title" data-installments data-patient="{{ patient.id }}" data-owed="{% if statement %}{{ statement.left }}{% else %}0{% endif %}">
   <div class="card-head">
     <h2 id="inst-title">{% translate "Installments" %}</h2>
-    {% if installments.plan and installments.plan.status == "active" %}<div class="appt-actions">{% if not installments.plan.finished %}<button type="button" class="btn" data-inst-pay><svg class="icon"><use href="#i-plus"/></svg>{% translate "Pay an installment" %}</button>{% endif %}<button type="button" class="btn ghost danger" data-inst-cancel>{% translate "Cancel the installments" %}</button></div>
+    {% if installments.plan and installments.plan.status == "active" and not installments.plan.finished %}<div class="appt-actions"><button type="button" class="btn" data-inst-pay><svg class="icon"><use href="#i-plus"/></svg>{% translate "Pay an installment" %}</button><button type="button" class="btn ghost danger" data-inst-cancel>{% translate "Cancel the installments" %}</button></div>
+    {% elif installments.plan and installments.plan.status == "active" %}{# paid in full at the desk: nothing to cancel (Saged, 2026-11-28); a new split closes it (installments.create) #}<span class="pill green">{% translate "Installments paid in full" %}</span>{% if statement and statement.left > 0 %} <button type="button" class="btn" data-inst-open>{% translate "Split what is owed" %}</button>{% endif %}
     {% elif statement and statement.left > 0 %}<button type="button" class="btn" data-inst-open>{% translate "Split what is owed" %}</button>{% endif %}
   </div>
   {% with plan=installments.plan %}{% if plan and plan.status == "active" %}
@@ -116,6 +117,11 @@
   </ol>
   <p class="muted">{% translate "Payments count toward the installments by themselves, the earliest first. If the patient pays more than is due, the rest is split again evenly over the coming installments." %}</p>
   {% else %}<p class="empty-note">{% if statement and statement.left > 0 %}{% translate "No installments. Split what is owed into parts on set days." %}{% else %}{% translate "Nothing owed." %}{% endif %}</p>{% endif %}{% endwith %}
+  {# Ended plans stay in sight (Saged, 2026-11-28): a new plan closes the old one, never wipes it. #}
+  {% for old in installments.earlier %}<details class="inst-earlier">
+    <summary>{% translate "Earlier installments" %} · {{ old.created_at|date:"j/n/Y" }} · <span class="num">{{ old.total|money }}</span> · <span class="pill {% if old.status == 'done' %}green{% else %}grey{% endif %}">{% if old.status == "done" %}{% translate "Paid in full" %}{% else %}{% translate "Cancelled" %}{% endif %}</span></summary>
+    <ol class="inst-parts">{% for p in old.parts %}<li><span>{{ p.due_on|shortday }}</span><span class="num">{{ p.amount|money }}</span></li>{% endfor %}</ol>
+  </details>{% endfor %}
   <p class="form-error" data-inst-error role="alert"></p>
 </section>
 <dialog class="sheet small" id="inst-dialog" aria-labelledby="inst-dialog-title">

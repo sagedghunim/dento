@@ -20,7 +20,7 @@ class WalkInConsultationTests(M2TestCase):
         dialog = html.split('id="walkin-dialog"')[1].split("</dialog>")[0]
         consult = self.services_a["consultation"].id
         self.assertIn(f'data-consult="{consult}"', dialog)
-        self.assertLess(dialog.index("data-consults"), dialog.index("data-families"))
+        self.assertLess(dialog.index("data-consults"), dialog.index("data-picks"))  # the procedure rows (2026-11-28)
 
 
 class VisitMedicalFileTests(M2TestCase):
@@ -76,4 +76,6 @@ class VisitWordsTests(M2TestCase):
         visit = self.in_room()
         html = self.doc.get(f"/visits/{visit['id']}").content.decode()
         self.assertNotIn("data-next-other", html)
-        self.assertIn("data-plan-what", html)
+        # The plan form is gone (Saged, 2026-11-28): a doctor who may book gets the desk's Book window.
+        self.assertNotIn("data-plan-what", html)
+        self.assertIn("data-book-next", html)

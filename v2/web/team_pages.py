@@ -50,7 +50,8 @@ def _overview(ctx):
     from clinics.models import Membership
 
     def groups(member):
-        codes = team.codes_of(member)
+        # Another place's member: its clinic row lives on its own shard, so its doctor switches aren't read here.
+        codes = team.codes_of(member, ctx.clinic.settings if member.clinic_id == ctx.clinic_id else {})
         return {key: perms.group_state(codes, key) for key in perms.GROUP_CODES}
 
     here = list(Membership.objects.filter(clinic_id=ctx.clinic_id, is_active=True).exclude(role="owner")

@@ -79,6 +79,7 @@ class Appointment(models.Model):
     service_removed = models.BooleanField(default=False, db_default=False)
     called_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    out_handled_at = models.DateTimeField(null=True, blank=True)  # the desk booked or put off "just out" (Saged, 2026-11-28)
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.CharField(max_length=200, blank=True, default="")
     created_at = models.DateTimeField(default=timezone.now)

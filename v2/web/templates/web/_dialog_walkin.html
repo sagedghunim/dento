@@ -29,21 +29,21 @@
       </div>
       {% endif %}
     </fieldset>
-    {# The consultation first, picked by default, then the main services (Saged, 2026-11-23): someone who doesn't know yet what they need is booked for a consultation. #}
-    <div class="chips" data-consults role="group" aria-label="{% translate "Service" %}">{% for s in config.services %}{% if s.booking and s.kind == "consultation" %}<button type="button" class="chip-btn" data-consult="{{ s.id }}" aria-pressed="false"><bdi dir="auto">{{ s.name }}</bdi></button>{% endif %}{% endfor %}</div>
-    {% include "web/_family_chips.html" %}
-    <div class="grid-form">
-      {# Doctors' names only (Saged, 2026-11-27): no "Center doctor"; the dialog opens on the server's pick. #}
-      <label class="field" data-doctor-box>{% translate "Doctor" %}<select name="doctor">
-        <option value="" disabled hidden>{% translate "Pick the doctor." %}</option>
-        {% for g in groups %}{% if g.sessions %}<option value="{{ g.id }}" data-sections="{{ g.section_ids|join:',' }}">{{ g.name }}</option>{% endif %}{% endfor %}
-      </select></label>
-      <label class="field">{% translate "Service" %}<select name="service">
+    <div class="chips" data-consults hidden role="group" aria-label="{% translate "Service" %}">{% for s in config.services %}{% if s.booking and s.kind == "consultation" %}<button type="button" class="chip-btn" data-consult="{{ s.id }}" aria-pressed="false"><bdi dir="auto">{{ s.name }}</bdi></button>{% endif %}{% endfor %}</div>
+    {# Like New booking (Saged, 2026-11-28): the services as ticks, then the doctor as chips; no time, the next turn. #}
+    <fieldset class="group"><legend>{% translate "Service" %}</legend>{% include "web/_service_picks.html" %}</fieldset>
+    <fieldset class="group" data-doctor-box>
+      <legend>{% translate "Doctor" %}</legend>
+      <div class="chips" data-doctors data-working="{% for g in groups %}{% if g.sessions %}{{ g.id }},{% endif %}{% endfor %}">{% for d in config.doctors %}<label class="chip" data-sections="{{ d.sections|join:',' }}"><input type="radio" name="doctor" value="{{ d.id }}"><span><bdi dir="auto">{{ d.name }}</bdi></span></label>{% endfor %}</div>
+    </fieldset>
+    {# A doctor who doesn't work today (Saged, 2026-11-28): it says so, and the patient is booked another day. #}
+    <div class="notice" data-no-doctor hidden role="alert"><p data-no-doctor-text></p><div class="actions"><button type="button" class="btn" data-book-later>{% translate "Book another day" %}</button></div></div>
+    <div class="grid-form" hidden>
+      {# The main service, set from the tick list (wireTicks): kept for the fee and the server's default. #}
+      <label class="field" hidden>{% translate "Service" %}<select name="service">
         {% for s in config.services %}{% if s.booking and s.kind == "consultation" %}<option value="{{ s.id }}" data-section="{{ s.section_id|default_if_none:'' }}" data-kind="{{ s.kind }}">{{ s.name }}</option>{% endif %}{% endfor %}
         {% include "web/_price_list_options.html" %}
       </select></label>
-      {% include "web/_qty_field.html" %}
-      {% include "web/_more_procedures.html" %}
     </div>
     <p class="muted" data-defaults-note role="status" hidden></p>
     {% if config.perms.collect %}

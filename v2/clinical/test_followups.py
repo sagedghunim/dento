@@ -311,6 +311,38 @@ class PhaseBTests(M2TestCase):
 
     # --- the strip ---
 
+    def bare_visit(self, name, phone):
+        """The owner's patient seen without a single follow-up written: (appointment)."""
+        theirs = self.book(new_patient=new_patient(full_name=name, phone=phone)).json()["appointment"]
+        for action, status in (("arrive", "booked"), ("call", "waiting"), ("finish", "in_room")):
+            self.assertEqual(self.act(theirs["id"], action, status).status_code, 200)
+        return theirs
+
+    def test_a_visit_with_no_follow_ups_shows_too_until_booked_or_put_off(self):
+        # Saged, 2026-11-28: Ahmed's patient showed "just out", Hamada's (no follow-ups written) did not.
+        first = self.bare_visit("Owner Patient", "01077777777")
+        strip = self.strip()
+        self.assertIn("Owner Patient", strip)
+        self.assertIn(f'data-visit="{first["id"]}"', strip)
+        self.assertIn("data-fu-book", strip)
+        self.assertIn("احجز له الزيارة الجاية", strip)
+        # "Later": off the strip; a repeat changes nothing.
+        before = self.queue()["ETag"]
+        for _ in range(2):
+            r = call(self.desk, "POST", "/api/v1/follow-ups/snooze", {"visit_ids": [first["id"]]})
+            self.assertEqual(r.status_code, 200, r.content)
+        self.assertNotIn("Owner Patient", self.strip())
+        self.assertNotEqual(self.queue()["ETag"], before)
+        # Booked again: off the strip without "later".
+        second = self.bare_visit("Second Patient", "01088888888")
+        self.assertIn("Second Patient", self.strip())
+        self.book(patient_id=second["patient"]["id"], doctor_id=self.doctor_id,
+                  starts_at=self.slot_iso(self.a, self.day, "11:00"))
+        self.assertNotIn("Second Patient", self.strip())
+        # Only for those who book: never the doctor's screen.
+        self.assertNotIn("data-visit", self.strip(self.doc))
+
+
     def test_the_strip_tells_the_desk_what_he_owes_and_only_those_who_collect(self):
         # He comes out owing (Saged, 2026-11-27): "خد منه 1200" while he is still at the desk.
         self.finish()

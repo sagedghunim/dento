@@ -423,15 +423,15 @@ PLAN_SIZE = 30
 
 
 def just_out(ctx, today):
-    """Today's strip "just out of the visit": the unbooked follow-ups of today's finished visits that nobody put
-    off, the latest finished first. One row per patient and doctor, shaped as to_book's rows.
-
-    One statement through plan_item_follow_up (a follow-up of today's visit is due after today).
+    """Today's strip "just out of the visit", the latest finished first, one row per patient and doctor, shaped as
+    to_book's rows: the unbooked follow-ups of today's finished visits that nobody put off; and (Saged, 2026-11-28)
+    every visit finished today with no follow-ups, until the patient has a coming booking or the desk puts it off,
+    so the desk books the next visit before he leaves whichever doctor saw him.
     """
     where, params = _visible(ctx)
     rows = sql.dicts(ctx, f"""
         SELECT i.id, i.due_on, i.label, i.tooth, c.name_ar, c.name_en, p.patient_id, pt.full_name, pt.phone, pt.file_no,
-               a.doctor_id, a.section_id, m.display_name, m.display_name_en
+               a.doctor_id, a.section_id, a.finished_at, m.display_name, m.display_name_en
           FROM "clinical_plan_item" i
           JOIN "clinical_plan" p ON p.clinic_id = i.clinic_id AND p.id = i.plan_id
           JOIN "scheduling_appointment" a ON a.clinic_id = i.clinic_id AND a.id = i.visit_id
@@ -449,10 +449,44 @@ def just_out(ctx, today):
         row = found.setdefault((r["patient_id"], r["doctor_id"]), {
             "patient": {"id": r["patient_id"], "name": r["full_name"], "phone": r["phone"], "file_no": r["file_no"]},
             "doctor_id": r["doctor_id"], "doctor": pick(r["display_name"], r["display_name_en"]),
-            "section_id": r["section_id"], "day": r["due_on"], "items": []})
+            "section_id": r["section_id"], "day": r["due_on"], "finished_at": r["finished_at"], "items": []})
         row["items"].append({"id": r["id"], "name": pick(r["name_ar"], r["name_en"]) or r["label"], "tooth": r["tooth"],
                              "due_on": r["due_on"]})
-    return list(found.values())
+    # A visit with no follow-ups at all (any listed above, booked or put off are the doctor's plan): out until he
+    # has a coming booking (nothing to keep then) or the desk said "later" (out_handled_at).
+    bare = sql.dicts(ctx, f"""
+        SELECT a.id AS visit_id, a.patient_id, pt.full_name, pt.phone, pt.file_no, a.doctor_id, a.section_id,
+               a.finished_at, m.display_name, m.display_name_en
+          FROM "scheduling_appointment" a
+          JOIN "patients_patient" pt ON pt.clinic_id = a.clinic_id AND pt.id = a.patient_id
+          JOIN "clinics_membership" m ON m.clinic_id = a.clinic_id AND m.id = a.doctor_id
+         WHERE a.clinic_id = %s AND a.day = %s AND a.status = 'done' AND a.out_handled_at IS NULL{where}
+           AND NOT EXISTS (SELECT 1 FROM "clinical_plan_item" i WHERE i.clinic_id = a.clinic_id AND i.visit_id = a.id)
+           AND NOT EXISTS (SELECT 1 FROM "scheduling_appointment" n
+                            WHERE n.clinic_id = a.clinic_id AND n.patient_id = a.patient_id AND n.id <> a.id
+                              AND n.day >= %s AND n.status NOT IN ('cancelled', 'no_show', 'done'))
+         ORDER BY a.finished_at DESC NULLS LAST, a.id DESC LIMIT %s""",
+                     [ctx.clinic_id, today, *params, today, STRIP_SIZE])
+    for r in bare:
+        found.setdefault((r["patient_id"], r["doctor_id"]), {
+            "patient": {"id": r["patient_id"], "name": r["full_name"], "phone": r["phone"], "file_no": r["file_no"]},
+            "doctor_id": r["doctor_id"], "doctor": pick(r["display_name"], r["display_name_en"]),
+            "section_id": r["section_id"], "day": None, "finished_at": r["finished_at"], "visit_id": r["visit_id"],
+            "items": []})
+    never = dt.datetime.min.replace(tzinfo=dt.UTC)
+    return sorted(found.values(), key=lambda row: row["finished_at"] or never, reverse=True)[:STRIP_SIZE]
+
+
+def put_off_visits(ctx, visit_ids):
+    """The desk's "later" on a visit with no follow-ups: it leaves Today's strip. A repeat changes nothing more."""
+    now, changed = timezone.now(), False
+    for visit_id in _ids(visit_ids, "visit_ids"):
+        if sql.run(ctx, 'UPDATE "scheduling_appointment" SET out_handled_at = %s WHERE clinic_id = %s AND id = %s '
+                        "AND status = 'done' AND out_handled_at IS NULL", [now, ctx.clinic_id, visit_id]):
+            changed = True
+            record_change(ctx, "visit.out_later", "appointment", visit_id)
+    if changed:
+        _tell_today(ctx, {business_day(ctx.clinic)})
 
 
 def plan_sessions(ctx, patient_id, today=None):

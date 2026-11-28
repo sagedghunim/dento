@@ -42,6 +42,24 @@ if (gates.length) {
   }));
 }
 
+// The owner's two switches for every doctor (Saged, 2026-11-28): each saves the one value with the one it replaces.
+const doctors = document.querySelector("[data-doctor-switches]");
+if (doctors) {
+  const status = doctors.querySelector("[data-doctors-status]");
+  doctors.addEventListener("change", async (event) => {
+    const input = event.target.closest('input[type="checkbox"]');
+    if (!input) return;
+    input.disabled = true;
+    status.textContent = t("saving");
+    const result = await save("PUT", "/api/v1/settings/clinic",
+      { changes: { [input.name]: input.checked }, expected: { [input.name]: !input.checked } }, { label: t("alert_settings") });
+    input.disabled = false;
+    if (isOk(result)) { status.textContent = t("saved"); return; }
+    input.checked = !input.checked;
+    status.textContent = errorMessage(result, t("failed"));
+  });
+}
+
 // Approve or refuse a request; the row goes once it is decided.
 const waiting = document.querySelector("[data-cash-requests]");
 if (waiting) {

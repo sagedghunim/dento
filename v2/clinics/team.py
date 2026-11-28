@@ -63,10 +63,13 @@ def _check(actor, target, role, granted, revoked):
 # --- Reading ---------------------------------------------------------------------------------------------------
 
 
-def codes_of(member):
+def codes_of(member, clinic_settings=None):
+    """clinic_settings: the place's settings when the member's clinic isn't at hand (another place's member)."""
     if not member.is_active:
         return frozenset()
-    return perms.effective_codes(member.role, member.granted, member.revoked)
+    if clinic_settings is None:
+        clinic_settings = member.clinic.settings
+    return perms.effective_codes(member.role, member.granted, member.revoked, clinic_settings)
 
 
 def member_payload(member, actor_membership=None):

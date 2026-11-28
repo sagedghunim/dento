@@ -167,6 +167,10 @@ def clinic_config(ctx, today):
     doctors = [{"id": m.id, "name": pick(m.display_name, m.display_name_en), "sections": doctor_sections.get(m.id, [])}
                for m in Membership.objects.filter(clinic_id=ctx.clinic_id, is_active=True,
                                                    role__in=["owner", "doctor"]).order_by("id")]
+    from scheduling.rules import own_doctor
+
+    if own_doctor(ctx) is not None:  # a doctor books only for themselves (Saged, 2026-11-13), so no one else to pick
+        doctors = [d for d in doctors if d["id"] == ctx.membership_id]
     from clinics import settings as clinic_settings
 
     effective = clinic_settings.effective(ctx.clinic.settings)
@@ -182,7 +186,24 @@ def clinic_config(ctx, today):
         "deposit_percent": clinic_settings.deposit_percent(ctx.clinic) if ctx.can("billing.collect") else 0,
         # A no-show's deposit can be given back (Saged, 2026-11-26): the Pay dialog offers Refund only then.
         "deposit_back_no_show": effective["deposit_back_no_show"],
+        # Book and Walk-in's quick chips (Saged, 2026-11-28): the 8 services booked most in the last 90 days.
+        "popular": _popular(ctx, today),
     }
+
+
+def _popular(ctx, today, size=8):
+    """The clinic's most booked service ids (main and extra lines) since 90 days ago, most first."""
+    from core import sql
+
+    since = today - dt.timedelta(days=90)
+    return [sid for sid, _n in sql.rows(ctx, """
+        SELECT sid, count(*) FROM (
+            SELECT a.service_id AS sid FROM "scheduling_appointment" a WHERE a.clinic_id = %s AND a.day >= %s
+            UNION ALL
+            SELECT (e->>'service_id')::bigint FROM "scheduling_appointment" a, jsonb_array_elements(a.extras) e
+             WHERE a.clinic_id = %s AND a.day >= %s AND jsonb_array_length(a.extras) > 0) x
+         WHERE sid IS NOT NULL GROUP BY sid ORDER BY 2 DESC, 1 LIMIT %s""",
+        [ctx.clinic_id, since, ctx.clinic_id, since, size])]
 
 
 def _calendar_names():
@@ -603,7 +624,9 @@ def _installments(ctx, patient_id):
     from clinics import settings as clinic_settings
 
     values = clinic_settings.effective(ctx.clinic.settings)
-    return {"plan": installments.read(ctx, patient_id),
+    plan = installments.read(ctx, patient_id)
+    shown = plan["id"] if plan and plan["status"] == "active" else None
+    return {"plan": plan, "earlier": installments.earlier(ctx, patient_id, skip=shown),
             "defaults": {"down_percent": values["installment_down_percent"], "every": values["installment_every"],
                          "count": values["installment_count"], "today": business_day(ctx.clinic).isoformat()},
             "methods": _labels()["methods"]}

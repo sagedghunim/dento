@@ -67,6 +67,26 @@ class InstallmentTests(M2TestCase):
         self.assertEqual((plan["parts"][0]["state"], plan["late"]), ("late", self.owed))
         self.assertIn(f'href="/patients/{self.patient}"', self.desk.get("/").content.decode())
 
+    def test_a_plan_dated_before_its_bills_takes_any_amount_after_the_fix(self):
+        # Saged, 2026-11-28: 370 left, 199 refused as "more than what is owed". The demo plan was back-dated, so it
+        # saw none of its bills; the data fix (billing 0013) moves it to its latest bill and any amount up to it pays.
+        import importlib
+
+        from django.db import connections
+
+        self.assertEqual(self.make(down=0, amount=self.owed).status_code, 201)
+        with connections[self.a.shard].cursor() as cursor:
+            cursor.execute("UPDATE \"billing_installment_plan\" SET created_at = created_at - interval '10 days' "
+                           "WHERE clinic_id = %s AND patient_id = %s", [self.a.id, self.patient])
+        pay = lambda amount: call(self.desk, "POST", self.url + "/payments", {"amount": amount, "method": "cash"})
+        self.assertEqual(pay(100).status_code, 409)  # what Saged saw
+        fix = importlib.import_module("billing.migrations.0013_seeded_plans_see_their_bills").FIX
+        with connections[self.a.shard].cursor() as cursor:
+            cursor.execute(fix)
+        r = pay(100)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["plan"]["left"], self.owed - 100)
+
     def test_one_plan_cancel_and_the_rules(self):
         self.assertEqual(self.make(down=self.owed).status_code, 400)  # the down payment is all of it
         self.assertEqual(self.make(amount=1).json()["error"]["code"], "invalid")  # too many parts

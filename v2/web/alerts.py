@@ -483,7 +483,18 @@ def alerts_page(request, ctx):
               for g in GROUPS]
     return render(request, "web/alerts.html", {"ctx": ctx, "nav_active": "alerts", "items": found, "days": DAYS,
                                                "groups": groups, "group": group, "some_off": bool(off),
-                                               "waiting": waiting_requests(ctx), "approvals": approvals})
+                                               "waiting": waiting_requests(ctx), "approvals": approvals,
+                                               "doctors": _doctor_switches(ctx)})
+
+
+def _doctor_switches(ctx):
+    """The owner's two switches for every doctor (Saged, 2026-11-28); None for anyone but the account's owner."""
+    if not ctx.membership.is_owner:
+        return None
+    from clinics import settings as clinic_settings
+
+    values = clinic_settings.effective(ctx.clinic.settings)
+    return {"doctors_prices": values["doctors_prices"], "doctors_book": values["doctors_book"]}
 
 
 @api("PUT", key=False)

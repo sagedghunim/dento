@@ -11,6 +11,15 @@ import { alertMessage, renderPending, toast } from "./shell.js";
 import { soundsLike } from "./sounds.js";
 import { t } from "./strings.js";
 
+// "Done with this visit" never fails without a word (Saged, 2026-11-28, "it hangs, no answer at all"): any error on
+// this screen, even one that stops this file before the button is wired, shows above the button.
+function showScreenError(error) {
+  const box = document.querySelector("[data-finish-error]");
+  if (box) box.textContent = `${t("failed")} (${(error && error.message) || error})`;
+}
+window.addEventListener("error", (event) => showScreenError(event.error || event.message));
+window.addEventListener("unhandledrejection", (event) => showScreenError(event.reason));
+
 const data = JSON.parse(document.getElementById("visit-data").textContent);
 const id = data.appointment_id;
 const english = document.documentElement.lang === "en";
@@ -624,175 +633,21 @@ function offerRecipe(p, recorded) {
   offers.append(box);
 }
 
-const nextAdd = document.querySelector("[data-next-add]");
-if (nextAdd) {
-  const form = nextAdd.querySelector("[data-plan-form]");
-  const start = nextAdd.querySelector("[data-plan-start]");
-  const rowsBox = form.querySelector("[data-plan-rows]");
-  const gaps = form.querySelector("[data-plan-gaps]");
-  const saveButton = form.querySelector("[data-plan-save]");
-  const error = form.querySelector("[data-error]");
-  const rowTemplate = nextAdd.querySelector("[data-plan-row]");
-  const adding = new Submitter(nextAdd, { label: t("fu_title") });
-  const retry = form.querySelector("[data-submit]");
-  const fixed = [form.dataset.followLabel];  // only "Follow-up visit", never "Continue the treatment" (Saged, 2026-11-27)
-  const dateFormat = new Intl.DateTimeFormat(document.documentElement.lang === "en" ? "en-GB" : "ar-EG-u-nu-latn",
-    { weekday: "long", day: "numeric", month: "long" });
-  let gap = { n: 1, unit: 7 };
-
-  const startText = () => { start.textContent = nextList && nextList.children.length ? t("plan_more") : t("plan_make"); };
-  startText();
-  const rows = () => [...rowsBox.children];
-  const rowDays = (li) => {
-    const n = Number(asciiDigits(li.querySelector("[data-plan-n]").value.trim()));
-    return Number.isInteger(n) && n >= 1 ? n * Number(li.querySelector("[data-plan-unit]").value) : null;
-  };
-  // Each row's date: the days add up from this visit, session after session.
-  function dates() {
-    let total = 0;
-    rows().forEach((li, i) => {
-      li.querySelector(".plan-n").textContent = t("plan_session", { n: localDigits(i + 1) });
-      li.querySelector("[data-after-first]").hidden = i > 0;
-      li.querySelector("[data-after-prev]").hidden = i === 0;
-      const days = rowDays(li);
-      const out = li.querySelector("[data-plan-date]");
-      if (days === null || total === null) { total = null; out.textContent = ""; return; }
-      total += days;
-      const day = new Date();
-      day.setDate(day.getDate() + total);
-      out.textContent = `← ${localDigits(dateFormat.format(day))}`;
-    });
-  }
-  function newRow(copyFrom) {
-    const li = rowTemplate.content.firstElementChild.cloneNode(true);
-    const what = li.querySelector("[data-plan-what]");
-    const n = li.querySelector("[data-plan-n]");
-    const unit = li.querySelector("[data-plan-unit]");
-    n.value = gap.n;
-    unit.value = String(gap.unit);
-    if (copyFrom) {  // a new session is what the one before was, at the same gap
-      const was = copyFrom.querySelector("[data-plan-what]");
-      what.value = was.value;
-      if (was.dataset.proc) what.dataset.proc = was.dataset.proc;
-      n.value = copyFrom.querySelector("[data-plan-n]").value;
-      unit.value = copyFrom.querySelector("[data-plan-unit]").value;
+// The doctor books with the desk's own Book window, when the owner allows it (Saged, 2026-11-28). book.js reads the
+// page's clinic config when it loads, so it is loaded only on a page that has the window.
+const bookNext = document.querySelector("[data-book-next]");
+if (bookNext) {
+  let book = null;
+  bookNext.addEventListener("click", async () => {
+    if (!book) {
+      const { initBook, patientFrom } = await import("./book.js");
+      book = { dialog: initBook({ onBooked: () => window.dispatchEvent(new CustomEvent("hamada:upcoming")) }), patientFrom };
     }
-    const list = li.querySelector(".picker-list");
-    what.id = `plan-what-${++pickerCount}`;
-    li.querySelector(".plan-what label").htmlFor = what.id;
-    picker(what, list, (q) => [
-      ...fixed.filter((label) => !plain(q.trim()) || plain(label).includes(plain(q.trim()))).map((label) => ({ label })),
-      ...findProcedures(q).map((p) => ({ proc: p })),
-    ], null, (o) => {
-      what.value = o.proc ? o.proc.name : o.label;
-      what.closest(".picker").classList.remove("invalid");
-      if (o.proc) what.dataset.proc = o.proc.id; else delete what.dataset.proc;
-    });
-    what.addEventListener("input", () => { delete what.dataset.proc; what.closest(".picker").classList.remove("invalid"); });
-    n.addEventListener("input", dates);
-    unit.addEventListener("change", dates);
-    // A session taken out (Saged, 2026-11-27): the ones after it move up a number and their dates count again.
-    li.querySelector("[data-plan-remove]").addEventListener("click", () => {
-      if (adding.unknown) return;
-      const next = li.nextElementSibling || li.previousElementSibling;
-      li.remove();
-      const count = rows().length;
-      if (!count) { reset(); form.querySelector("[data-plan-count] [data-n]").focus(); return; }
-      form.querySelectorAll("[data-plan-count] [data-n]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.n) === count)));
-      dates();
-      next.querySelector("[data-plan-remove]").focus();  // not the name field, whose list would drop open
-    });
-    return li;
-  }
-  function setCount(count) {
-    form.querySelectorAll("[data-plan-count] [data-n]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.n) === count)));
-    while (rows().length > count) rowsBox.lastElementChild.remove();
-    while (rows().length < count) rowsBox.append(newRow(rowsBox.lastElementChild));
-    gaps.hidden = false;
-    saveButton.hidden = Boolean(adding.unknown);
-    error.textContent = "";
-    dates();
-  }
-  function reset() {
-    rowsBox.replaceChildren();
-    form.querySelectorAll("[data-plan-count] [data-n]").forEach((b) => b.setAttribute("aria-pressed", "false"));
-    gaps.hidden = true;
-    saveButton.hidden = true;
-    error.textContent = "";
-  }
-  const settle = () => {
-    retry.hidden = !adding.unknown;
-    saveButton.hidden = Boolean(adding.unknown) || !rows().length;
-  };
-
-  start.addEventListener("click", () => {
-    reset();
-    form.hidden = false;
-    start.hidden = true;
-    form.querySelector("[data-plan-count] [data-n]").focus();
+    if (!book.dialog) return;
+    const doctorId = Number(bookNext.dataset.doctor);
+    book.dialog.open({ patient: book.patientFrom(bookNext), doctorId, fixedDoctor: doctorId,
+                       sectionId: bookNext.dataset.section, opener: bookNext });
   });
-  form.querySelector("[data-plan-cancel]").addEventListener("click", () => {
-    if (adding.unknown) return;  // an unconfirmed plan: "Try again" or "Discard" first
-    reset();
-    form.hidden = true;
-    start.hidden = false;
-    start.focus();
-  });
-  form.querySelector("[data-plan-count]").addEventListener("click", (event) => {
-    const b = event.target.closest("[data-n]");
-    if (b && !adding.unknown) setCount(Number(b.dataset.n));
-  });
-  form.querySelector("[data-plan-gap]").addEventListener("click", (event) => {
-    const b = event.target.closest("[data-n]");
-    if (!b || adding.unknown) return;
-    gap = { n: Number(b.dataset.n), unit: Number(b.dataset.unit) };
-    form.querySelectorAll("[data-plan-gap] [data-n]").forEach((c) => c.setAttribute("aria-pressed", String(c === b)));
-    rows().forEach((li) => { li.querySelector("[data-plan-n]").value = gap.n; li.querySelector("[data-plan-unit]").value = String(gap.unit); });
-    dates();
-  });
-
-  function items() {
-    let total = 0;
-    const out = [];
-    for (const li of rows()) {
-      const days = rowDays(li);
-      if (days === null) { error.textContent = t("fu_bad_days"); li.querySelector("[data-plan-n]").focus(); return null; }
-      total += days;
-      if (total > 730) { error.textContent = t("plan_too_far"); li.querySelector("[data-plan-n]").focus(); return null; }
-      const what = li.querySelector("[data-plan-what]");
-      const typed = what.value.trim();
-      if (!typed) {  // every session says what it is (Saged, 2026-11-23): an empty one is never saved as a guess
-        what.closest(".picker").classList.add("invalid");
-        error.textContent = t("plan_need_what");
-        what.focus();
-        return null;
-      }
-      const proc = what.dataset.proc && catalogue.get(Number(what.dataset.proc));
-      if (proc && proc.name === typed) out.push({ procedure_id: proc.id, days: total });
-      else out.push({ label: typed, days: total });
-    }
-    return out;
-  }
-  async function send(body) {
-    const result = await adding.run("POST", `/api/v1/appointments/${id}/follow-ups`, body);
-    settle();
-    if (!result || !isOk(result)) return;
-    renderUpcoming(result.data.upcoming);
-    reset();
-    form.hidden = true;
-    start.hidden = false;
-    startText();
-    toast(t("plan_saved"));
-  }
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    if (adding.unknown) { send(adding.unknown.body); return; }
-    error.textContent = "";
-    const list = items();
-    if (list && list.length) send({ items: list });
-  });
-  form.querySelector("[data-discard]").addEventListener("click", settle);
-  window.addEventListener("hamada:upcoming", startText);
 }
 
 // --- the dental chart, loaded when first opened (the teeth page's part and script) ---
@@ -1068,6 +923,8 @@ if (finishButton) {
     if (finishButton.disabled) return;
     finishButton.disabled = true;
     finishError.textContent = "";
+    const label = finishButton.textContent;
+    finishButton.textContent = t("finishing");  // seen at once, however slow the line is
     try {
       if (box.value !== saved && !(await flush())) { finishError.textContent = t("note_unsaved"); return; }
       if (!(await flushMedical())) { finishError.textContent = t("medical_unsaved"); return; }
@@ -1104,8 +961,11 @@ if (finishButton) {
         return;
       }
       finishError.textContent = errorMessage(result, t("failed"));
+    } catch (error) {
+      console.error(error);
+      showScreenError(error);
     } finally {
-      if (!leaving) finishButton.disabled = false;
+      if (!leaving) { finishButton.disabled = false; finishButton.textContent = label; }
     }
   });
 }

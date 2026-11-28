@@ -730,9 +730,13 @@ def follow_up_drop_view(request, ctx, data, item_id):
 @api("POST", perm="appointments.book", replay=lambda ctx, stored: {"ok": True})
 def follow_ups_snooze_view(request, ctx, data):
     """POST {item_ids, keep_listed?}: the desk's "later": off the list for a week. With keep_listed (Today's
-    strip) the follow-ups only leave the strip and stay in the Follow-ups list."""
+    strip) the follow-ups only leave the strip and stay in the Follow-ups list. POST {visit_ids}: Today's strip
+    row of a visit with no follow-ups leaves the strip."""
     from . import followups
 
+    if data.get("visit_ids") is not None:  # Today's strip: a visit with no follow-ups (Saged, 2026-11-28)
+        followups.put_off_visits(ctx, data.get("visit_ids"))
+        return Result({"ok": True})
     keep = validate.boolean(data, "keep_listed")
     followups.snooze(ctx, data.get("item_ids"), 0 if keep else followups.SNOOZE_DAYS)
     return Result({"ok": True})

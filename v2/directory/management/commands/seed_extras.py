@@ -122,7 +122,7 @@ class Command(BaseCommand):
             parts = [(started, down)] + [(started + dt.timedelta(days=30 * (i + 1)), min(each, owed - down - i * each))
                                          for i in range(count)]
             parts = [(d, a) for d, a in parts if a > 0]
-            created = timezone.now() - dt.timedelta(days=(today - started).days)
+            created = timezone.now()  # after its bills, so it sees them; the parts' days make some late
             plan_id = sql.row(ctx, """
                 INSERT INTO "billing_installment_plan" (clinic_id, patient_id, total, status, note, created_at, created_by_id)
                 VALUES (%s, %s, %s, 'active', %s, %s, %s) RETURNING id""",

@@ -1500,7 +1500,9 @@ msgid "This visit was cancelled or missed."
 msgstr "هذه الزيارة أُلغيت أو لم يحضر صاحبها."
 
 msgid "Use an FDI tooth number: 11-48 or 51-85."
-msgstr "رقم السن ده مش موجود. الدايم: 11–18، 21–28، 31–38، 41–48. اللبني: 51–55، 61–65، 71–75، 81–85."
+msgstr ""
+"رقم السن ده مش موجود. الدايم: 11–18، 21–28، 31–38، 41–48. اللبني: 51–55، "
+"61–65، 71–75، 81–85."
 
 msgid "Write prescriptions"
 msgstr "كتابة الروشتات"
@@ -3308,9 +3310,6 @@ msgstr "الجاي"
 msgid "The desk books these when the visit is finished."
 msgstr "الاستقبال بيحجزها أول ما الكشف يخلص."
 
-msgid "Follow-up visit"
-msgstr "متابعة"
-
 msgid "In 2 days"
 msgstr "بعد يومين"
 
@@ -3683,18 +3682,6 @@ msgstr "عمل خصومات"
 
 msgid "How many"
 msgstr "العدد"
-
-msgid "days"
-msgstr "أيام"
-
-msgid "weeks"
-msgstr "أسابيع"
-
-msgid "months"
-msgstr "شهور"
-
-msgid "Write a number of days, weeks or months, up to two years."
-msgstr "اكتب عدد الأيام أو الأسابيع أو الشهور، حتى سنتين."
 
 msgid "Procedures can be removed only while the visit is on."
 msgstr "لا تُحذف الإجراءات إلا والزيارة جارية."
@@ -4352,18 +4339,6 @@ msgstr "سجل الملف"
 msgid "Guardian"
 msgstr "ولي الأمر"
 
-msgid "How many jaws (upper, lower)?"
-msgstr "كام فك؟ (فوق، تحت)"
-
-msgid "How many quadrants of the mouth?"
-msgstr "كام ربع من الفم؟"
-
-msgid "How many teeth?"
-msgstr "كام سن؟"
-
-msgid "How many?"
-msgstr "العدد"
-
 msgid "Made a treatment plan"
 msgstr "عمل خطة علاج"
 
@@ -4625,54 +4600,6 @@ msgstr "الأكتر استخدامًا"
 
 msgid "No follow-up plan."
 msgstr "مفيش خطة متابعة."
-
-msgid "Make a plan"
-msgstr "اعمل خطة"
-
-msgid "Add sessions to the plan"
-msgstr "زوّد جلسات على الخطة"
-
-msgid "How many sessions?"
-msgstr "كام جلسة؟"
-
-msgid "The gap between sessions"
-msgstr "الفرق بين كل جلسة والتانية"
-
-msgid "2 days"
-msgstr "يومين"
-
-msgid "3 days"
-msgstr "تلات أيام"
-
-msgid "2 weeks"
-msgstr "أسبوعين"
-
-msgid "Each session can have its own gap below."
-msgstr "وتقدر تغيّر الفرق لكل جلسة لوحدها تحت."
-
-msgid "Save the plan"
-msgstr "احفظ الخطة"
-
-msgid "After this visit by"
-msgstr "بعد الزيارة دي بـ"
-
-msgid "After the one before by"
-msgstr "بعد اللي قبلها بـ"
-
-msgid "Session {n}"
-msgstr "الجلسة {n}"
-
-msgid "The plan goes past two years. Make the gaps shorter."
-msgstr "الخطة بتعدّي سنتين. قصّر الفروق."
-
-msgid "The plan is saved. The desk books it when the visit is finished."
-msgstr "الخطة اتحفظت. المكتب هيحجزها لما الكشف يخلص."
-
-msgid "Pick from the list or type"
-msgstr "اختار من القايمة أو اكتب"
-
-msgid "Pick what each session is."
-msgstr "اختار الإجراء لكل جلسة."
 
 msgid "This code was just used. Wait for the next code, then enter it."
 msgstr "الكود ده لسه مستخدم. استنى الكود اللي بعده واكتبه."
@@ -5546,7 +5473,8 @@ msgstr "ده ما ينفعش يتنفّذ: %(why)s ارفضه."
 msgid "The clinic keeps the deposit of a patient who didn't come."
 msgstr "العيادة بتحتفظ بعربون اللي ما جاش."
 
-msgid "Before going in, all of the payment goes back and the visit is cancelled."
+msgid ""
+"Before going in, all of the payment goes back and the visit is cancelled."
 msgstr "قبل الدخول، الفلوس كلها بترجع والزيارة بتتلغي."
 
 msgid "Money given back"
@@ -5582,8 +5510,11 @@ msgstr "{item}: {n} راحوا لطلب {name}"
 msgid "{item}: {n} went to the list of items that need a supplier"
 msgstr "{item}: {n} في قائمة محتاجين مورد"
 
-msgid "{item} came though it had moved to {name}'s order. Check that order so it doesn't come twice."
-msgstr "{item} وصل مع إنه كان اتنقل لطلب {name}. راجع الطلب ده عشان ما يجيش مرتين."
+msgid ""
+"{item} came though it had moved to {name}'s order. Check that order so it "
+"doesn't come twice."
+msgstr ""
+"{item} وصل مع إنه كان اتنقل لطلب {name}. راجع الطلب ده عشان ما يجيش مرتين."
 
 msgid "{n} {unit} short"
 msgstr "ناقص {n} {unit}"
@@ -5615,7 +5546,9 @@ msgstr "{name} مش محتاجه"
 msgid "Need a supplier"
 msgstr "محتاجين مورد"
 
-msgid "These items are short and no supplier is bringing them. Pick who brings each one."
+msgid ""
+"These items are short and no supplier is bringing them. Pick who brings each"
+" one."
 msgstr "الأصناف دي ناقصة ومفيش مورد هيجيبها. اختار مين يجيب كل صنف."
 
 msgid "An item"
@@ -5679,8 +5612,8 @@ msgid ""
 "When the stock reaches the alert line, the item goes on its supplier's order"
 " up to the most to keep (empty: twice the alert line)."
 msgstr ""
-"لما الكمية توصل لحد التنبيه، الصنف بيتضاف لطلب المورد لحد الحد الأقصى (لو"
-" فاضي: ضعف حد التنبيه)."
+"لما الكمية توصل لحد التنبيه، الصنف بيتضاف لطلب المورد لحد الحد الأقصى (لو "
+"فاضي: ضعف حد التنبيه)."
 
 msgid "Stock was taken out as expired or broken"
 msgstr "صنف اتشال تالف أو منتهي الصلاحية"
@@ -5688,13 +5621,16 @@ msgstr "صنف اتشال تالف أو منتهي الصلاحية"
 msgid "Expired or broken stock"
 msgstr "التوالف"
 
-msgid "This is stock lost, not money out of the drawer, so it isn't added to the expenses."
+msgid ""
+"This is stock lost, not money out of the drawer, so it isn't added to the "
+"expenses."
 msgstr "دي بضاعة خسرناها، مش فلوس خرجت من الخزنة، فمش بتتجمع على المصروفات."
 
 msgid "Nothing expired or broke this month."
 msgstr "مفيش توالف الشهر ده."
 
-msgid "The booked line was taken off. Add what was done today, or bring it back."
+msgid ""
+"The booked line was taken off. Add what was done today, or bring it back."
 msgstr "الحاجة المحجوزة اتشالت. ضيف اللي اتعمل النهارده، أو رجّعها."
 
 msgid "The booked line was taken off, so this isn't a consultation only."
@@ -5706,8 +5642,11 @@ msgstr "الزيارة اتغيّرت وليه فلوس مردودة"
 msgid "Changed from %(booked)s to %(done)s"
 msgstr "اتغيّر من %(booked)s لـ %(done)s"
 
-msgid "The doctor took the booked line off and recorded nothing in its place. Ask the doctor first."
-msgstr "الدكتور شال الحاجة المحجوزة وما سجّلش حاجة مكانها. ارجع للدكتور الأول."
+msgid ""
+"The doctor took the booked line off and recorded nothing in its place. Ask "
+"the doctor first."
+msgstr ""
+"الدكتور شال الحاجة المحجوزة وما سجّلش حاجة مكانها. ارجع للدكتور الأول."
 
 msgid "Came for:"
 msgstr "داخل على:"
@@ -5859,7 +5798,8 @@ msgstr "أقل مبلغ هو العربون {amount}. لو معاه أقل، ش�
 msgid "Take %(amount)s from him"
 msgstr "خد منه %(amount)s"
 
-msgid "This bill can't be settled for a visit that didn't happen. Ask the owner."
+msgid ""
+"This bill can't be settled for a visit that didn't happen. Ask the owner."
 msgstr "الفاتورة دي ما تتظبطش لزيارة ما حصلتش. كلّم صاحب الحساب."
 
 msgid "This money pays for other things on the bill, so it stays."
@@ -5880,3 +5820,54 @@ msgstr "الإجراء ده متختار مرتين. غيّر العدد بتا�
 #, python-format
 msgid "Up to %(max)s more procedures."
 msgstr "بحد أقصى %(max)s إجراءات زيادة."
+
+msgid "Book another day"
+msgstr "احجز يوم تاني"
+
+#, python-brace-format
+msgid "{name} doesn't work today."
+msgstr "{name} مش شغال النهارده."
+
+msgid "Installments paid in full"
+msgstr "التقسيط اتدفع كله"
+
+msgid "Earlier installments"
+msgstr "تقسيط سابق"
+
+msgid "Paid in full"
+msgstr "اتدفع كله"
+
+msgid "Procedure {n}"
+msgstr "الإجراء {n}"
+
+msgctxt "procedure ordinals, comma separated"
+msgid "1,2,3,4,5,6,7,8,9,10,11"
+msgstr ""
+"الأول,التاني,التالت,الرابع,الخامس,السادس,السابع,التامن,التاسع,العاشر,الحداشر"
+
+msgid "Remove {name}"
+msgstr "شيل {name}"
+
+msgid "No service with this name."
+msgstr "مفيش خدمة بالاسم ده."
+
+msgid "Most booked"
+msgstr "الأكتر حجزًا"
+
+msgid "Type to search"
+msgstr "اكتب للبحث"
+
+msgid "No follow-ups in the plan: book the next visit."
+msgstr "مفيش متابعات في الخطة: احجز له الزيارة الجاية."
+
+msgid "The doctors"
+msgstr "الدكاترة"
+
+msgid "Doctors see the prices of their services"
+msgstr "الدكاترة يشوفوا أسعار خدماتهم"
+
+msgid "Doctors can book (the desk's own Book window)"
+msgstr "الدكاترة يقدروا يحجزوا (بنفس شاشة حجز الاستقبال)"
+
+msgid "Finishing the visit…"
+msgstr "جاري إنهاء الكشف…"
