@@ -193,6 +193,17 @@ class FollowUpTests(M2TestCase):
         groups = self._to_book(self.day + dt.timedelta(days=7))  # a week on, it is back, and overdue
         self.assertEqual([g["key"] for g in groups], ["overdue"])
 
+    def test_later_takes_a_long_plan(self):
+        # Saged, 2026-11-28: "Later" on a row of many sessions was refused ("item_ids must list 1 to 12 ids").
+        items = [{"label": f"جلسة {n}", "days": n} for n in range(1, 13)]
+        ids = [u["id"] for u in call(self.doc, "POST", self.url, {"items": items}).json()["upcoming"]]
+        ids += [u["id"] for u in call(self.doc, "POST", self.url, {"items": items[:3]}).json()["upcoming"] if u["id"] not in ids]
+        self.assertGreater(len(ids), 12)
+        self.act(self.visit["id"], "finish", "in_room", client=self.doc)
+        r = call(self.desk, "POST", "/api/v1/follow-ups/snooze", {"item_ids": ids})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertNotIn("Mohamed Ahmed", self.desk.get("/follow-ups").content.decode())
+
     def _to_book(self, day):
         from clinics.models import Clinic
 

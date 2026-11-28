@@ -241,7 +241,7 @@ class TreatmentCourseTests(M1TestCase):
         fresh = self.book(patient_id=patient, day=self.later(21)).json()["appointment"]
         self.assertEqual((fresh["course_no"], fresh["continues_id"]), (1, None))
         courses = call(self.desk, "GET", f"/api/v1/patients/{patient}/courses").json()["items"]
-        self.assertEqual([(c["id"], c["last_no"]) for c in courses][-1], (first["id"], 3))
+        self.assertEqual(courses, [])  # consultations are never listed as open treatments (Saged, 2026-11-28)
         # Another patient's visit can't be continued.
         other = self.book().json()["appointment"]
         self.book(patient_id=patient, continues_id=other["id"], day=self.later(28), expect=404)

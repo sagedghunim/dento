@@ -115,6 +115,7 @@ def upcoming(ctx, patient_id, today=None):
           FROM "clinical_plan" p
           JOIN "clinical_plan_item" i ON i.clinic_id = p.clinic_id AND i.plan_id = p.id
           LEFT JOIN "clinical_procedure" c ON c.clinic_id = i.clinic_id AND c.id = i.procedure_id
+          LEFT JOIN "clinics_service" sv ON sv.clinic_id = i.clinic_id AND sv.procedure_id = i.procedure_id AND sv.is_active
           LEFT JOIN "scheduling_appointment" b ON b.clinic_id = i.clinic_id AND b.id = i.appointment_id
                AND b.status NOT IN ('cancelled', 'no_show')
          WHERE p.clinic_id = %s AND p.patient_id = %s AND i.status = 'planned' AND i.due_on IS NOT NULL
@@ -269,9 +270,9 @@ def drop(ctx, item_id):
 # --- At the desk -----------------------------------------------------------------------------------------------
 
 
-def _ids(value, name="item_ids"):
-    if not isinstance(value, list) or not 1 <= len(value) <= MAX_ADD:
-        raise ApiError("invalid", f"{name} must list 1 to {MAX_ADD} ids", fields={name: "count"})
+def _ids(value, name="item_ids", most=MAX_ADD):
+    if not isinstance(value, list) or not 1 <= len(value) <= most:
+        raise ApiError("invalid", f"{name} must list 1 to {most} ids", fields={name: "count"})
     return sorted({ident(v, name) for v in value})
 
 
@@ -291,7 +292,9 @@ def snooze(ctx, item_ids, days=SNOOZE_DAYS):
     With days=0 (Today's strip) they only leave the strip: the Follow-ups list keeps them."""
     until = business_day(ctx.clinic) + dt.timedelta(days=days)
     seen = set()
-    for item_id in _ids(item_ids):  # in id order: one lock order for every caller
+    # A row lists all the patient's sessions, up to the list's own size (Saged, 2026-11-28: "Later" on a long plan was
+    # refused with "item_ids must list 1 to 12 ids").
+    for item_id in _ids(item_ids, most=PLAN_SIZE * 2):  # in id order: one lock order for every caller
         item = _item(ctx, item_id)
         if item["status"] != "planned":
             continue
@@ -390,7 +393,7 @@ def to_book(ctx, today=None, after=None, size=LIST_SIZE):
     if after:
         where, params = where + " AND (i.due_on, i.id) > (%s, %s)", [*params, *after]
     rows = sql.dicts(ctx, f"""
-        SELECT i.id, i.due_on, i.label, i.tooth, c.name_ar, c.name_en, p.patient_id, pt.full_name, pt.phone, pt.file_no,
+        SELECT i.id, i.due_on, i.label, i.tooth, c.name_ar, c.name_en, sv.id AS service_id, p.patient_id, pt.full_name, pt.phone, pt.file_no,
                a.doctor_id, a.section_id, m.display_name, m.display_name_en
           FROM "clinical_plan_item" i
           JOIN "clinical_plan" p ON p.clinic_id = i.clinic_id AND p.id = i.plan_id
@@ -398,6 +401,7 @@ def to_book(ctx, today=None, after=None, size=LIST_SIZE):
           JOIN "patients_patient" pt ON pt.clinic_id = p.clinic_id AND pt.id = p.patient_id
           JOIN "clinics_membership" m ON m.clinic_id = a.clinic_id AND m.id = a.doctor_id
           LEFT JOIN "clinical_procedure" c ON c.clinic_id = i.clinic_id AND c.id = i.procedure_id
+          LEFT JOIN "clinics_service" sv ON sv.clinic_id = i.clinic_id AND sv.procedure_id = i.procedure_id AND sv.is_active
           LEFT JOIN "scheduling_appointment" b ON b.clinic_id = i.clinic_id AND b.id = i.appointment_id
                AND b.status NOT IN ('cancelled', 'no_show')
          WHERE i.clinic_id = %s AND i.status = 'planned' AND i.due_on IS NOT NULL AND a.status = 'done'
@@ -412,7 +416,10 @@ def to_book(ctx, today=None, after=None, size=LIST_SIZE):
             "patient": {"id": r["patient_id"], "name": r["full_name"], "phone": r["phone"], "file_no": r["file_no"]},
             "doctor_id": r["doctor_id"], "doctor": pick(r["display_name"], r["display_name_en"]),
             "section_id": r["section_id"], "day": r["due_on"], "items": []})
+        # service_id: the booking service of the planned procedure, so its booking is that, not a consultation
+        # (Saged, 2026-11-28: "كاتب روت" yet the booking said Consultation).
         row["items"].append({"id": r["id"], "name": pick(r["name_ar"], r["name_en"]) or r["label"], "tooth": r["tooth"],
+                             "service_id": r["service_id"],
                              "due_on": r["due_on"], "late": max((today - r["due_on"]).days, 0)})
     cursor = (page[-1]["due_on"].isoformat(), page[-1]["id"]) if len(rows) > size else None
     return [{"key": key, "rows": list(found.values())} for key, found in groups.items() if found], cursor
@@ -430,7 +437,7 @@ def just_out(ctx, today):
     """
     where, params = _visible(ctx)
     rows = sql.dicts(ctx, f"""
-        SELECT i.id, i.due_on, i.label, i.tooth, c.name_ar, c.name_en, p.patient_id, pt.full_name, pt.phone, pt.file_no,
+        SELECT i.id, i.due_on, i.label, i.tooth, c.name_ar, c.name_en, sv.id AS service_id, p.patient_id, pt.full_name, pt.phone, pt.file_no,
                a.doctor_id, a.section_id, a.finished_at, m.display_name, m.display_name_en
           FROM "clinical_plan_item" i
           JOIN "clinical_plan" p ON p.clinic_id = i.clinic_id AND p.id = i.plan_id
@@ -438,6 +445,7 @@ def just_out(ctx, today):
           JOIN "patients_patient" pt ON pt.clinic_id = p.clinic_id AND pt.id = p.patient_id
           JOIN "clinics_membership" m ON m.clinic_id = a.clinic_id AND m.id = a.doctor_id
           LEFT JOIN "clinical_procedure" c ON c.clinic_id = i.clinic_id AND c.id = i.procedure_id
+          LEFT JOIN "clinics_service" sv ON sv.clinic_id = i.clinic_id AND sv.procedure_id = i.procedure_id AND sv.is_active
           LEFT JOIN "scheduling_appointment" b ON b.clinic_id = i.clinic_id AND b.id = i.appointment_id
                AND b.status NOT IN ('cancelled', 'no_show')
          WHERE i.clinic_id = %s AND i.status = 'planned' AND i.due_on > %s AND a.day = %s AND a.status = 'done'
@@ -450,7 +458,10 @@ def just_out(ctx, today):
             "patient": {"id": r["patient_id"], "name": r["full_name"], "phone": r["phone"], "file_no": r["file_no"]},
             "doctor_id": r["doctor_id"], "doctor": pick(r["display_name"], r["display_name_en"]),
             "section_id": r["section_id"], "day": r["due_on"], "finished_at": r["finished_at"], "items": []})
+        # service_id: the booking service of the planned procedure, so its booking is that, not a consultation
+        # (Saged, 2026-11-28: "كاتب روت" yet the booking said Consultation).
         row["items"].append({"id": r["id"], "name": pick(r["name_ar"], r["name_en"]) or r["label"], "tooth": r["tooth"],
+                             "service_id": r["service_id"],
                              "due_on": r["due_on"]})
     # A visit with no follow-ups at all (any listed above, booked or put off are the doctor's plan): out until he
     # has a coming booking (nothing to keep then) or the desk said "later" (out_handled_at).
@@ -502,6 +513,7 @@ def plan_sessions(ctx, patient_id, today=None):
           JOIN "scheduling_appointment" a ON a.clinic_id = i.clinic_id AND a.id = i.visit_id
           JOIN "patients_patient" pt ON pt.clinic_id = p.clinic_id AND pt.id = p.patient_id
           LEFT JOIN "clinical_procedure" c ON c.clinic_id = i.clinic_id AND c.id = i.procedure_id
+          LEFT JOIN "clinics_service" sv ON sv.clinic_id = i.clinic_id AND sv.procedure_id = i.procedure_id AND sv.is_active
           LEFT JOIN "scheduling_appointment" b ON b.clinic_id = i.clinic_id AND b.id = i.appointment_id
                AND b.status NOT IN ('cancelled', 'no_show')
          WHERE p.clinic_id = %s AND p.patient_id = %s AND i.status = 'planned' AND i.due_on IS NOT NULL

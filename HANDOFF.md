@@ -1,75 +1,55 @@
 # HANDOFF
 
 ## Project
-Dento / Hamada multi-clinic platform v2: Django 6.1 + PostgreSQL 18 (sharded, raw SQL via core.sql, RLS), plain JS front end, Arabic RTL first.
+- Dento (Hamada platform v2): a multi-clinic dental app. Django 6.1 on PostgreSQL 18 (sharded: default, shard_1, shard_2) with a plain JS front end. Live at dento-jet.vercel.app (Neon). The laptop copy runs at 127.0.0.1:8002.
 
 ## State now
-- Live on dento-jet: commit b7bc41f (several procedures per booking, walk-in doctor box, no-show refund).
-- IN PROGRESS, uncommitted, NOT tested, NOT deployed (Saged tried walk-in on dento-jet 2026-11-28 and rejected it):
-  1. Services as a tick list (memory `booking-procedures-checklist`):
-     - every service in sight with a tick (صح), grouped, in a box that scrolls;
-     - tick many; NO count and NO tooth at booking ("بلاش أعداد خالص… سيبها للدكتور هو يبقى يحددها بكره");
-     - the first ticked consultation (else the first tick) is the main service, the rest go in `more` with qty 1.
-     - Done in code:
-       - new `web/templates/web/_service_ticks.html`;
-       - `dialogs.js` `wireTicks` (replaces wireMore; showCount/countOf/COUNT_MAX removed);
-       - `book.js` and `walkin.js` use it;
-       - the old service chips/selects are kept hidden (they still drive quote/defaults);
-       - `_more_procedures.html` and `_qty_field.html` deleted (git rm);
-       - CSS `.tick-list/.tick/.tick-head` replace `.more-*`;
-       - `scheduling/test_booking_count.py` now asserts no qty box and 2 `data-ticks`.
-  2. Walk-in exactly like New booking ("عايزها زي بتاعت البوكينج بالظبط… مفيش مواعيد فيه بالدور بس"):
-     - Done in code:
-       - the doctor is now radio chips from config.doctors (`data-doctors`, `data-working` = today's working ids);
-       - a doctor not working today shows the notice "{name} مش شغال النهارده." with a button "احجز يوم تاني" that closes walk-in and clicks [data-open-book];
-       - nobody working shows the server's message;
-       - submit is blocked while the notice shows.
-     - Saged's rule: never list a non-working doctor as bookable; if the day is full/off say "دكتور فلان مكتمل" and book another day.
-  3. The doctor box always shows in New booking and Walk-in, even when a doctor is picked at the top of Today ("عايز يبقى فيه اختيار دكتور وقت الحجز"): it prefills that doctor and stays changeable.
-     - book.js: `doctorBox.hidden = false`. walkin.js: no longer hides it.
-  - Strings: `not_working` added and `more_twice` removed in `_strings.html`. .po has "Services"/"Book another day"/"{name} doesn't work today."; .mo compiled with polib (no msgfmt on this laptop).
-- BLOCKER for the local check: 127.0.0.1:8002 Today returns 500, "column a.extras" missing. `manage.py migrate` says nothing to apply, so a shard's migration is probably not applied locally (sharded DBs). Find how shards migrate (deploy script in memory `deploy-is-manual`), migrate them locally, then rerun the check.
-- Browser check script (Playwright + Brave, logs in via the scratchpad login helper, never print the password file): scratchpad `walk2.py`. It opens both dialogs, ticks 2 procedures and prints ticks/doctor chips/fee.
+- Live (commit d052de8, deployed 2026-11-28):
+  - Two owner switches in HAMADA's alerts and permissions: doctors see prices, and doctors can book.
+  - A doctor who is allowed to book gets the desk's Book dialog, with only themselves as the doctor. The old "اعمل خطة" plan form is removed.
+  - The just-out card shows for every doctor.
+  - An installment payment takes any amount up to what is left. Migration billing 0013 fixes the back-dated demo plans.
+  - Visit screen: the button shows "جاري إنهاء الكشف…" while it works. Any error is shown above the button.
+- All affected test modules pass. The full suite was last run before the final test fixes: 919 tests, all 6 failures since fixed.
+- Not done: the panel review (three seniors, judge and chief judge) of the permission and data-model changes in this batch.
+- The "Done with the visit" hang: not reproduced (laptop finish 0.5 s, live API ~200 ms). Waiting for Saged's screenshot of the message that now appears.
 
 ## Decisions
-- `Appointment.extras` JSONB [{service_id,name,qty,amount}], with a CHECK (array, ≤10) added NOT VALID. Chosen over a child table, accepted by the panel.
-- `appointment.fee` = the total. The main line = fee − sum(extras).
-- Booked extra lines are tagged `billing_invoice_line.booked_n` (1..N), never matched by service_id. A line the desk adds by hand for the same service is never touched.
-- A fixed discount bigger than what's left after extras go to 0: it comes down (audited), and the doctor's record is never refused.
-- Raw SQL returns jsonb as text: parse with `scheduling.rules.as_extras` / `billing.booked_extras_of`.
-- The API payload's extras carry no amounts. The quote's `more_fees` is hidden without money.view.
+- Doctor switches live in the clinic settings (DOCTOR_SWITCHES). `effective_codes(..., clinic_settings)` applies them. Reason: the owner controls rules by on/off switches.
+- `team.codes_of(member, clinic_settings)` takes the settings explicitly, because the Clinic row of another place's member sits on another shard.
+- A doctor books only for themselves: `clinic_config` filters the doctors list with `own_doctor(ctx)`.
 
 ## Key paths
-- `v2/scheduling/rules.py` (`booked_extras`, `as_extras`, `extras_total`, `MAX_EXTRAS`), `scheduling/services.py` (book, walk_in, undo_no_show), `scheduling/views.py` (`_more`, `_more_param`)
-- `v2/billing/services.py` (`create_invoice`, `set_visit_line`, `_booked_lines`, `settle_no_show`, `_extras_rule`)
-- `v2/web/templates/web/_more_procedures.html`, `web/static/js/dialogs.js` (`wireMore`, `feeSum`), `book.js`, `walkin.js`, `room.js` (`showBooked` hides `[data-booked-extra]`)
-- Tests: `v2/billing/test_more_procedures.py`. Full suite: `cd v2; export PATH=/c/work/pgsql/bin:$PATH PSYCOPG_IMPL=python; .venv/Scripts/python.exe manage.py test --noinput -v 1` (about 11 min, in the background; never two runs at once).
-- Deploy: the script in memory `deploy-is-manual` (it archives main, so commit first). Then open https://dento-jet.vercel.app in Brave.
+- Tests: `cd v2; export PATH=/c/work/pgsql/bin:$PATH PSYCOPG_IMPL=python; .venv/Scripts/python.exe manage.py test --noinput -v 1`
+  - The full run takes ~14 min.
+  - Never run two test runs at once: they share the test databases.
+- Deploy: `deploy5.sh` in an old session's scratchpad. It archives main (commit first), runs migrate_all on Neon, then `vercel --prod`.
+- Files touched in this batch:
+  - Settings and permissions: `v2/clinics/settings.py`, `v2/clinics/permissions.py`, `v2/clinics/team.py`, `v2/core/api.py`.
+  - Alerts: `v2/web/alerts.py`, `v2/web/static/js/alerts.js`.
+  - Pages: `v2/web/pages.py`.
+  - Visit screen: `v2/web/static/js/room.js`, `v2/web/templates/web/visit.html`.
+  - Booking pick lists: `v2/web/static/js/picks.js`, `v2/web/templates/web/_service_picks.html`.
+- Keep each file's line endings as in HEAD. CRLF files: scheduling/models.py, _dialog_walkin.html, team.py.
 
 ## Next step
-- Fix the local shard migration.
-- Run `walk2.py` (scratchpad) on both dialogs at 1280px. Check:
-  - ticks with the consultation ticked by default;
-  - 2 procedures give a fee line with the sum;
-  - the doctor chips;
-  - the not-working notice and its "احجز يوم تاني" button.
-- Then run the full suite in the background, commit, deploy, and open dento-jet in Brave.
-- Tell Saged in Arabic script, briefly; he is impatient about time.
-- After that: B then A (memory `remind-feature-shortlist`, he said do both).
+- Saged's screenshot (SARA, New booking opened from a follow-up "Session 1 of 2: Root canal treatment, two canals"):
+  - The "This visit" box defaulted to "Continues: Consultation, started 2026-11-24 (this is visit 3)".
+  - It lists many near-identical "Continues: Consultation/Cleaning…" lines.
+  - The Service chip defaulted to Consultation.
+- His words: "eh da 3lshan msh fahm" and "واحد مثلا كتبتله روت كانال… المفروض دي الكشف الجاي… لما يتفتح بقى الكشف مكتوب كونسلتيشن، هو اصلا مفيش كونسلتيشن اصلا. كاتب روت".
+- Proposed fix (get his OK first):
+  - A booking from a follow-up picks the planned procedure (Root canal) as the service and the treatment, never Consultation.
+  - Consultations and cleanings never count as an open treatment.
+  - The "This visit" box shows only when there is a real open treatment: one line per treatment, in plain Arabic.
+- Memory: this-visit-box-confusing.md.
 
 ## Open questions
-- Polish left from the panel (not blocking):
-  - inline "picked twice" hint before submit;
-  - a ✕ aria-label per row with the procedure's name;
-  - the extras selects not filtered by the doctor's data-off;
-  - the error field should be more.N.qty;
-  - undo-no-show silently returns False when it can't restore;
-  - no check that the doctor works in each extra's section;
-  - the main line is still matched with ORDER BY id LIMIT 1 (older issue).
-- Walk-in points still waiting for his OK: the money line without a doctor; the price next to the service; the amount field empty.
-- Deferred:
-  - the deposit stays 0 after an off/on cycle;
-  - require_done's messages;
-  - the dead set_consult_only check;
-  - a fixed deposit bigger than the fee overpays the bill.
-- Reminders pending: before/after photos (`remind-before-after`), the Patients page money rework (`remind-patients-page-finances`), inventory (`remind-inventory-system`), phone nav (`remind-mobile-prototype`).
+- Finish-button root cause: waiting for Saged's screenshot of the message above the button (memory finish-button-never-silent.md).
+- Follow-ups recipes redesign plus a default plan for every procedure. Show him the defaults list first (memory ready-followups-dialog.md).
+  - Remove: the fee chips, the empty "الجلسة" box, and "بعد أنهي إجراء".
+  - New flow: pick the procedure, then a "أول إجراء" row (days plus a pick list), then "زوّد جلسة كمان" rows.
+  - Rows are chained: each row's days count from the previous session.
+- B (stopped midway plus a wa.me reminder), then A (plan on WhatsApp).
+- Reminders: before/after photos, Patients page finances, the inventory system, phone navigation to Inventory.
+- The panel review owed for the switches and permissions batch.

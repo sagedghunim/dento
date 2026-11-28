@@ -6,9 +6,9 @@ import { patientFrom } from "./book.js";
 import { alertMessage, renderPending, toast } from "./shell.js";
 import { t } from "./strings.js";
 
-// The row's sessions still to book, soonest first: [{id, name, due}].
+// The row's sessions still to book, soonest first: [{id, name, due, service}].
 export function planOf(row) {
-  return [...row.querySelectorAll("[data-item]")].map((li) => ({ id: Number(li.dataset.item), name: li.dataset.what, due: li.dataset.due }));
+  return [...row.querySelectorAll("[data-item]")].map((li) => ({ id: Number(li.dataset.item), name: li.dataset.what, due: li.dataset.due, service: Number(li.dataset.service) || null }));
 }
 
 export function openPlan(book, row, opener) {

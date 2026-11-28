@@ -345,7 +345,9 @@ def _course(ctx, patient_id, continues):
 
 
 def courses(ctx, patient_id):
-    """The patient's treatments of the last year, latest first: the first visit, its service, the last number."""
+    """The patient's treatments of the last year, latest first: the first visit, its service, the last number.
+    Only real treatments (Saged, 2026-11-28: a long list of "Continues: Consultation" made no sense): never a
+    consultation, a follow-up, an examination, an x-ray or a cleaning."""
     mine, mine_params = rules.patient_sql(ctx, "p.clinic_id", "p.id")  # another place's or doctor's patient: 404
     if sql.row(ctx, f'SELECT 1 FROM "patients_patient" p WHERE p.clinic_id = %s AND p.id = %s{mine}',
                [ctx.clinic_id, patient_id, *mine_params]) is None:
@@ -360,6 +362,9 @@ def courses(ctx, patient_id):
              GROUP BY 1 ORDER BY 3 DESC LIMIT 8) c
           JOIN "scheduling_appointment" r ON r.clinic_id = %s AND r.id = c.root
           JOIN "clinics_service" s ON s.clinic_id = r.clinic_id AND s.id = r.service_id
+          LEFT JOIN "clinical_procedure" pr ON pr.clinic_id = s.clinic_id AND pr.id = s.procedure_id
+         WHERE s.kind = 'procedure' AND coalesce(pr.category, '') NOT IN ('diagnosis', 'consultation', 'assessment', 'radiology')
+           AND coalesce(pr.family, '') <> 'scaling'
          ORDER BY c.last_day DESC""",
                     [ctx.clinic_id, patient_id, business_day(ctx.clinic) - dt.timedelta(days=365), *own_params,
                      ctx.clinic_id])

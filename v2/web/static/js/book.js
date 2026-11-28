@@ -186,7 +186,11 @@ export function initBook({ onBooked, defaults } = {}) {
     name.firstChild.dir = "auto";
     dialog.querySelector("[data-picked-meta]").replaceChildren(...patientMeta(p));
     // A plan's session keeps its own visit fee: nothing is proposed for it (Saged, 2026-11-22).
-    loadCourses(dialog, p.id, continues, { propose: !plan }).then(() => { if (patient === p && courseOf(dialog) && !plan) followCourse(); });
+    planService();
+    loadCourses(dialog, p.id, continues, { propose: !plan }).then(() => {
+      if (patient !== p) return;
+      if (plan) planCourse(); else if (courseOf(dialog)) followCourse();
+    });
     quote();
   }
 
@@ -266,6 +270,19 @@ export function initBook({ onBooked, defaults } = {}) {
     return true;
   }
   // A visit that goes on with a treatment takes that treatment's service; "A new treatment" goes back to the first.
+  // A plan's session is booked as its own procedure (Saged, 2026-11-28: "كاتب روت" yet it said Consultation).
+  function planService() {
+    const s = session();
+    if (s && s.service && setService(s.service)) more.sync(s.service);
+  }
+  // ...and goes on with that procedure's treatment when the patient has one open; otherwise a new treatment.
+  function planCourse() {
+    const s = session();
+    const select = dialog.querySelector('[name="continues_id"]');
+    if (!s || !s.service || !select) return;
+    const same = [...select.options].find((o) => o.value && Number(o.dataset.service) === s.service);
+    select.value = same ? same.value : "";
+  }
   function followCourse() {
     const id = courseService(dialog);
     if (!(id && setService(id))) { if (priceList) priceList.value = ""; families.reset(); pickFirstService(); }

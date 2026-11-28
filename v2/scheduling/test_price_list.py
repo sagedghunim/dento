@@ -118,7 +118,7 @@ class TreatmentGoesOnTests(PriceListCase):
         first = self.book(arrive=True).json()["appointment"]
         patient = first["patient"]["id"]
         courses = call(self.desk, "GET", f"/api/v1/patients/{patient}/courses").json()
-        self.assertEqual(courses["items"][0]["service_id"], consultation.id)
+        self.assertEqual(courses["items"], [])  # a consultation is never an open treatment (Saged, 2026-11-28)
         self.assertRegex(courses["today"], r"^\d{4}-\d{2}-\d{2}$")
         doctor = self.a.membership("owner").id
         quote = f"/api/v1/appointments/quote?doctor={doctor}&service={consultation.id}&patient={patient}"

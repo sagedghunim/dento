@@ -5,7 +5,7 @@
   </div>
   {% if r.owes %}<p class="fu-owes" role="note">{{ r.owes }}</p>{% endif %}
   {% if r.items %}<ul class="fu-items">
-    {% for i in r.items %}<li data-item="{{ i.id }}" data-due="{{ i.due_on.isoformat }}" data-what="{{ i.name }}"><span><bdi dir="auto">{{ i.name }}</bdi>{% if i.tooth %} · {% translate "Tooth" %} {{ i.tooth|digits }}{% endif %}</span> <span class="num fu-day">{{ i.due_on|shortday }}{% if i.late %} <span class="fu-late">{{ i.late|late_days }}</span>{% endif %}</span></li>{% endfor %}
+    {% for i in r.items %}<li data-item="{{ i.id }}" data-due="{{ i.due_on.isoformat }}" data-what="{{ i.name }}"{% if i.service_id %} data-service="{{ i.service_id }}"{% endif %}><span><bdi dir="auto">{{ i.name }}</bdi>{% if i.tooth %} · {% translate "Tooth" %} {{ i.tooth|digits }}{% endif %}</span> <span class="num fu-day">{{ i.due_on|shortday }}{% if i.late %} <span class="fu-late">{{ i.late|late_days }}</span>{% endif %}</span></li>{% endfor %}
   </ul>{% else %}<p class="muted fu-none">{% translate "No follow-ups in the plan: book the next visit." %}</p>{% endif %}
   <div class="appt-actions">
     {% if perms.book %}<button type="button" class="btn" data-fu-book>{% translate "Book" %}</button>{% endif %}
