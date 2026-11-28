@@ -76,6 +76,6 @@ class VisitWordsTests(M2TestCase):
         visit = self.in_room()
         html = self.doc.get(f"/visits/{visit['id']}").content.decode()
         self.assertNotIn("data-next-other", html)
-        # The plan form is gone (Saged, 2026-11-28): a doctor who may book gets the desk's Book window.
-        self.assertNotIn("data-plan-what", html)
+        # A doctor who may book gets the desk's Book window, and the plan form is back beside it (Saged, 2026-11-28).
+        self.assertIn("data-plan-what", html)
         self.assertIn("data-book-next", html)

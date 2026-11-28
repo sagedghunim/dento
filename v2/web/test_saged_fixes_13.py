@@ -19,12 +19,13 @@ class DoneTodayFieldTests(M2TestCase):
 
 
 class PlanTests(M2TestCase):
-    def test_the_next_card_offers_the_desks_book_window_not_a_plan_form(self):
-        # Saged, 2026-11-28: the doctor's own plan form is gone; a doctor who may book books as the desk does.
+    def test_the_next_card_offers_the_desks_book_window_and_the_plan_form(self):
+        # Saged, 2026-11-28: a doctor who may book books as the desk does; and (later the same day) "Make a plan"
+        # with its sessions is back: "فين بقى الكلام ده… كلها بتختفي".
         html = self.doc.get(f"/visits/{self.in_room()['id']}").content.decode()
         card = html.split("data-next-card")[1].split("</section>")[0]
         self.assertIn("data-book-next", card)
-        self.assertNotIn("data-plan-form", card)
+        self.assertIn("data-plan-form", card)
         self.assertIn('id="book-dialog"', html)
 
     def test_a_three_session_plan_is_saved_at_once_with_the_days_added_up(self):

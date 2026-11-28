@@ -548,7 +548,8 @@ class PhaseBTests(M2TestCase):
         url = f"/visits/{self.visit['id']}/whatsapp"
         html = self.doc.get(f"/visits/{self.visit['id']}").content.decode()
         self.assertIn(f'href="{url}"', html)
-        self.assertIn("Amoxicillin 500mg · Brufen", html)  # the screen lists the medicines, not "Prescription 1"
+        self.assertIn(">Amoxicillin 500mg</bdi>", html)  # the screen lists the medicines, one a line (Saged, 2026-11-28)
+        self.assertIn(">Brufen</bdi>", html)
         self.assertNotIn("استكمال العلاج", html)  # only "متابعة" (Saged, 2026-11-27)
         r = self.doc.get(url)
         self.assertEqual(r.status_code, 302, r.content)

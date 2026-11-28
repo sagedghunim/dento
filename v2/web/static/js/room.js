@@ -633,6 +633,178 @@ function offerRecipe(p, recorded) {
   offers.append(box);
 }
 
+// "Make a plan" is back (Saged, 2026-11-28: removed by mistake in d052de8; he wants both the plan picks and this).
+const nextAdd = document.querySelector("[data-next-add]");
+if (nextAdd) {
+  const form = nextAdd.querySelector("[data-plan-form]");
+  const start = nextAdd.querySelector("[data-plan-start]");
+  const rowsBox = form.querySelector("[data-plan-rows]");
+  const gaps = form.querySelector("[data-plan-gaps]");
+  const saveButton = form.querySelector("[data-plan-save]");
+  const error = form.querySelector("[data-error]");
+  const rowTemplate = nextAdd.querySelector("[data-plan-row]");
+  const adding = new Submitter(nextAdd, { label: t("fu_title") });
+  const retry = form.querySelector("[data-submit]");
+  const fixed = [form.dataset.followLabel];  // only "Follow-up visit", never "Continue the treatment" (Saged, 2026-11-27)
+  const dateFormat = new Intl.DateTimeFormat(document.documentElement.lang === "en" ? "en-GB" : "ar-EG-u-nu-latn",
+    { weekday: "long", day: "numeric", month: "long" });
+  let gap = { n: 1, unit: 7 };
+
+  const startText = () => { start.textContent = nextList && nextList.children.length ? t("plan_more") : t("plan_make"); };
+  startText();
+  const rows = () => [...rowsBox.children];
+  const rowDays = (li) => {
+    const n = Number(asciiDigits(li.querySelector("[data-plan-n]").value.trim()));
+    return Number.isInteger(n) && n >= 1 ? n * Number(li.querySelector("[data-plan-unit]").value) : null;
+  };
+  // Each row's date: the days add up from this visit, session after session.
+  function dates() {
+    let total = 0;
+    rows().forEach((li, i) => {
+      li.querySelector(".plan-n").textContent = t("plan_session", { n: localDigits(i + 1) });
+      li.querySelector("[data-after-first]").hidden = i > 0;
+      li.querySelector("[data-after-prev]").hidden = i === 0;
+      const days = rowDays(li);
+      const out = li.querySelector("[data-plan-date]");
+      if (days === null || total === null) { total = null; out.textContent = ""; return; }
+      total += days;
+      const day = new Date();
+      day.setDate(day.getDate() + total);
+      out.textContent = `← ${localDigits(dateFormat.format(day))}`;
+    });
+  }
+  function newRow(copyFrom) {
+    const li = rowTemplate.content.firstElementChild.cloneNode(true);
+    const what = li.querySelector("[data-plan-what]");
+    const n = li.querySelector("[data-plan-n]");
+    const unit = li.querySelector("[data-plan-unit]");
+    n.value = gap.n;
+    unit.value = String(gap.unit);
+    if (copyFrom) {  // a new session is what the one before was, at the same gap
+      const was = copyFrom.querySelector("[data-plan-what]");
+      what.value = was.value;
+      if (was.dataset.proc) what.dataset.proc = was.dataset.proc;
+      n.value = copyFrom.querySelector("[data-plan-n]").value;
+      unit.value = copyFrom.querySelector("[data-plan-unit]").value;
+    }
+    const list = li.querySelector(".picker-list");
+    what.id = `plan-what-${++pickerCount}`;
+    li.querySelector(".plan-what label").htmlFor = what.id;
+    picker(what, list, (q) => [
+      ...fixed.filter((label) => !plain(q.trim()) || plain(label).includes(plain(q.trim()))).map((label) => ({ label })),
+      ...findProcedures(q).map((p) => ({ proc: p })),
+    ], null, (o) => {
+      what.value = o.proc ? o.proc.name : o.label;
+      what.closest(".picker").classList.remove("invalid");
+      if (o.proc) what.dataset.proc = o.proc.id; else delete what.dataset.proc;
+    });
+    what.addEventListener("input", () => { delete what.dataset.proc; what.closest(".picker").classList.remove("invalid"); });
+    n.addEventListener("input", dates);
+    unit.addEventListener("change", dates);
+    // A session taken out (Saged, 2026-11-27): the ones after it move up a number and their dates count again.
+    li.querySelector("[data-plan-remove]").addEventListener("click", () => {
+      if (adding.unknown) return;
+      const next = li.nextElementSibling || li.previousElementSibling;
+      li.remove();
+      const count = rows().length;
+      if (!count) { reset(); form.querySelector("[data-plan-count] [data-n]").focus(); return; }
+      form.querySelectorAll("[data-plan-count] [data-n]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.n) === count)));
+      dates();
+      next.querySelector("[data-plan-remove]").focus();  // not the name field, whose list would drop open
+    });
+    return li;
+  }
+  function setCount(count) {
+    form.querySelectorAll("[data-plan-count] [data-n]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.n) === count)));
+    while (rows().length > count) rowsBox.lastElementChild.remove();
+    while (rows().length < count) rowsBox.append(newRow(rowsBox.lastElementChild));
+    gaps.hidden = false;
+    saveButton.hidden = Boolean(adding.unknown);
+    error.textContent = "";
+    dates();
+  }
+  function reset() {
+    rowsBox.replaceChildren();
+    form.querySelectorAll("[data-plan-count] [data-n]").forEach((b) => b.setAttribute("aria-pressed", "false"));
+    gaps.hidden = true;
+    saveButton.hidden = true;
+    error.textContent = "";
+  }
+  const settle = () => {
+    retry.hidden = !adding.unknown;
+    saveButton.hidden = Boolean(adding.unknown) || !rows().length;
+  };
+
+  start.addEventListener("click", () => {
+    reset();
+    form.hidden = false;
+    start.hidden = true;
+    form.querySelector("[data-plan-count] [data-n]").focus();
+  });
+  form.querySelector("[data-plan-cancel]").addEventListener("click", () => {
+    if (adding.unknown) return;  // an unconfirmed plan: "Try again" or "Discard" first
+    reset();
+    form.hidden = true;
+    start.hidden = false;
+    start.focus();
+  });
+  form.querySelector("[data-plan-count]").addEventListener("click", (event) => {
+    const b = event.target.closest("[data-n]");
+    if (b && !adding.unknown) setCount(Number(b.dataset.n));
+  });
+  form.querySelector("[data-plan-gap]").addEventListener("click", (event) => {
+    const b = event.target.closest("[data-n]");
+    if (!b || adding.unknown) return;
+    gap = { n: Number(b.dataset.n), unit: Number(b.dataset.unit) };
+    form.querySelectorAll("[data-plan-gap] [data-n]").forEach((c) => c.setAttribute("aria-pressed", String(c === b)));
+    rows().forEach((li) => { li.querySelector("[data-plan-n]").value = gap.n; li.querySelector("[data-plan-unit]").value = String(gap.unit); });
+    dates();
+  });
+
+  function items() {
+    let total = 0;
+    const out = [];
+    for (const li of rows()) {
+      const days = rowDays(li);
+      if (days === null) { error.textContent = t("fu_bad_days"); li.querySelector("[data-plan-n]").focus(); return null; }
+      total += days;
+      if (total > 730) { error.textContent = t("plan_too_far"); li.querySelector("[data-plan-n]").focus(); return null; }
+      const what = li.querySelector("[data-plan-what]");
+      const typed = what.value.trim();
+      if (!typed) {  // every session says what it is (Saged, 2026-11-23): an empty one is never saved as a guess
+        what.closest(".picker").classList.add("invalid");
+        error.textContent = t("plan_need_what");
+        what.focus();
+        return null;
+      }
+      const proc = what.dataset.proc && catalogue.get(Number(what.dataset.proc));
+      if (proc && proc.name === typed) out.push({ procedure_id: proc.id, days: total });
+      else out.push({ label: typed, days: total });
+    }
+    return out;
+  }
+  async function send(body) {
+    const result = await adding.run("POST", `/api/v1/appointments/${id}/follow-ups`, body);
+    settle();
+    if (!result || !isOk(result)) return;
+    renderUpcoming(result.data.upcoming);
+    reset();
+    form.hidden = true;
+    start.hidden = false;
+    startText();
+    toast(t("plan_saved"));
+  }
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (adding.unknown) { send(adding.unknown.body); return; }
+    error.textContent = "";
+    const list = items();
+    if (list && list.length) send({ items: list });
+  });
+  form.querySelector("[data-discard]").addEventListener("click", settle);
+  window.addEventListener("hamada:upcoming", startText);
+}
+
 // The doctor books with the desk's own Book window, when the owner allows it (Saged, 2026-11-28). book.js reads the
 // page's clinic config when it loads, so it is loaded only on a page that has the window.
 const bookNext = document.querySelector("[data-book-next]");
@@ -872,11 +1044,21 @@ if (rxDialog) {
     if (!result || !isOk(result)) return;
     const rx = result.data.prescription;
     rxDialog.close();
-    const li = el("li");
-    const meds = el("bdi", null, rx.items.map((m) => [m.name, m.strength].filter(Boolean).join(" ")).join(" · "));
-    meds.dir = "auto";
-    li.append(meds);
-    document.querySelector("[data-rx-list]").append(li);
+    // Each medicine on its own line with how it is taken, as the page shows it (Saged, 2026-11-28).
+    for (const m of rx.items) {
+      const li = el("li");
+      const name = el("bdi", null, [m.name, m.strength].filter(Boolean).join(" "));
+      name.dir = "ltr";
+      li.append(name);
+      for (const extra of [m.dose, m.note].filter(Boolean)) {
+        const span = el("span", "muted");
+        const text = el("bdi", null, extra);
+        text.dir = "auto";
+        span.append(text);
+        li.append(" ", span);
+      }
+      document.querySelector("[data-rx-list]").append(li);
+    }
     toast(t("rx_written", { n: localDigits(rx.number) }));
     if (rx.warnings && rx.warnings.length) {
       alertMessage(rx.warnings.map((w) => t("rx_allergy", { name: w.name, allergy: w.allergy })).join(" · "));

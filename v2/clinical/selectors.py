@@ -222,13 +222,15 @@ def visit_record(ctx, appointment_id):
                                    "AND patient_id = %s AND appointment_id = %s ORDER BY id",
                               [ctx.clinic_id, patient_id, appointment_id])
     # Each prescription shows its medicines, not "Prescription 45" (Saged, 2026-11-27).
-    medicines = {}
+    # And each medicine with how it is taken, as written (Saged, 2026-11-28: "كل قد ايه… والمدة قد ايه").
+    medicines, lines = {}, {}
     if prescriptions:
-        for line in sql.dicts(ctx, 'SELECT prescription_id, name, strength FROM "clinical_prescription_item" '
+        for line in sql.dicts(ctx, 'SELECT prescription_id, name, strength, dose, note FROM "clinical_prescription_item" '
                                    "WHERE clinic_id = %s AND prescription_id = ANY(%s) ORDER BY prescription_id, position",
                               [ctx.clinic_id, [r["id"] for r in prescriptions]]):
-            medicines.setdefault(line["prescription_id"], []).append(
-                " ".join(filter(None, [line["name"], line["strength"]])))
+            name = " ".join(filter(None, [line["name"], line["strength"]]))
+            medicines.setdefault(line["prescription_id"], []).append(name)
+            lines.setdefault(line["prescription_id"], []).append({"name": name, "dose": line["dose"], "note": line["note"]})
     files =sql.dicts(ctx, f'SELECT {ATTACHMENT_COLUMNS} FROM "clinical_attachment" WHERE clinic_id = %s AND patient_id = %s '
                            "AND appointment_id = %s ORDER BY created_at DESC, id DESC LIMIT %s",
                       [ctx.clinic_id, patient_id, appointment_id, HISTORY_LIMIT])
@@ -238,7 +240,8 @@ def visit_record(ctx, appointment_id):
         "note": note(ctx, appointment_id),
         "vitals": vitals(ctx, appointment_id),
         "procedures": visit_procedures(ctx, appointment_id),
-        "prescriptions": [{**r, "created_at": _iso(ctx, r["created_at"]), "medicines": medicines.get(r["id"], [])}
+        "prescriptions": [{**r, "created_at": _iso(ctx, r["created_at"]), "medicines": medicines.get(r["id"], []),
+                           "lines": lines.get(r["id"], [])}
                           for r in prescriptions],
         "attachments": [attachment_payload(ctx, r) for r in files],
         "open_plan_items": open_plan_items(ctx, patient_id),

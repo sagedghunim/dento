@@ -133,6 +133,58 @@
     </div>
     <ul class="proc-list next-list" data-upcoming></ul>
     <p class="empty-note" data-no-upcoming hidden>{% translate "No follow-up plan." %}</p>
+    {# A plan, not one date (Saged, 2026-11-23): none by default; "Make a plan" asks how many sessions, then the gap #}
+    {# between them, then what each one is. The days count from the session before; each row shows its date. #}
+    <div data-next-add>
+      <button type="button" class="btn ghost" data-plan-start>{% translate "Make a plan" %}</button>
+      <form class="next-add plan-form" novalidate data-plan-form data-follow-label="{% translate "Follow-up visit" %}" hidden>
+        <fieldset class="group">
+          <legend>{% translate "How many sessions?" %}</legend>
+          <div class="chips" data-plan-count>{% for n in "123456" %}<button type="button" class="chip-btn num" data-n="{{ n }}" aria-pressed="false">{{ n|digits }}</button>{% endfor %}</div>
+        </fieldset>
+        <fieldset class="group" data-plan-gaps hidden>
+          <legend>{% translate "The gap between sessions" %}</legend>
+          <div class="chips" data-plan-gap>
+            <button type="button" class="chip-btn" data-n="2" data-unit="1" aria-pressed="false">{% translate "2 days" %}</button>
+            <button type="button" class="chip-btn" data-n="3" data-unit="1" aria-pressed="false">{% translate "3 days" %}</button>
+            <button type="button" class="chip-btn" data-n="1" data-unit="7" aria-pressed="true">{% translate "A week" %}</button>
+            <button type="button" class="chip-btn" data-n="2" data-unit="7" aria-pressed="false">{% translate "2 weeks" %}</button>
+            <button type="button" class="chip-btn" data-n="1" data-unit="30" aria-pressed="false">{% translate "A month" %}</button>
+          </div>
+          <p class="muted">{% translate "Each session can have its own gap below." %}</p>
+        </fieldset>
+        <ol class="plan-rows" data-plan-rows></ol>
+        <p class="form-error" data-error role="alert"></p>
+        <div class="appt-actions">
+          <button type="submit" class="btn" data-plan-save hidden>{% translate "Save the plan" %}</button>
+          <button type="button" class="btn ghost" data-plan-cancel>{% translate "Cancel" %}</button>
+          <button type="submit" class="btn" data-submit hidden>{% translate "Try again" %}</button>
+          <button type="button" class="btn ghost" data-discard hidden>{% translate "Discard" %}</button>
+        </div>
+      </form>
+      <template data-plan-row>
+        <li class="plan-row">
+          <strong class="plan-n"></strong>
+          <div class="field picker plan-what">
+            <label>{% translate "Procedure" %}</label>
+            <input type="search" dir="auto" autocomplete="off" maxlength="80" placeholder="{% translate "Pick from the list or type" %}" role="combobox" aria-expanded="false" data-plan-what>
+            <div class="picker-list" role="listbox" hidden></div>
+          </div>
+          <div class="plan-after" role="group">
+            <span class="muted" data-after-first>{% translate "After this visit by" %}</span>
+            <span class="muted" data-after-prev hidden>{% translate "After the one before by" %}</span>
+            <input type="number" inputmode="numeric" min="1" max="730" dir="ltr" aria-label="{% translate "How many" %}" data-plan-n>
+            <select aria-label="{% translate "Unit" %}" data-plan-unit>
+              <option value="1">{% translate "days" %}</option>
+              <option value="7">{% translate "weeks" %}</option>
+              <option value="30">{% translate "months" %}</option>
+            </select>
+          </div>
+          <span class="plan-date muted" data-plan-date></span>
+          <button type="button" class="icon-btn danger-icon plan-remove" data-plan-remove title="{% translate "Remove" %}" aria-label="{% translate "Remove" %}"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+        </li>
+      </template>
+    </div>
     {# The doctor books with the desk's own Book window, when the owner allows it (Saged, 2026-11-28). #}
     {% if book %}<div class="appt-actions"><button type="button" class="btn" data-book-next data-id="{{ patient.id }}" data-name="{{ visit.patient.name }}" data-file="{{ visit.patient.file_no }}" data-phone="{{ visit.patient.phone }}" data-doctor="{{ visit.doctor_id }}" data-section="{{ visit.section_id|default_if_none:'' }}"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>{% translate "Book" %}</button></div>{% endif %}
   </section>
@@ -145,7 +197,8 @@
       <button type="button" class="btn ghost" data-open-rx>{% translate "Write a prescription" %}</button>
     </div>
     <ul class="proc-list" data-rx-list>
-      {% for r in record.prescriptions %}<li><bdi dir="auto">{{ r.medicines|join:" · " }}</bdi></li>{% endfor %}
+      {# Each medicine on its own line with how it is taken (Saged, 2026-11-28). #}
+      {% for r in record.prescriptions %}{% for m in r.lines %}<li><bdi dir="ltr">{{ m.name }}</bdi>{% if m.dose %} <span class="muted"><bdi dir="auto">{{ m.dose }}</bdi></span>{% endif %}{% if m.note %} <span class="muted"><bdi dir="auto">{{ m.note }}</bdi></span>{% endif %}</li>{% endfor %}{% endfor %}
     </ul>
   </section>
   {% endif %}

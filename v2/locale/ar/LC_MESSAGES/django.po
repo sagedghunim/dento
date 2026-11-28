@@ -5897,3 +5897,66 @@ msgstr "مش تبع خطة"
 
 msgid "The plan"
 msgstr "الخطة"
+
+msgid "Make a plan"
+msgstr "اعمل خطة"
+
+msgid "How many sessions?"
+msgstr "كام جلسة؟"
+
+msgid "The gap between sessions"
+msgstr "الفرق بين كل جلسة والتانية"
+
+msgid "Each session can have its own gap below."
+msgstr "وتقدر تغيّر الفرق لكل جلسة لوحدها تحت."
+
+msgid "Save the plan"
+msgstr "احفظ الخطة"
+
+msgid "After this visit by"
+msgstr "بعد الزيارة دي بـ"
+
+msgid "After the one before by"
+msgstr "بعد اللي قبلها بـ"
+
+msgid "Pick from the list or type"
+msgstr "اختار من القايمة أو اكتب"
+
+msgid "Follow-up visit"
+msgstr "متابعة"
+
+msgid "2 days"
+msgstr "يومين"
+
+msgid "3 days"
+msgstr "تلات أيام"
+
+msgid "2 weeks"
+msgstr "أسبوعين"
+
+msgid "days"
+msgstr "أيام"
+
+msgid "weeks"
+msgstr "أسابيع"
+
+msgid "months"
+msgstr "شهور"
+
+msgid "Write a number of days, weeks or months, up to two years."
+msgstr "اكتب عدد الأيام أو الأسابيع أو الشهور، حتى سنتين."
+
+msgid "Session {n}"
+msgstr "الجلسة {n}"
+
+msgid "Pick what each session is."
+msgstr "اختار الإجراء لكل جلسة."
+
+msgid "Add sessions to the plan"
+msgstr "زوّد جلسات على الخطة"
+
+msgid "The plan goes past two years. Make the gaps shorter."
+msgstr "الخطة بتعدّي سنتين. قصّر الفروق."
+
+msgid "The plan is saved. The desk books it when the visit is finished."
+msgstr "الخطة اتحفظت. المكتب هيحجزها لما الكشف يخلص."
