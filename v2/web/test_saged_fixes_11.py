@@ -159,7 +159,7 @@ class InstallmentCloseTests(M2TestCase):
         patient = visit["patient"]["id"]
         url = f"/api/v1/patients/{patient}/installments"
         due = call(self.desk, "GET", f"/api/v1/appointments/{visit['id']}").json()["appointment"]["due"]
-        self.assertEqual(call(self.desk, "POST", url, {"every": "week", "amount": due}).status_code, 201)
+        self.assertEqual(call(self.desk, "POST", url, {"parts": [{"due_on": today(self.a).isoformat(), "amount": due}]}).status_code, 201)
         r = call(self.desk, "POST", url + "/payments", {"amount": due, "method": "cash"})
         self.assertEqual(r.json()["plan"]["status"], "done")
         with clinic_transaction(self.a.id, self.a.shard):

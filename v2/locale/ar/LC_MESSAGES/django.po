@@ -4012,18 +4012,6 @@ msgstr "مش عليه حاجة."
 msgid "Down payment today (EGP)"
 msgstr "المقدم النهارده (جنيه)"
 
-msgid "Then every"
-msgstr "وبعدين كل"
-
-msgid "Two weeks"
-msgstr "أسبوعين"
-
-msgid "Each installment (EGP)"
-msgstr "القسط الواحد (جنيه)"
-
-msgid "The first one on"
-msgstr "أول قسط يوم"
-
 msgid "Save the installments"
 msgstr "احفظ التقسيط"
 
@@ -4033,9 +4021,6 @@ msgstr "أقساط النهارده والمتأخرة"
 msgid "Late installment:"
 msgstr "قسط متأخر:"
 
-msgid "Check the down payment, the amount and the first day."
-msgstr "راجع المقدم والقسط وأول يوم."
-
 msgid "Installments saved: {n} parts."
 msgstr "اتحفظ التقسيط: {n} أقساط."
 
@@ -4044,33 +4029,6 @@ msgstr "التقسيط اتلغى. اللي عليه فاضل على الفوا�
 
 msgid "Cancel this patient's installments? What is owed stays on the bills."
 msgstr "تلغي تقسيط العيان ده؟ اللي عليه هيفضل على الفواتير."
-
-msgid "Installments start with"
-msgstr "التقسيط بيبدأ بـ"
-
-msgid "Down payment (%)"
-msgstr "المقدم (٪)"
-
-msgid "How many installments"
-msgstr "عدد الأقساط"
-
-msgid "Every"
-msgstr "كل"
-
-msgid "The desk or the doctor changes these for each patient."
-msgstr "السكرتارية أو الدكتور يغيّروها لكل عيان."
-
-msgid "Installments: a down payment from 0 to 90%, and 1 to 24 installments."
-msgstr "التقسيط: المقدم من 0 لـ 90٪، والأقساط من 1 لـ 24."
-
-msgid "The down payment must be less than what is owed."
-msgstr "المقدم لازم يبقى أقل من اللي عليه."
-
-msgid "Enter the amount of each installment."
-msgstr "اكتب قيمة القسط."
-
-msgid "That makes too many installments. Raise the amount."
-msgstr "كده الأقساط كتير أوي. زوّد قيمة القسط."
 
 msgid "This patient owes nothing to split."
 msgstr "العيان ده مش عليه حاجة تتقسط."
@@ -4497,23 +4455,11 @@ msgstr "اكتب اسم الخدمة الرئيسية الجديدة."
 msgid "Pay an installment"
 msgstr "ادفع قسط"
 
-msgid ""
-"Payments count toward the installments by themselves, the earliest first. If"
-" the patient pays more than is due, the rest is split again evenly over the "
-"coming installments."
-msgstr ""
-"أي فلوس المريض يدفعها بتتحسب من الأقساط لوحدها، الأقدم الأول. ولو دفع أكتر "
-"من المطلوب، الباقي بيتقسم من جديد بالتساوي على الأقساط الجاية."
-
 msgid "Left of the installments:"
 msgstr "الباقي من التقسيط:"
 
 msgid "Take the payment"
 msgstr "استلم الفلوس"
-
-msgid ""
-"The {rest} left will be split again over the coming installments: {parts}."
-msgstr "الباقي {rest} هيتقسم من جديد على الأقساط الجاية: {parts}."
 
 msgid "The amount is more than what is left of the installments."
 msgstr "المبلغ أكبر من الباقي من التقسيط."
@@ -5959,10 +5905,78 @@ msgid "The plan is saved. The desk books it when the visit is finished."
 msgstr "الخطة اتحفظت. المكتب هيحجزها لما الكشف يخلص."
 
 msgid "You chose consultation only. Untick it first to add anything else."
-msgstr "إنت مختار «كشف بس». شيل علامة الصح من على «كشف بس» الأول عشان تزوّد حاجة تانية."
+msgstr ""
+"إنت مختار «كشف بس». شيل علامة الصح من على «كشف بس» الأول عشان تزوّد حاجة "
+"تانية."
 
 msgid "Procedure price {amount}"
 msgstr "سعر الإجراء {amount}"
 
 msgid "Procedures price {amount}"
 msgstr "سعر الإجراءات {amount}"
+
+msgid "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth"
+msgstr "الأول|التاني|التالت|الرابع|الخامس|السادس|السابع|التامن|التاسع|العاشر"
+
+msgid "The {n} installment"
+msgstr "القسط {n}"
+
+msgid "The installments add up to {sum} of {left}."
+msgstr "مجموع الأقساط {sum} من {left}."
+
+msgid "Left after the down payment: {amount}"
+msgstr "الباقي بعد المقدم: {amount}"
+
+msgid "Reschedule the installments"
+msgstr "جدول الأقساط من جديد"
+
+msgid "The down payment must be less than the whole amount."
+msgstr "المقدم لازم يكون أقل من المبلغ كله."
+
+msgid "Choose how many installments."
+msgstr "اختار هتقسط على كام مرة."
+
+msgid "Enter how long after the one before."
+msgstr "اكتب بعد اللي قبله بكام."
+
+msgid "The installments must add up to {left}."
+msgstr "لازم مجموع الأقساط يبقى {left}."
+
+msgid "The installments were set again."
+msgstr "الأقساط اتجدولت من جديد."
+
+msgid ""
+"This leaves an installment half paid. Afterwards, reschedule the "
+"installments."
+msgstr "المبلغ ده هيدفع حتة من قسط. بعد التحصيل جدول الأقساط من جديد."
+
+msgid ""
+"On installments: he may pay up to {amount}; the extra comes off his "
+"installments."
+msgstr "عليه أقساط: يقدر يدفع لحد {amount}، والزيادة بتتخصم من أقساطه."
+
+msgid "A percent of the whole amount"
+msgstr "نسبة من المبلغ كله"
+
+msgid "Split it over how many times"
+msgstr "هتقسط على كام مرة"
+
+msgid "After today by"
+msgstr "بعد النهارده بـ"
+
+msgid "His installments need a new schedule: one is half paid."
+msgstr "أقساطه محتاجة جدولة من جديد: فيه قسط اتدفع نصه."
+
+msgid ""
+"Payments count toward the installments by themselves, the earliest first. "
+"Paying more covers the coming installments as they are; if one is left half "
+"paid, reschedule the installments."
+msgstr ""
+"أي فلوس المريض يدفعها بتتحسب من الأقساط لوحدها، الأقدم الأول. لو دفع زيادة "
+"بتغطي الأقساط الجاية زي ما هي؛ ولو قسط اتدفع نصه، جدول الأقساط من جديد."
+
+msgid "These installments are paid in full."
+msgstr "الأقساط دي اتدفعت كلها."
+
+msgid "After the installment before by"
+msgstr "بعد اللي قبله بـ"

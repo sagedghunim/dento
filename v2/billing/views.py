@@ -386,32 +386,36 @@ def _day(value, field):
         raise ApiError("invalid", f"{field}: a day as YYYY-MM-DD", fields={field: "day"})
 
 
+def _installment_parts(data):
+    """{parts: [{due_on, amount}], note?}: the parts as the desk set them (Saged, 2026-11-28)."""
+    if not isinstance(data.get("parts"), list) or not data["parts"]:
+        raise ApiError("invalid", "parts: a list of {due_on, amount}", fields={"parts": "list"})
+    return {"note": validate.text(data, "note", 200, required=False),
+            "parts": [{"due_on": _day(p.get("due_on"), "due_on"), "amount": parse_money(p.get("amount"), "amount", 1)}
+                      for p in data["parts"] if isinstance(p, dict)]}
+
+
 @api("POST", perm=("billing.collect", "money.view"), replay=_installment_answer)
 def installments_make_view(request, ctx, data, patient_id):
-    """{down, every: week|2weeks|month, amount, first_due?, note?} or {parts: [{due_on, amount}], note?}."""
+    """{parts: [{due_on, amount}], note?}: the down payment is a part due today."""
     from . import installments
 
-    request_body = {"note": validate.text(data, "note", 200, required=False)}
-    if data.get("parts"):
-        if not isinstance(data["parts"], list):
-            raise ApiError("invalid", "parts must be a list", fields={"parts": "list"})
-        request_body["parts"] = [{"due_on": _day(p.get("due_on"), "due_on"), "amount": parse_money(p.get("amount"), "amount", 1)}
-                                 for p in data["parts"] if isinstance(p, dict)]
-    else:
-        request_body.update({
-            "down": parse_money(data.get("down") or 0, "down"),
-            "every": validate.choice(data, "every", list(installments.EVERY)),
-            "amount": parse_money(data.get("amount"), "amount", 1),
-            "first_due": _day(data["first_due"], "first_due") if data.get("first_due") else None,
-        })
-    plan = installments.make(ctx, patient_id, request_body)
+    plan = installments.make(ctx, patient_id, _installment_parts(data))
     return Result({"plan": plan}, status=201, target_type="patient", target_id=patient_id)
+
+
+@api("PUT", perm=("billing.collect", "money.view"), replay=_installment_answer)
+def installments_reschedule_view(request, ctx, data, patient_id):
+    """{parts: [{due_on, amount}]}: what is left of the running plan, set again (Saged, 2026-11-28)."""
+    from . import installments
+
+    plan = installments.reschedule(ctx, patient_id, _installment_parts(data))
+    return Result({"plan": plan}, target_type="patient", target_id=patient_id)
 
 
 @api("POST", perm=("billing.collect", "money.view"), replay=_installment_answer)
 def installments_pay_view(request, ctx, data, patient_id):
-    """{amount, method}: a payment toward the running plan; more than is due now splits the rest again (Saged,
-    2026-11-22)."""
+    """{amount, method}: a payment toward the running plan, any amount up to what is left (Saged, 2026-11-22)."""
     from . import installments
 
     amount = parse_money(data.get("amount"), "amount", low=1)

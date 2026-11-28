@@ -109,19 +109,6 @@
     <p class="muted">{% translate "Off: the clinic keeps a no-show's deposit." %}</p>
     <label class="check"><input type="checkbox" name="consultation_free_with_procedure"{% if booking.consultation_free_with_procedure %} checked{% endif %}> {% translate "No consultation fee when a procedure is done in the same visit" %}</label>
     <p class="muted">{% translate "For example: a patient books a consultation and gets a root canal in it. With this on, the bill has the root canal only. Off, it has both." %}</p>
-    <fieldset class="group">
-      <legend>{% translate "Installments start with" %}</legend>
-      <div class="grid-form">
-        <label class="field">{% translate "Down payment (%)" %}<input name="installment_down_percent" dir="ltr" inputmode="numeric" maxlength="2" value="{{ booking.installment_down_percent }}"></label>
-        <label class="field">{% translate "How many installments" %}<input name="installment_count" dir="ltr" inputmode="numeric" maxlength="2" value="{{ booking.installment_count }}"></label>
-        <label class="field">{% translate "Every" %}<select name="installment_every">
-          <option value="week"{% if booking.installment_every == "week" %} selected{% endif %}>{% translate "A week" %}</option>
-          <option value="2weeks"{% if booking.installment_every == "2weeks" %} selected{% endif %}>{% translate "Two weeks" %}</option>
-          <option value="month"{% if booking.installment_every == "month" %} selected{% endif %}>{% translate "A month" %}</option>
-        </select></label>
-      </div>
-      <p class="muted">{% translate "The desk or the doctor changes these for each patient." %}</p>
-    </fieldset>
     {# Prepared orders go out by themselves (design H1): off by default; nothing goes until WhatsApp is linked. #}
     <label class="check"><input type="checkbox" name="orders_auto_send"{% if booking.orders_auto_send %} checked{% endif %}> {% translate "Send purchase orders to suppliers by themselves" %}</label>
     <p class="muted">{% translate "Off: the desk checks each order and sends it. Works only after the clinic's WhatsApp is linked." %}</p>

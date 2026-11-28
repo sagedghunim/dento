@@ -65,10 +65,32 @@ class BalancePayTests(M2TestCase):
     def test_paying_off_a_running_installment_plan_closes_it(self):
         self.sees_money()
         plans = f"/api/v1/patients/{self.patient}/installments"
-        r = call(self.desk, "POST", plans, {"every": "week", "amount": 10000, "down": 0})
+        r = call(self.desk, "POST", plans, {"parts": [{"due_on": today(self.a).isoformat(), "amount": self.owed}]})
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(call(self.desk, "POST", self.url, {"amount": self.owed, "method": "cash"}).status_code, 201)
         self.assertEqual(call(self.desk, "GET", plans).json()["plan"]["status"], "done")
+
+    def test_on_installments_take_the_new_price_and_the_part_due_more_comes_off_them(self):
+        # Saged, 2026-11-28: "take from him" is what he owes now (a new procedure's price + the part due), never the
+        # installments not due yet; paid, the new bill is paid first, then the part due.
+        self.sees_money()
+        day = today(self.a)
+        parts = [{"due_on": day.isoformat(), "amount": 1000},
+                 {"due_on": (day + dt.timedelta(days=7)).isoformat(), "amount": self.owed - 1000}]
+        plans = f"/api/v1/patients/{self.patient}/installments"
+        self.assertEqual(call(self.desk, "POST", plans, {"parts": parts}).status_code, 201)
+        self.assertEqual(self.act(self.visit["id"], "finish", "in_room", client=self.desk).status_code, 200)
+        second = self.owed_visit(self.patient)
+        new = call(self.desk, "GET", f"/api/v1/appointments/{second['id']}").json()["appointment"]["due"]
+        self.assertGreater(new, 0)
+        strip = self.desk.get("/today/queue", HTTP_X_MEMBERSHIP=str(self.desk.membership_id)).content.decode()
+        self.assertIn(f'data-owes="{new + 1000}" data-max="{new + self.owed}"', strip)
+        r = call(self.desk, "POST", self.url, {"amount": new + 1000, "method": "cash"})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(call(self.desk, "GET", f"/api/v1/appointments/{second['id']}").json()["appointment"]["due"], 0)
+        plan = call(self.desk, "GET", plans).json()["plan"]
+        self.assertEqual([p["state"] for p in plan["parts"]], ["paid", "ahead"])
+        self.assertFalse(plan["broken"])
 
     def ahead_bill(self):
         """A visit booked for next week with its bill made: its fee is not owed yet (visit still ahead)."""

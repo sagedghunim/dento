@@ -1,6 +1,6 @@
-"""Installments (Saged, 2026-11-19): what a patient owes, split into parts on set days.
+"""Installments (Saged, 2026-11-19; set by the desk, 2026-11-28): what a patient owes, split into parts on set days.
 
-The parts add up to what is owed; payments on the plan's bills cover them in order; a part past its day and not
+The desk sends the parts as she set them (the down payment a part due today); they add up to what is owed; payments on the plan's bills cover them in order; a part past its day and not
 covered is late; one running plan per patient; the desk with money makes and cancels them, the doctor without
 money cannot.
 """
@@ -15,14 +15,15 @@ from core.routing import clinic_transaction
 from scheduling.testing import today
 
 
-class ScheduleTests(M2TestCase):
-    def test_equal_parts_the_last_smaller_and_months_keep_the_day(self):
-        parts = installments.schedule(300000, 0, "week", 100000, dt.date(2026, 1, 1))
-        self.assertEqual([a for _d, a in parts], [100000, 100000, 100000])
-        self.assertEqual([d.isoformat() for d, _a in parts], ["2026-01-01", "2026-01-08", "2026-01-15"])
-        parts = installments.schedule(250000, 50000, "month", 70000, dt.date(2026, 1, 31))
-        self.assertEqual([a for _d, a in parts], [50000, 70000, 70000, 60000])
-        self.assertEqual([d.isoformat() for d, _a in parts[1:]], ["2026-01-31", "2026-02-28", "2026-03-31"])
+def week_parts(start, owed, amount, down=0):
+    """The parts the dialog sends: the down payment today, then `amount` a week apart, the last smaller."""
+    parts = [{"due_on": start.isoformat(), "amount": down}] if down else []
+    rest, n = owed - down, 1
+    while rest > 0:
+        parts.append({"due_on": (start + dt.timedelta(days=7 * n)).isoformat(), "amount": min(amount, rest)})
+        rest -= parts[-1]["amount"]
+        n += 1
+    return parts
 
 
 class InstallmentTests(M2TestCase):
@@ -39,8 +40,9 @@ class InstallmentTests(M2TestCase):
         self.owed = visit["due"]
         self.assertGreater(self.owed, 0)
 
-    def make(self, client=None, **body):
-        return call(client or self.desk, "POST", self.url, {"every": "week", "amount": 10000, **body})
+    def make(self, client=None, down=0, amount=10000, parts=None):
+        parts = parts if parts is not None else week_parts(today(self.a), self.owed, amount, down)
+        return call(client or self.desk, "POST", self.url, {"parts": parts})
 
     def test_the_parts_cover_what_is_owed_and_payments_cover_them_in_order(self):
         r = self.make(down=0, amount=self.owed // 2 + 100)
@@ -88,8 +90,13 @@ class InstallmentTests(M2TestCase):
         self.assertEqual(r.json()["plan"]["left"], self.owed - 100)
 
     def test_one_plan_cancel_and_the_rules(self):
-        self.assertEqual(self.make(down=self.owed).status_code, 400)  # the down payment is all of it
-        self.assertEqual(self.make(amount=1).json()["error"]["code"], "invalid")  # too many parts
+        day = today(self.a)
+        off = [{"due_on": day.isoformat(), "amount": self.owed - 1}]
+        self.assertEqual(self.make(parts=off).json()["error"]["fields"], {"parts": "sum"})  # must add up
+        past = [{"due_on": (day - dt.timedelta(days=1)).isoformat(), "amount": self.owed}]
+        self.assertEqual(self.make(parts=past).json()["error"]["fields"], {"parts": "past"})
+        self.assertEqual(self.make(parts=[]).status_code, 400)
+        self.assertEqual(self.make(amount=-(-self.owed // 61)).json()["error"]["code"], "invalid")  # too many parts
         self.assertEqual(self.make().status_code, 201)
         self.assertEqual(self.make().json()["error"]["code"], "plan_exists")
         r = call(self.desk, "DELETE", self.url)
@@ -100,3 +107,64 @@ class InstallmentTests(M2TestCase):
         self.set_codes("doctor")  # the money switch off again
         self.assertEqual(self.make(client=self.doc).status_code, 403)
         self.assertEqual(call(self.doc, "GET", self.url).status_code, 403)
+
+    def test_the_desk_sets_uneven_parts_with_their_own_days(self):
+        # Saged, 2026-11-28: 100 over 3 shows 33.33 + 33.33 + 33.34; any days she sets, chained.
+        day = today(self.a)
+        down = self.owed // 10
+        rest = self.owed - down
+        each = rest // 3
+        amounts = [each, each, rest - 2 * each]
+        days = [day + dt.timedelta(days=n) for n in (10, 40, 45)]
+        parts = [{"due_on": day.isoformat(), "amount": down}] + [
+            {"due_on": d.isoformat(), "amount": a} for d, a in zip(days, amounts)]
+        r = self.make(parts=parts)
+        self.assertEqual(r.status_code, 201, r.content)
+        plan = r.json()["plan"]
+        self.assertEqual([p["amount"] for p in plan["parts"]], [down, *amounts])
+        self.assertEqual([p["due_on"] for p in plan["parts"]], [day.isoformat(), *(d.isoformat() for d in days)])
+        self.assertEqual([p["state"] for p in plan["parts"]], ["today", "ahead", "ahead", "ahead"])
+
+    def test_reschedule_needs_a_running_plan_and_the_doctor_without_money_cannot(self):
+        week = [{"due_on": today(self.a).isoformat(), "amount": self.owed}]
+        self.assertEqual(call(self.desk, "PUT", self.url, {"parts": week}).status_code, 404)
+        self.assertEqual(self.make().status_code, 201)
+        self.set_codes("doctor")
+        self.assertEqual(call(self.doc, "PUT", self.url, {"parts": week}).status_code, 403)
+        r = call(self.desk, "PUT", self.url, {"parts": week})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual([p["amount"] for p in r.json()["plan"]["parts"]], [self.owed])
+
+    def test_with_credit_he_holds_the_dialog_starts_from_what_the_server_checks(self):
+        # Judge, 2026-11-29: the statement's balance takes off credit he holds; the plan must cover the open bills.
+        import json
+        import re
+
+        from django.db.models import F
+
+        from billing.models import Invoice
+
+        day = today(self.a) + dt.timedelta(days=7)
+        r = self.book(patient_id=self.patient, doctor_id=self.a.membership("doctor").id, day=day.isoformat(),
+                      starts_at=self.slot_iso(self.a, day, "10:00"))
+        made = call(self.desk, "POST", f"/api/v1/appointments/{r.json()['appointment']['id']}/invoice")
+        self.assertIn(made.status_code, (200, 201), made.content)
+        with clinic_transaction(self.a.id, self.a.shard):
+            Invoice.objects.filter(clinic_id=self.a.id, id=made.json()["invoice"]["id"]).update(paid=F("total") + 5000)
+        page = self.desk.get(f"/patients/{self.patient}", HTTP_X_MEMBERSHIP=str(self.desk.membership_id)).content.decode()
+        found = re.search(r'<script id="inst-defaults" type="application/json">(.*?)</script>', page)
+        owed = json.loads(found.group(1))["owed"]
+        self.assertEqual(owed, self.owed)  # the credit (5000) is not taken off
+        r = self.make(parts=[{"due_on": today(self.a).isoformat(), "amount": owed}])
+        self.assertEqual(r.status_code, 201, r.content)
+
+    def test_another_clinic_never_reaches_the_plan(self):
+        self.assertEqual(self.make().status_code, 201)
+        before = call(self.desk, "GET", self.url).json()["plan"]["parts"]
+        theirs = self.b.client("assistant")
+        week = [{"due_on": today(self.a).isoformat(), "amount": self.owed}]
+        for method, url, body in (("PUT", self.url, {"parts": week}), ("POST", self.url, {"parts": week}),
+                                  ("POST", f"{self.url}/payments", {"amount": 100, "method": "cash"}),
+                                  ("DELETE", self.url, None)):
+            self.assertEqual(call(theirs, method, url, body).status_code, 404, (method, url))
+        self.assertEqual(call(self.desk, "GET", self.url).json()["plan"]["parts"], before)

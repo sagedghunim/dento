@@ -107,11 +107,12 @@
 <section class="card installments-card" aria-labelledby="inst-title" data-installments data-patient="{{ patient.id }}" data-owed="{% if statement %}{{ statement.left }}{% else %}0{% endif %}">
   <div class="card-head">
     <h2 id="inst-title">{% translate "Installments" %}</h2>
-    {% if installments.plan and installments.plan.status == "active" and not installments.plan.finished %}<div class="appt-actions"><button type="button" class="btn" data-inst-pay><svg class="icon"><use href="#i-plus"/></svg>{% translate "Pay an installment" %}</button><button type="button" class="btn ghost danger" data-inst-cancel>{% translate "Cancel the installments" %}</button></div>
+    {% if installments.plan and installments.plan.status == "active" and not installments.plan.finished %}<div class="appt-actions"><button type="button" class="btn" data-inst-pay><svg class="icon"><use href="#i-plus"/></svg>{% translate "Pay an installment" %}</button><button type="button" class="btn ghost" data-inst-reschedule>{% translate "Reschedule the installments" %}</button><button type="button" class="btn ghost danger" data-inst-cancel>{% translate "Cancel the installments" %}</button></div>
     {% elif installments.plan and installments.plan.status == "active" %}{# paid in full at the desk: nothing to cancel (Saged, 2026-11-28); a new split closes it (installments.create) #}<span class="pill green">{% translate "Installments paid in full" %}</span>{% if statement and statement.left > 0 %} <button type="button" class="btn" data-inst-open>{% translate "Split what is owed" %}</button>{% endif %}
     {% elif statement and statement.left > 0 %}<button type="button" class="btn" data-inst-open>{% translate "Split what is owed" %}</button>{% endif %}
   </div>
   {% with plan=installments.plan %}{% if plan and plan.status == "active" %}
+  {% if plan.broken %}<p class="notice" role="note">{% translate "His installments need a new schedule: one is half paid." %} <button type="button" class="btn" data-inst-reschedule>{% translate "Reschedule the installments" %}</button></p>{% endif %}
   <dl class="account-sums">
     <div><dt>{% translate "Total" %}</dt><dd class="num">{{ plan.total|money }}</dd></div>
     <div><dt>{% translate "Paid" %}</dt><dd class="num">{{ plan.paid|money }}</dd></div>
@@ -124,7 +125,7 @@
       <span class="pill {% if p.state == 'paid' %}green{% elif p.state == 'late' %}red{% elif p.state == 'today' %}amber{% else %}grey{% endif %}">{% if p.state == "paid" %}{% translate "Paid" %}{% elif p.state == "late" %}{% translate "Late" %}{% if p.paid %} · {% translate "Paid" %} {{ p.paid|money }}{% endif %}{% elif p.state == "today" %}{% translate "Due today" %}{% if p.paid %} · {% translate "Paid" %} {{ p.paid|money }}{% endif %}{% else %}{% translate "Ahead" %}{% if p.paid %} · {% translate "Paid" %} {{ p.paid|money }}{% endif %}{% endif %}</span>
     </li>{% endfor %}
   </ol>
-  <p class="muted">{% translate "Payments count toward the installments by themselves, the earliest first. If the patient pays more than is due, the rest is split again evenly over the coming installments." %}</p>
+  <p class="muted">{% translate "Payments count toward the installments by themselves, the earliest first. Paying more covers the coming installments as they are; if one is left half paid, reschedule the installments." %}</p>
   {% else %}<p class="empty-note">{% if statement and statement.left > 0 %}{% translate "No installments. Split what is owed into parts on set days." %}{% else %}{% translate "Nothing owed." %}{% endif %}</p>{% endif %}{% endwith %}
   {# Ended plans stay in sight (Saged, 2026-11-28): a new plan closes the old one, never wipes it. #}
   {% for old in installments.earlier %}<details class="inst-earlier">
@@ -133,27 +134,23 @@
   </details>{% endfor %}
   <p class="form-error" data-inst-error role="alert"></p>
 </section>
-<dialog class="sheet small" id="inst-dialog" aria-labelledby="inst-dialog-title">
+<dialog class="sheet inst-sheet" id="inst-dialog" aria-labelledby="inst-dialog-title">
 <form novalidate>
   <header class="dialog-head">
-    <h2 id="inst-dialog-title">{% translate "Split what is owed" %} · <span class="num" data-inst-owed></span></h2>
+    <h2 id="inst-dialog-title"><span data-inst-heading></span> · <span class="num" data-inst-owed></span></h2>
     <button type="button" class="icon-btn" data-close aria-label="{% translate "Close" %}"><svg class="icon"><use href="#i-x"/></svg></button>
   </header>
   <div class="dialog-body tight">
-    <label class="field">{% translate "Down payment today (EGP)" %}<input name="down" dir="ltr" inputmode="decimal" autocomplete="off" maxlength="12"></label>
-    <fieldset class="group">
-      <legend>{% translate "Then every" %}</legend>
-      <div class="chips">
-        <label class="chip"><input type="radio" name="every" value="week"><span>{% translate "A week" %}</span></label>
-        <label class="chip"><input type="radio" name="every" value="2weeks"><span>{% translate "Two weeks" %}</span></label>
-        <label class="chip"><input type="radio" name="every" value="month"><span>{% translate "A month" %}</span></label>
-      </div>
-    </fieldset>
-    <div class="grid-form">
-      <label class="field">{% translate "Each installment (EGP)" %}<input name="amount" dir="ltr" inputmode="decimal" autocomplete="off" maxlength="12"></label>
-      <label class="field">{% translate "The first one on" %}<input name="first_due" type="date" dir="ltr"></label>
+    {# The desk sets the plan (Saged, 2026-11-28): the down payment today, how many parts, then one row for each. #}
+    <div class="inst-down">
+      <label class="field">{% translate "Down payment today (EGP)" %}<input name="down" dir="ltr" inputmode="decimal" autocomplete="off" maxlength="12" data-autofocus></label>
+      <button type="button" class="chip-btn inst-pct" data-inst-pct aria-pressed="false" title="{% translate "A percent of the whole amount" %}" aria-label="{% translate "A percent of the whole amount" %}">%</button>
+      <span class="muted num" data-inst-down-money></span>
     </div>
-    <ol class="inst-parts preview" data-inst-preview></ol>
+    <p class="muted" data-inst-left></p>
+    <label class="field inst-count">{% translate "Split it over how many times" %}<input name="count" inputmode="numeric" maxlength="3" dir="ltr" autocomplete="off"></label>
+    <ol class="plan-rows" data-inst-rows></ol>
+    <p class="muted" data-inst-sum aria-live="polite"></p>
   </div>
   <footer class="dialog-foot">
     <p class="form-error" data-error role="alert"></p>
@@ -161,6 +158,23 @@
     <button type="submit" class="btn" data-submit>{% translate "Save the installments" %}</button>
   </footer>
 </form>
+<template data-inst-row>
+  <li class="plan-row inst-row">
+    <strong class="plan-n"></strong>
+    <label class="field">{% translate "Amount (EGP)" %}<input dir="ltr" inputmode="decimal" autocomplete="off" maxlength="12" data-inst-amount></label>
+    <div class="plan-after" role="group">
+      <span class="muted" data-after-first>{% translate "After today by" %}</span>
+      <span class="muted" data-after-prev hidden>{% translate "After the installment before by" %}</span>
+      <input inputmode="numeric" maxlength="3" dir="ltr" aria-label="{% translate "How many" %}" data-inst-n>
+      <select aria-label="{% translate "Unit" %}" data-inst-unit>
+        <option value="1">{% translate "days" %}</option>
+        <option value="7">{% translate "weeks" %}</option>
+        <option value="30">{% translate "months" %}</option>
+      </select>
+    </div>
+    <span class="plan-date muted" data-inst-date></span>
+  </li>
+</template>
 </dialog>
 {% if installments.plan and installments.plan.status == "active" and not installments.plan.finished %}
 <dialog class="sheet small" id="inst-pay-dialog" aria-labelledby="inst-pay-title">
@@ -181,6 +195,7 @@
   <footer class="dialog-foot">
     <p class="form-error" data-error role="alert"></p>
     <button type="button" class="btn ghost" data-close>{% translate "Close" %}</button>
+    <button type="button" class="btn ghost" data-discard hidden>{% translate "Discard" %}</button>
     <button type="submit" class="btn" data-submit>{% translate "Take the payment" %}</button>
   </footer>
 </form>

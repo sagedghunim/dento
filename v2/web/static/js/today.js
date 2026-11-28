@@ -648,17 +648,21 @@ if (strip) {
 }
 
 // "Collect" on the just-out card (Saged, 2026-11-28): "take 500 from him", taken right there, any amount up to it.
-// The server pays his bills oldest first; the card then shows what is left, or no money line at all.
+// The server pays the bills outside his installments first, then theirs; the card then shows what is left.
 const collect = (() => {
   const dialog = document.getElementById("collect-dialog");
   if (!dialog) return null;
   const form = dialog.querySelector("form");
   const amount = form.elements.namedItem("amount");
   const submitter = new Submitter(dialog, { label: t("payment") });
-  let who = null;  // {id, name, owes}
+  let who = null;  // {id, name, owes: what he owes now, max: all he owes (installments not due yet included)}
   wireClose(dialog);
   function show() {
     dialog.querySelector("[data-owes-text]").textContent = t("owes", { amount: moneyText(who.owes) });
+    // On installments he may pay more than is due now, up to all he owes: the extra comes off them (Saged, 2026-11-28).
+    const more = dialog.querySelector("[data-owes-more]");
+    more.hidden = !(who.max > who.owes);
+    if (!more.hidden) more.textContent = t("collect_up_to", { amount: moneyText(who.max) });
     amount.value = who.owes > 0 ? amountInput(who.owes) : "";
   }
   // Another desk took some of it meanwhile (409): the strip is fetched again and the box shows what is left now.
@@ -667,6 +671,7 @@ const collect = (() => {
       seen.disconnect();
       const button = strip.querySelector(`[data-fu][data-id="${who.id}"] [data-fu-collect]`);
       who.owes = button ? Number(button.dataset.owes) || 0 : 0;
+      who.max = button ? Number(button.dataset.max) || who.owes : 0;
       show();
     });
     seen.observe(strip, { childList: true, subtree: true });
@@ -678,7 +683,7 @@ const collect = (() => {
     if (!body) {
       const piastres = parsePiastres(amount.value);
       if (!piastres || piastres <= 0) { submitter.say(t("bad_amount")); amount.focus(); return; }
-      if (piastres > who.owes) { submitter.say(t("owes", { amount: moneyText(who.owes) })); amount.focus(); return; }
+      if (piastres > who.max) { submitter.say(t("owes", { amount: moneyText(who.max) })); amount.focus(); return; }
       body = { amount: piastres, method: form.elements.namedItem("method").value };
     }
     const result = await submitter.run("POST", `/api/v1/patients/${who.id}/balance/payments`, body, `${t("payment")} · ${who.name}`);
@@ -694,7 +699,8 @@ const collect = (() => {
   return {
     open(row, opener) {
       if (submitter.holdsUnknown()) { openDialog(dialog, opener); return; }
-      who = { id: row.dataset.id, name: row.dataset.name, owes: Number(opener.dataset.owes) || 0 };
+      const owes = Number(opener.dataset.owes) || 0;
+      who = { id: row.dataset.id, name: row.dataset.name, owes, max: Math.max(owes, Number(opener.dataset.max) || 0) };
       form.reset();
       submitter.reset();
       dialog.querySelector("[data-name]").textContent = who.name;

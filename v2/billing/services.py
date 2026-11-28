@@ -911,14 +911,17 @@ def collect_balance(ctx, patient_id, amount, method):
     owes = sum(b["total"] - b["paid"] for b in owing) - sum(credit_of(b) for b in bills)
     if amount > owes:
         raise ApiError("over_balance", _("The amount is more than what is owed."), 409, fields={"amount": "over_balance"})
+    plan = sql.row(ctx, 'SELECT id, created_at FROM "billing_installment_plan" WHERE clinic_id = %s AND patient_id = %s '
+                        "AND status = 'active'", [ctx.clinic_id, patient_id])
+    if plan is not None:
+        # The bills outside the plan first (a new procedure's), then the plan's (Saged, 2026-11-28: "take from him"
+        # is the new price + the part due; more than that comes off his installments).
+        owing = sorted(owing, key=lambda b: b["created_at"] <= plan[1])
     deltas = Deltas()
     payments = collect_earlier(ctx, owing, 0, amount, method, deltas, business_day(ctx.clinic))
     deltas.write_doctors(ctx)
     deltas.write_clinics(ctx)
-    # A running installment plan this pays off is done, so a new one can start (backend review).
-    plan = sql.row(ctx, 'SELECT id FROM "billing_installment_plan" WHERE clinic_id = %s AND patient_id = %s '
-                        "AND status = 'active'", [ctx.clinic_id, patient_id])
-    if plan is not None:
+    if plan is not None:  # paid off, it is done, so a new one can start (backend review)
         close_if_paid(ctx, plan[0])
     return payments, owes - amount
 

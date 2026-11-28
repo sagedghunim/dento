@@ -55,7 +55,8 @@
   <ul class="inst-due">
     {% for d in installments_due %}<li><a href="/patients/{{ d.patient_id }}"><bdi dir="auto">{{ d.name }}</bdi></a> <span class="muted">· {% translate "File" %} {{ d.file_no|num }}</span>
       {% if d.late %}<span class="pill red">{% translate "Late" %} {{ d.late|money }}</span>{% endif %}
-      {% if d.today %}<span class="pill amber">{% translate "Due today" %} {{ d.today|money }}</span>{% endif %}</li>{% endfor %}
+      {% if d.today %}<span class="pill amber">{% translate "Due today" %} {{ d.today|money }}</span>{% endif %}
+      {% if d.broken %}<a class="pill amber" href="/patients/{{ d.patient_id }}#inst-title">{% translate "Reschedule the installments" %}</a>{% endif %}</li>{% endfor %}
   </ul>
 </section>
 {% endif %}

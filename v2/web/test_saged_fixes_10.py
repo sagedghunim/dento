@@ -104,21 +104,44 @@ class InstallmentPaymentTests(M2TestCase):
         self.assertEqual([(p["amount"], p["state"]) for p in plan["parts"]],
                          [(self.first, "paid"), (self.part, "ahead"), (self.part, "ahead")])
 
-    def test_paying_more_splits_the_rest_evenly_over_the_parts_to_come(self):
+    def test_paying_whole_parts_ahead_drops_them_and_keeps_the_amounts(self):
+        # Saged, 2026-11-28: owes 200 in parts of 20, pays 40 → two parts drop, the rest keep their amount.
+        r = call(self.desk, "POST", self.url, {"amount": self.first + self.part, "method": "cash"})
+        self.assertEqual(r.status_code, 201, r.content)
+        plan = r.json()["plan"]
+        self.assertEqual([(p["amount"], p["state"]) for p in plan["parts"]],
+                         [(self.first, "paid"), (self.part, "paid"), (self.part, "ahead")])
+        self.assertFalse(plan["broken"])
+
+    def test_paying_part_of_a_coming_part_never_re_splits_it_asks_to_reschedule(self):
+        # Saged, 2026-11-28: pays 110 of 200 in parts of 20 → never 10,20,20,...: the desk is told on Today.
         extra = self.part // 2
         r = call(self.desk, "POST", self.url, {"amount": self.first + extra, "method": "cash"})
         self.assertEqual(r.status_code, 201, r.content)
         plan = r.json()["plan"]
-        rest = self.owed - self.first - extra
-        self.assertEqual([p["amount"] for p in plan["parts"]], [self.first, extra, *installments.split_evenly(rest, 2)])
-        self.assertEqual([p["state"] for p in plan["parts"]], ["paid", "paid", "ahead", "ahead"])
-        self.assertEqual([p["due_on"] for p in plan["parts"][2:]],
-                         [(self.day + dt.timedelta(days=7 * n)).isoformat() for n in (1, 2)])
-        self.assertEqual(plan["left"], rest)
-        self.assertEqual(sum(p["amount"] for p in plan["parts"]), self.owed)
+        self.assertEqual([p["amount"] for p in plan["parts"]], [self.first, self.part, self.part])
+        self.assertEqual([p["paid"] for p in plan["parts"]], [self.first, extra, 0])
+        self.assertTrue(plan["broken"])
+        self.assertEqual(plan["left"], self.owed - self.first - extra)
         # The payment is on the bill like any other.
         payments = call(self.desk, "GET", f"/api/v1/patients/{self.patient}/payments").json()["items"]
         self.assertEqual(payments[0]["amount"], self.first + extra)
+        # Today tells the desk, linking to the file.
+        html = self.desk.get("/").content.decode()
+        self.assertIn(f'href="/patients/{self.patient}#inst-title"', html)
+        # She sets the rest again: what was paid stays on its day, the new parts add up to what is left.
+        left = plan["left"]
+        week = (self.day + dt.timedelta(days=7)).isoformat()
+        put = f"/api/v1/patients/{self.patient}/installments"
+        self.assertEqual(call(self.desk, "PUT", put, {"parts": [{"due_on": week, "amount": left - 1}]}).status_code, 409)
+        r = call(self.desk, "PUT", put, {"parts": [{"due_on": week, "amount": left}]})
+        self.assertEqual(r.status_code, 200, r.content)
+        plan = r.json()["plan"]
+        self.assertEqual([(p["amount"], p["state"]) for p in plan["parts"]],
+                         [(self.first, "paid"), (extra, "paid"), (left, "ahead")])
+        self.assertFalse(plan["broken"])
+        self.assertEqual(plan["total"], self.owed)
+        self.assertNotIn(f'href="/patients/{self.patient}#inst-title"', self.desk.get("/").content.decode())
 
     def test_the_rules(self):
         r = call(self.desk, "POST", self.url, {"amount": self.owed + 100, "method": "cash"})
@@ -129,16 +152,13 @@ class InstallmentPaymentTests(M2TestCase):
         self.assertIn("data-inst-pay", html)
         self.assertIn('id="inst-pay-dialog"', html)
 
-    def test_respread_on_sageds_example(self):
-        # 2,000 EGP: 500 down (paid), then 500 today and two more; she pays 700 today.
+    def test_broken_only_for_a_coming_part_half_paid(self):
         day = dt.date(2026, 11, 22)
-        before = [{"due_on": day - dt.timedelta(days=30), "amount": 50000, "paid": 50000},
-                  {"due_on": day, "amount": 50000, "paid": 0},
-                  {"due_on": day + dt.timedelta(days=30), "amount": 50000, "paid": 0},
-                  {"due_on": day + dt.timedelta(days=60), "amount": 50000, "paid": 0}]
-        parts = installments.respread(before, 50000 + 70000, 200000, day)
-        self.assertEqual([a for _d, a in parts], [50000, 50000, 20000, 40000, 40000])
-        self.assertEqual(installments.split_evenly(100000, 3), [33400, 33400, 33200])
+        part = lambda delta, amount, paid: {"due_on": (day + dt.timedelta(days=delta)).isoformat(), "amount": amount, "paid": paid}
+        self.assertTrue(installments.broken([part(0, 2000, 2000), part(7, 2000, 1000)], day))
+        self.assertFalse(installments.broken([part(0, 2000, 1000), part(7, 2000, 0)], day))  # owing today, not broken
+        self.assertFalse(installments.broken([part(-7, 2000, 1000)], day))  # late and half paid
+        self.assertFalse(installments.broken([part(0, 2000, 2000), part(7, 2000, 2000), part(14, 2000, 0)], day))
 
 
 class VisitBillTests(M2TestCase):

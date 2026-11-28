@@ -315,15 +315,23 @@ def queue_context(ctx, day, today, data):
         just_out = decorate(followups.just_out(ctx, today))
         if just_out and perms["collect"]:
             # He comes out owing (Saged, 2026-11-27): the desk is told "take 1,200 from him" while he is still there.
+            from billing import installments
             from billing.selectors import balances, credits
 
             ids = [row["patient"]["id"] for row in just_out]
-            owed, held = balances(ctx, ids), credits(ctx, ids)
+            owed, held, plans = balances(ctx, ids), credits(ctx, ids), installments.by_patient(ctx, ids, today)
             for row in just_out:
+                pid = row["patient"]["id"]
+                plan = plans.get(pid) or {"ahead": 0, "broken": False}
                 # Less the credit he holds, as the booking box asks it (judge, 2026-11-27).
-                owes = max(0, owed.get(row["patient"]["id"], 0) - held.get(row["patient"]["id"], 0))
-                row["owes"] = _take_from_him(owes) if owes else ""
-                row["owes_amount"] = owes  # the card's "collect" fills its box with it (Saged, 2026-11-28)
+                owes = max(0, owed.get(pid, 0) - held.get(pid, 0))
+                # "Take from him" is what he owes now: installments not due yet are left out; he may pay up to all
+                # of it, the extra comes off his installments (Saged, 2026-11-28).
+                now = max(0, owes - plan["ahead"])
+                row["owes"] = _take_from_him(now) if now else ""
+                row["owes_amount"] = now  # the card's "collect" fills its box with it (Saged, 2026-11-28)
+                row["owes_max"] = owes
+                row["reschedule"] = plan["broken"]
     return {
         "just_out": just_out,
         "day": day, "today": today, "is_today": day == today, "groups": groups, "stats": stats,
@@ -621,18 +629,18 @@ def _patient_tags(ctx, patient_id):
 
 
 def _installments(ctx, patient_id):
-    """The running plan and the owner's defaults for a new one, for the desk with money (Saged, 2026-11-19)."""
+    """The running plan, for the desk with money (Saged, 2026-11-19); the desk sets each plan, no owner defaults
+    (Saged, 2026-11-28)."""
     if not (ctx.can("billing.collect") and ctx.can("money.view")):
         return None
     from billing import installments
-    from clinics import settings as clinic_settings
 
-    values = clinic_settings.effective(ctx.clinic.settings)
     plan = installments.read(ctx, patient_id)
     shown = plan["id"] if plan and plan["status"] == "active" else None
     return {"plan": plan, "earlier": installments.earlier(ctx, patient_id, skip=shown),
-            "defaults": {"down_percent": values["installment_down_percent"], "every": values["installment_every"],
-                         "count": values["installment_count"], "today": business_day(ctx.clinic).isoformat()},
+            # owed: the very sum the server checks the parts against (not the statement's balance, which takes
+            # off credit he holds), so the rows the dialog suggests always add up.
+            "defaults": {"today": business_day(ctx.clinic).isoformat(), "owed": installments.owed(ctx, patient_id)},
             "methods": _labels()["methods"]}
 
 
