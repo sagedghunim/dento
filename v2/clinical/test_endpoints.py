@@ -154,6 +154,7 @@ def snapshot(fixture):
             list(m.VisitNote.objects.filter(clinic_id=fixture.id).values_list("complaint", flat=True)),
             list(m.Tooth.objects.filter(clinic_id=fixture.id).values_list("surfaces", flat=True)),
             list(Appointment.objects.filter(clinic_id=fixture.id, consult_only=True).values_list("id", flat=True)),
+            list(m.Plan.objects.filter(clinic_id=fixture.id).order_by("id").values_list("title", flat=True)),
         )
 
 

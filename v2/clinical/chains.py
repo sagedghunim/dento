@@ -14,7 +14,7 @@ from django.utils.translation import gettext as _
 from core import sql
 from core.i18n import pick
 
-LIMIT = 300  # a patient's plan items read at once
+LIMIT = 60  # a patient's newest plans read at once (whole plans, never half of one)
 COLOURS = 6
 
 
@@ -33,8 +33,10 @@ def _rows(ctx, patient_id, where="", params=()):
           LEFT JOIN "scheduling_appointment" b ON b.clinic_id = i.clinic_id AND b.id = i.appointment_id
           LEFT JOIN "scheduling_appointment" a ON a.clinic_id = i.clinic_id AND a.id = i.visit_id
           LEFT JOIN "clinics_service" s ON s.clinic_id = a.clinic_id AND s.id = a.service_id
-         WHERE p.clinic_id = %s AND p.patient_id = %s AND i.status <> 'dropped'{where}
-         ORDER BY p.created_at, p.id, i.position LIMIT %s""", [ctx.clinic_id, patient_id, *params, LIMIT])
+         WHERE p.clinic_id = %s AND p.patient_id = %s AND i.status <> 'dropped'
+           AND p.id IN (SELECT n.id FROM "clinical_plan" n WHERE n.clinic_id = %s AND n.patient_id = %s
+                         ORDER BY n.id DESC LIMIT %s){where}
+         ORDER BY p.created_at, p.id, i.position""", [ctx.clinic_id, patient_id, ctx.clinic_id, patient_id, LIMIT, *params])
 
 
 def default_name(tooth, first):
@@ -58,13 +60,15 @@ def _build(rows):
         first = pick(origin["origin_name"] or "", origin["origin_name_en"] or "")
         sessions = [{"n": 1, "name": first, "visit": origin["visit_id"], "done": True, "item": None}]
         for i in items:
+            if not i["visit_id"]:
+                continue  # added from the chart: not a session of this chain
             sessions.append({
                 "n": len(sessions) + 1, "item": i["id"], "name": pick(i["name_ar"] or "", i["name_en"] or "") or i["label"],
                 "visit": i["booked_id"] or i["done_appointment_id"],
                 "done": i["status"] == "done" or i["booked_status"] == "done",
                 "booked": i["booked_id"] is not None, "bookable": i["status"] == "planned" and i["due_on"] is not None,
                 "due_on": i["due_on"].isoformat() if i["due_on"] else None, "service_id": i["service_id"]})
-        tooth = next((i["tooth"] for i in items if i["tooth"]), None)
+        tooth = next((i["tooth"] for i in items if i["tooth"] and i["visit_id"]), None)
         done = sum(1 for s in sessions if s["done"])
         plans.append({"id": plan_id, "title": items[0]["title"],
                       "name": items[0]["title"] or default_name(tooth, first or sessions[1]["name"]),

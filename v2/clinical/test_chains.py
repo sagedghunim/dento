@@ -110,11 +110,82 @@ class ChainTests(M2TestCase):
         self.assertEqual(r.status_code, 404)
 
 
+    def test_another_doctors_patient_has_no_plans_for_the_doctor(self):
+        from core.testing import new_patient
+
+        owner = self.a.client("owner")
+        theirs = self.book(new_patient=new_patient(full_name="Owner Patient", phone="01077777777")).json()["appointment"]
+        self.assertEqual(self.act(theirs["id"], "arrive", "booked").status_code, 200)
+        self.assertEqual(self.act(theirs["id"], "call", "waiting").status_code, 200)
+        r = call(owner, "POST", f"/api/v1/appointments/{theirs['id']}/follow-ups", {"items": [{"label": "متابعة", "days": 7}]})
+        self.assertEqual(r.status_code, 201, r.content)
+        patient = theirs["patient"]["id"]
+        with clinic_transaction(self.a.id, self.a.shard):
+            plan = Plan.objects.get(clinic_id=self.a.id, patient_id=patient).id
+        r = call(self.doc, "GET", f"/api/v1/patients/{patient}/open-plans")
+        self.assertTrue(r.status_code == 404 or r.json()["items"] == [], r.content)
+        self.assertEqual(call(self.doc, "POST", f"/api/v1/plans/{plan}/name", {"title": "x"}).status_code, 404)
+        self.assertEqual(len(call(self.desk, "GET", f"/api/v1/patients/{patient}/open-plans").json()["items"]), 1)
+
+    def test_an_item_from_the_chart_is_not_a_session_of_the_chain(self):
+        self.add(self.visit["id"], {"recipe_of": self.root_canal["id"], "tooth": 36})
+        [plan] = self.plans()
+        r = call(self.doc, "POST", f"/api/v1/plans/{plan}/items",
+                 {"items": [{"procedure_id": self.root_canal["id"], "tooth": 46}]})
+        self.assertEqual(r.status_code, 200, r.content)
+        [option] = self.open_plans()
+        self.assertEqual((option["n"], option["total"]), (2, 3))  # the tooth-46 item is not counted
+        self.assertIn("(36)", option["name"])
+
+
 class SplitMigrationTests(M2TestCase):
     def test_a_plan_splits_into_its_chains(self):
-        # (id, position, visit_id, appointment_id, done_appointment_id)
-        items = [(1, 1, 100, 200, None), (2, 2, 100, None, None),  # visit 100 added two; 1 was booked as 200
-                 (3, 3, 200, None, None),                           # visit 200 (a session of 1) added one: same chain
-                 (4, 4, 300, None, None),                           # another visit: another chain
-                 (5, 5, None, None, None)]                          # from the chart: stays where it was
+        # (id, position, visit_id, appointment_id, done_appointment_id, tooth)
+        items = [(1, 1, 100, 200, None, 36), (2, 2, 100, None, None, 36),  # visit 100 added two; 1 was booked as 200
+                 (3, 3, 200, None, None, 36),                              # visit 200 (a session of 1) added one: same chain
+                 (4, 4, 300, None, None, None),                            # another visit: another chain
+                 (5, 5, None, None, None, 36)]                             # from the chart: stays where it was
         self.assertEqual(split_groups(items), [[1, 2, 3], [4]])
+
+    def test_two_teeth_in_one_visit_are_two_chains(self):
+        items = [(1, 1, 100, None, None, 36), (2, 2, 100, None, None, 46), (3, 3, 100, None, None, None),
+                 (4, 4, 200, None, None, 46)]
+        self.assertEqual(split_groups(items), [[1, 3], [2], [4]])
+
+    def test_split_runs_on_the_database(self):
+        """The migration under forced row-level security: an old merged plan becomes its chains, the chart item
+        and the title stay on the old plan, nothing is lost."""
+        from types import SimpleNamespace
+
+        from django.db import connections
+
+        from core.testing import new_patient
+
+        split = importlib.import_module("clinical.migrations.0011_split_plans_into_chains").split
+        visit = self.in_room()
+        patient = visit["patient"]["id"]
+        rc = self.procedure("Root canal treatment, molar")
+        for tooth in (36, 46):
+            r = call(self.doc, "POST", f"/api/v1/appointments/{visit['id']}/follow-ups", {"recipe_of": rc["id"], "tooth": tooth})
+            self.assertEqual(r.status_code, 201, r.content)
+        with clinic_transaction(self.a.id, self.a.shard):
+            first, second = Plan.objects.filter(clinic_id=self.a.id, patient_id=patient).order_by("id").values_list("id", flat=True)
+            for item in PlanItem.objects.filter(clinic_id=self.a.id, plan_id=second):  # merge, as before chains
+                PlanItem.objects.filter(clinic_id=self.a.id, id=item.id).update(plan_id=first, position=item.position + 50)
+            with connections[self.a.shard].cursor() as cursor:
+                cursor.execute('DELETE FROM "clinical_plan" WHERE clinic_id = %s AND id = %s', [self.a.id, second])
+            Plan.objects.filter(clinic_id=self.a.id, id=first).update(title="قديمة")
+            chart = PlanItem.objects.filter(clinic_id=self.a.id, plan_id=first).first()
+            PlanItem.objects.create(clinic_id=self.a.id, plan_id=first, position=99, label="من الشارت", tooth=11,
+                                    price=chart.price, status="planned")
+            before = sorted(PlanItem.objects.filter(clinic_id=self.a.id, plan_id__in=Plan.objects.filter(clinic_id=self.a.id, patient_id=patient).values("id")).values_list("id", flat=True))
+        alias = self.a.shard
+        split(None, SimpleNamespace(connection=connections[alias]))
+        with clinic_transaction(self.a.id, self.a.shard):
+            plans = {p: sorted(PlanItem.objects.filter(clinic_id=self.a.id, plan_id=p).values_list("tooth", flat=True))
+                     for p in Plan.objects.filter(clinic_id=self.a.id, patient_id=patient).values_list("id", flat=True)}
+            after = sorted(PlanItem.objects.filter(clinic_id=self.a.id, plan_id__in=Plan.objects.filter(clinic_id=self.a.id, patient_id=patient).values("id")).values_list("id", flat=True))
+            self.assertEqual(Plan.objects.get(clinic_id=self.a.id, id=first).title, "قديمة")
+        self.assertEqual(before, after)
+        self.assertEqual(plans[first], [11])  # the chart item stays; both chains moved out
+        self.assertEqual(sorted(v for k, v in plans.items() if k != first), [[36, 36], [46, 46]])

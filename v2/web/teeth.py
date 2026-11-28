@@ -126,7 +126,9 @@ def chart_context(ctx, patient, visit=None):
     perms = _perms(ctx)
     patient_plans = plans(ctx, patient["id"])["items"]
     section_plans = [p for p in patient_plans if section_id is None or p["section_id"] == section_id]
-    open_plan = next((p for p in section_plans if p["unfinished"]), None)  # none open: "add to plan" starts one
+    # The chart adds to an open chart plan (no visit behind it), never into a treatment chain (one plan per
+    # treatment, Saged 2026-11-28); none open: "add to plan" starts one.
+    open_plan = next((p for p in section_plans if p["unfinished"] and not any(i["visit_id"] for i in p["items"])), None)
     procedures = _procedures(ctx, section_id) if perms["record"] else []
     names = {p["id"]: p["name"] for p in procedures}
     english = (get_language() or "ar")[:2] == "en"

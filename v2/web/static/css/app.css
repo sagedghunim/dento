@@ -1382,6 +1382,6 @@ button.chip-btn[aria-pressed="true"] { background: var(--teal-tint); border-colo
 .plan-tag[aria-pressed="true"] { background: var(--c); color: #fff; }
 .plan-tag.is-done { opacity: .55; }
 .plan-c1 { --c: #C27A0E; } .plan-c2 { --c: #2F6FB5; } .plan-c3 { --c: #7A4FB3; } .plan-c4 { --c: #B4483A; } .plan-c5 { --c: #5E7A1F; }
-.plan-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.plan-only-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
 .plan-rename { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex-basis: 100%; }
 .plan-rename input { flex: 1 1 200px; }

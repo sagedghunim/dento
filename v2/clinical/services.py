@@ -1317,9 +1317,12 @@ def add_plan_items(ctx, plan_id, items):
 
 def rename_plan(ctx, plan_id, title):
     """The plan's name (Saged, 2026-11-28): the doctor edits it; empty goes back to the made-up one."""
-    from scheduling.rules import patient_sql
+    from scheduling.rules import patient_sql, section_scope
 
     mine, params = patient_sql(ctx, "pl.clinic_id", "pl.patient_id")  # another doctor's patient's plan is 404
+    scope = section_scope(ctx)
+    if scope is not None:  # an assistant renames plans of their own sections only
+        mine, params = mine + " AND pl.section_id = ANY(%s::bigint[])", [*params, sorted(scope)]
     found = sql.row(ctx, f'UPDATE "clinical_plan" pl SET title = %s WHERE pl.clinic_id = %s AND pl.id = %s{mine} '
                          "RETURNING pl.patient_id", [title, ctx.clinic_id, plan_id, *params])
     if found is None:

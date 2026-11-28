@@ -475,9 +475,21 @@ export async function loadPlans(dialog, patientId, preferred = null, { skip = fa
   select.replaceChildren(select.options[0]);
   select.value = "";
   box.hidden = true;
+  const mine = box._seq = (box._seq || 0) + 1;
   if (!patientId || skip) return;
   const result = await get(`/api/v1/patients/${patientId}/open-plans`);
-  if (!isOk(result) || !result.data.items.length) return;
+  if (box._seq !== mine) return;  // the patient changed while this was loading
+  if (!isOk(result)) {
+    const option = document.createElement("option");
+    option.disabled = true;
+    option.value = "";
+    option.textContent = t("failed");
+    select.append(option);
+    option.selected = true;  // shown, but sends no plan
+    box.hidden = false;
+    return;
+  }
+  if (!result.data.items.length) return;
   for (const p of result.data.items) {
     const option = document.createElement("option");
     option.value = String(p.item_id);
@@ -487,7 +499,7 @@ export async function loadPlans(dialog, patientId, preferred = null, { skip = fa
     select.append(option);
   }
   const wanted = preferred && [...select.options].find((o) => o.value && o.dataset.visits.split(",").includes(String(preferred)));
-  select.value = (wanted || select.options[1]).value;
+  select.value = wanted ? wanted.value : "";  // the desk chooses (Saged: "وهي تختار"); only a visit's own plan is picked
   box.hidden = false;
 }
 

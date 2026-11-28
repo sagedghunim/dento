@@ -27,7 +27,7 @@
   <p class="card-sub">{% translate "Newest first, with the doctor's notes." %}</p>
   {# The open plans, and a tap on a plan (here or on a visit) shows only its visits (Saged, 2026-11-28). #}
   {% if chains %}<div class="plan-line" data-plan-line>{% for c in chains %}{% if c.open %}<button type="button" class="plan-tag plan-c{{ c.colour }}" data-plan-filter="{{ c.id }}" aria-pressed="false"><bdi dir="auto">{{ c.name }}</bdi> · {% blocktranslate with n=c.done|num total=c.total|num %}{{ n }} of {{ total }}{% endblocktranslate %}</button>{% endif %}{% endfor %}</div>
-  <div class="plan-bar" data-plan-only hidden>
+  <div class="plan-only-bar" data-plan-only hidden>
     <span>{% translate "Showing only:" %} <strong data-plan-only-name></strong></span>
     {% if perms.record %}<button type="button" class="btn ghost" data-plan-rename>{% translate "Change the name" %}</button>{% endif %}
     <button type="button" class="btn ghost" data-plan-all>{% translate "All visits" %}</button>

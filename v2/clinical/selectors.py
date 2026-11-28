@@ -330,7 +330,7 @@ def plans(ctx, patient_id, plan_id=None):
         for r in sql.dicts(ctx, """
             SELECT i.plan_id, i.id, i.position, i.procedure_id, coalesce(c.name_ar, i.label) AS name_ar,
                    coalesce(c.name_en, '') AS name_en, coalesce(c.unit, 'session') AS unit, i.label, i.tooth, i.area,
-                   i.price, i.status, i.done_appointment_id, i.due_on, i.appointment_id
+                   i.price, i.status, i.done_appointment_id, i.due_on, i.appointment_id, i.visit_id
               FROM "clinical_plan_item" i
               LEFT JOIN "clinical_procedure" c ON c.clinic_id = i.clinic_id AND c.id = i.procedure_id
              WHERE i.clinic_id = %s AND i.plan_id = ANY(%s::bigint[]) ORDER BY i.plan_id, i.position""",
