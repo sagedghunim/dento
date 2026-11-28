@@ -6,7 +6,7 @@
 // booking moves straight to the next one; "skip" passes one over. Each booking carries its follow-up's id, so the
 // server links the two in the one request, and a resend (the same key) or a second person can't book it twice.
 import { errorMessage, fetchText, get, isOk } from "./api.js";
-import { courseOf, courseService, feeSum, loadCourses, Submitter, wireFamilies, When, closeDialog, el, openDialog, openPrintTab, parseFragment, receiptUrl, wireClose } from "./dialogs.js";
+import { feeSum, loadPlans, planItemOf, planItemService, Submitter, wireFamilies, When, closeDialog, el, openDialog, openPrintTab, parseFragment, receiptUrl, wireClose } from "./dialogs.js";
 import { wirePicks } from "./picks.js";
 import { amountInput, clockParts, localDigits, moneyText, parsePiastres, phoneText } from "./numbers.js";
 import { initNewPatient } from "./newpatient.js";
@@ -187,15 +187,12 @@ export function initBook({ onBooked, defaults } = {}) {
     dialog.querySelector("[data-picked-meta]").replaceChildren(...patientMeta(p));
     // A plan's session keeps its own visit fee: nothing is proposed for it (Saged, 2026-11-22).
     planService();
-    loadCourses(dialog, p.id, continues, { propose: !plan }).then(() => {
-      if (patient !== p) return;
-      if (plan) planCourse(); else if (courseOf(dialog)) followCourse();
-    });
+    loadPlans(dialog, p.id, continues, { skip: Boolean(plan) }).then(() => { if (patient === p && planItemOf(dialog)) followCourse(); });
     quote();
   }
 
   function showFinder() {
-    loadCourses(dialog, null);
+    loadPlans(dialog, null);
     patient = null;
     picked.hidden = true;
     finder.hidden = false;
@@ -269,22 +266,16 @@ export function initBook({ onBooked, defaults } = {}) {
     showQty();
     return true;
   }
-  // A visit that goes on with a treatment takes that treatment's service; "A new treatment" goes back to the first.
+  // A plan session takes its procedure's service; "Not part of a plan" goes back to the first.
   // A plan's session is booked as its own procedure (Saged, 2026-11-28: "كاتب روت" yet it said Consultation).
   function planService() {
     const s = session();
     if (s && s.service && setService(s.service)) more.sync(s.service);
   }
-  // ...and goes on with that procedure's treatment when the patient has one open; otherwise a new treatment.
-  function planCourse() {
-    const s = session();
-    const select = dialog.querySelector('[name="continues_id"]');
-    if (!s || !s.service || !select) return;
-    const same = [...select.options].find((o) => o.value && Number(o.dataset.service) === s.service);
-    select.value = same ? same.value : "";
-  }
+  // The plan session this booking is: the follow-ups list's, or the one picked in "The plan" (Saged, 2026-11-28).
+  const planItem = () => (!patient ? null : plan ? session().id : planItemOf(dialog));
   function followCourse() {
-    const id = courseService(dialog);
+    const id = planItemService(dialog);
     if (!(id && setService(id))) { if (priceList) priceList.value = ""; families.reset(); pickFirstService(); }
     quote();
   }
@@ -347,7 +338,7 @@ export function initBook({ onBooked, defaults } = {}) {
       else pickFirstService();
       showQty(); quote();
     }
-    if (event.target.name === "continues_id") followCourse();
+    if (event.target.name === "plan_item") followCourse();
     if (event.target.name === "qty") quote();
     if (event.target.name === "collect" || event.target.name === "arrive" || event.target.name === "deposit") labels();
     if (event.target.name === "amount") field("amount").dataset.touched = "1";
@@ -365,8 +356,7 @@ export function initBook({ onBooked, defaults } = {}) {
     if (!doctor || !service || !day) { fee.textContent = ""; money.reset(); owed = 0; credit = 0; labels(); return; }
     let url = `/api/v1/appointments/quote?doctor=${doctor}&service=${service}&day=${encodeURIComponent(day)}`;
     if (patient) url += `&patient=${patient.id}`;
-    if (patient && courseOf(dialog)) url += "&continues=1";
-    if (plan && patient) url += `&follow_up=${session().id}`;  // a plan session's own visit price
+    if (planItem()) url += `&follow_up=${planItem()}`;  // a plan session's own visit price
     const extras = more.items();
     if (extras.length && !more.twice(service)) url += `&more=${extras.map((m) => `${m.service_id}:${m.qty}`).join(",")}`;
     const result = await get(url);
@@ -466,12 +456,11 @@ export function initBook({ onBooked, defaults } = {}) {
     if (qty() > 1) out.qty = qty();
     if (more.items().length) out.more = more.items();
     if (patient) out.patient_id = patient.id;
-    if (patient && courseOf(dialog)) out.continues_id = courseOf(dialog);
     else if (newBox && !newBox.hidden) out.new_patient = np.values();
     if (confirmOther) out.confirm_other_doctor = true;
     const slot = when.slot();
     if (slot) { out.starts_at = slot; if (when.isExtra()) out.extra = true; }
-    if (plan && patient) out.follow_up_id = session().id;
+    if (planItem()) out.follow_up_id = planItem();
     const today = isToday();
     out.arrive = Boolean(today && field("arrive") && field("arrive").checked);
     const collect = today && field("collect") && field("collect").checked && (lastFee !== 0 || money.owes());
@@ -578,7 +567,7 @@ export function initBook({ onBooked, defaults } = {}) {
                    continues: course = null } = {}) {
     continues = course;  // "Book the next visit" from a row: that visit's treatment goes on
     form.reset();
-    loadCourses(dialog, null);
+    loadPlans(dialog, null);
     submitter.reset();
     results.replaceChildren();
     searchStatus.textContent = "";

@@ -395,6 +395,7 @@ def walk_in_view(request, ctx, data):
         "confirm_other_doctor": validate.boolean(data, "confirm_other_doctor"), "qty": _qty(data),
         "more": _more(data),
         "continues_id": _optional_id(data, "continues_id"),
+        "follow_up_id": _optional_id(data, "follow_up_id"),  # the plan session this visit is (Saged, 2026-11-28)
     }
     appointment, version, ahead = services.walk_in(ctx, body)
     from billing import visibility
@@ -409,3 +410,13 @@ def courses_view(request, ctx, data, patient_id):
     """The patient's treatments a new visit can continue (Saged, 2026-11-22)."""
     return {"items": services.courses(ctx, validate.path_id(patient_id, rules.not_found("patient"))),
             "today": business_day(ctx.clinic).isoformat()}
+
+
+@api("GET", perm="appointments.book")
+def open_plans_view(request, ctx, data, patient_id):
+    """The next session of each open plan, for Book and Walk-in (Saged, 2026-11-28). None: nothing is shown."""
+    from clinical import chains
+
+    patient_id = validate.path_id(patient_id, rules.not_found("patient"))
+    services.check_patient(ctx, patient_id)
+    return {"items": chains.to_book(ctx, patient_id)}

@@ -29,6 +29,7 @@ urlpatterns = [
     path(v + "patients/<int:patient_id>/teeth/<int:tooth>/history", views.tooth_history_view),
     path(v + "patients/<int:patient_id>/plans", by_method(GET=views.plans_view, POST=views.plan_create_view)),
     path(v + "plans/<int:plan_id>/items", views.plan_items_view),
+    path(v + "plans/<int:plan_id>/name", views.plan_rename_view),
     path(v + "plan-items/<int:item_id>/status", views.plan_item_status_view),
     # Follow-ups: what comes next, and the desk's list
     path(v + "appointments/<int:appointment_id>/follow-ups", views.follow_ups_add_view),

@@ -3,7 +3,7 @@
 // /appointments/walk-in books today at the next turn, marked arrived, under one key until a definite answer.
 import { errorMessage, fetchText, get, isOk } from "./api.js";
 import { hideConflict, patientFrom, patientMeta, showConflict } from "./book.js";
-import { closeDialog, courseOf, courseService, feeSum, loadCourses, Submitter, wireFamilies, el, openDialog, parseFragment, wireClose } from "./dialogs.js";
+import { closeDialog, feeSum, loadPlans, planItemOf, planItemService, Submitter, wireFamilies, el, openDialog, parseFragment, wireClose } from "./dialogs.js";
 import { wirePicks } from "./picks.js";
 import { localDigits, moneyText, parsePiastres } from "./numbers.js";
 import { moneyBox } from "./credit.js";
@@ -51,12 +51,12 @@ export function initWalkIn({ onBooked } = {}) {
     who.dir = "auto";
     name.replaceChildren(who);
     dialog.querySelector("[data-picked-meta]").replaceChildren(...patientMeta(p));
-    loadCourses(dialog, p.id).then(() => { if (patient === p && courseOf(dialog)) followCourse(); });
+    loadPlans(dialog, p.id).then(() => { if (patient === p && planItemOf(dialog)) followCourse(); });
     quote();
   }
 
   function showFinder() {
-    loadCourses(dialog, null);
+    loadPlans(dialog, null);
     patient = null;
     picked.hidden = true;
     finder.hidden = false;
@@ -177,7 +177,7 @@ export function initWalkIn({ onBooked } = {}) {
 
   // A visit that goes on with a treatment takes that treatment's service (Saged, 2026-11-22).
   function followCourse() {
-    const id = courseService(dialog);
+    const id = planItemService(dialog);
     if (id) families.show(id); else families.reset();
     pickService(id || defaults.service_id);
     if (id && serviceId() !== id) pickService(defaults.service_id);
@@ -189,7 +189,7 @@ export function initWalkIn({ onBooked } = {}) {
     if (name === "doctor") { field("service").value = ""; filterServices(); showWorking(); quote(); }  // filterServices picks one
     if (name === "service") quote();
     if (name === "qty") quote();
-    if (name === "continues_id") followCourse();
+    if (name === "plan_item") followCourse();
     if (name === "amount") field("amount").dataset.touched = "1";
     if (name === "collect") { collectFields.hidden = !field("collect").checked; if (field("collect").checked) field("amount").focus(); }
   });
@@ -222,7 +222,7 @@ export function initWalkIn({ onBooked } = {}) {
     if (!doctor || !service) { fee.textContent = ""; lastFee = null; money.reset(); return; }
     let url = `/api/v1/appointments/quote?doctor=${doctor}&service=${service}&day=${encodeURIComponent(config().today)}`;
     if (patient) url += `&patient=${patient.id}`;
-    if (patient && courseOf(dialog)) url += "&continues=1";
+    if (patient && planItemOf(dialog)) url += `&follow_up=${planItemOf(dialog)}`;  // a plan session's own visit fee
     const extras = more.items();
     if (extras.length && !more.twice(service)) url += `&more=${extras.map((m) => `${m.service_id}:${m.qty}`).join(",")}`;
     const result = await get(url);
@@ -251,7 +251,7 @@ export function initWalkIn({ onBooked } = {}) {
   function body() {
     const out = {};
     if (patient) out.patient_id = patient.id;
-    if (patient && courseOf(dialog)) out.continues_id = courseOf(dialog);
+    if (patient && planItemOf(dialog)) out.follow_up_id = planItemOf(dialog);  // the plan session (Saged, 2026-11-28)
     else if (newBox && !newBox.hidden) out.new_patient = np.values();
     if (confirmOther) out.confirm_other_doctor = true;
     if (field("doctor").value) out.doctor_id = Number(field("doctor").value);
@@ -318,7 +318,7 @@ export function initWalkIn({ onBooked } = {}) {
     picked.hidden = true;
     finder.hidden = false;
     if (newBox) newBox.hidden = true;
-    loadCourses(dialog, null);
+    loadPlans(dialog, null);
     defaults = { doctor_id: null, service_id: null };
     field("doctor").value = doctorId ? String(doctorId) : "";
     if (field("doctor").value !== String(doctorId || "")) field("doctor").value = "";  // not working today

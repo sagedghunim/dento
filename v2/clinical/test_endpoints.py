@@ -71,6 +71,7 @@ def mutating(o):
                        {"items": [{"procedure_id": o.crown, "tooth": 15}]}, ["procedures.record"], None),
         "plan item status": ("POST", f"/api/v1/plan-items/{o.item}/status", {"status": "in_progress", "expected": "planned"},
                              {"status": "dropped", "expected": "planned"}, ["procedures.record"], None),
+        "plan name": ("POST", f"/api/v1/plans/{o.plan}/name", {"title": "a"}, {"title": "b"}, ["procedures.record"], None),
         "prescription": ("POST", "/api/v1/prescriptions", {"patient_id": p, "items": [{"medicine_id": o.medicine}],
                                                            "appointment_id": v},
                          {"patient_id": p, "items": [{"name": "x"}], "appointment_id": v}, ["prescriptions.write"], None),

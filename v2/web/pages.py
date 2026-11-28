@@ -574,9 +574,7 @@ def patient_page(request, ctx, patient_id):
     visits = patient_visits(ctx, patient.id, VISITS_PAGE, None)
     _with_notes(ctx, visits["items"])
     _with_bill(ctx, visits["items"])
-    started = {v["continues_id"] for v in visits["items"] if v["continues_id"]}  # treatments with more visits
-    for v in visits["items"]:
-        v["in_course"] = v["id"] in started
+    chains = _with_plans(ctx, patient.id, visits["items"])
     payments = patient_payments(ctx, patient.id, PAYMENTS_PAGE, None) if ctx.can("money.view") else None
     # Money paid over a bill, given back from the drawer (Saged, 2026-11-22): a link to the drawer's question.
     from billing.selectors import patient_credits
@@ -593,7 +591,8 @@ def patient_page(request, ctx, patient_id):
     return render(request, "web/patient.html", {
         "ctx": ctx, "nav_active": "patients", "patient": selectors.file_payload(patient, today),
         "visits": visits, "payments": payments, "credits": credits, "names": _doctor_names(ctx), "perms": _perms(ctx),
-        "summary": _visit_summary(ctx, patient.id), "plans": plans, "files": files,
+        "summary": _visit_summary(ctx, patient.id), "plans": plans, "files": files, "chains": chains,
+        "chains_names": {c["id"]: {"name": c["name"], "title": c["title"]} for c in chains},
         "statement": _statement(ctx, patient.id) if ctx.can("money.view") else None,
         "installments": _installments(ctx, patient.id),
         "patient_tags": _patient_tags(ctx, patient.id),
@@ -730,6 +729,17 @@ def _with_notes(ctx, items):
     return items
 
 
+def _with_plans(ctx, patient_id, items):
+    """Each visit's plan tag, "خطة ضرس 6 · 2 من 3" (Saged, 2026-11-28); returns the patient's plans as chains."""
+    from clinical import chains
+
+    found = chains.of_patient(ctx, patient_id)
+    tags = chains.visit_tags(found)
+    for v in items:
+        v["plan_tag"] = tags.get(v["id"])
+    return found
+
+
 def _more(request, ctx, patient_id, kind):
     from billing.selectors import patient_payments
     from scheduling.selectors import patient_visits
@@ -742,6 +752,7 @@ def _more(request, ctx, patient_id, kind):
         found = patient_visits(ctx, patient.id, VISITS_PAGE, paging.day_cursor(request))
         _with_notes(ctx, found["items"])
         _with_bill(ctx, found["items"])
+        _with_plans(ctx, patient.id, found["items"])
         template = "web/_visit_rows.html"
     else:
         found = patient_payments(ctx, patient.id, PAYMENTS_PAGE, paging.time_cursor(request))

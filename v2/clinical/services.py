@@ -1315,6 +1315,19 @@ def add_plan_items(ctx, plan_id, items):
     return plan_id
 
 
+def rename_plan(ctx, plan_id, title):
+    """The plan's name (Saged, 2026-11-28): the doctor edits it; empty goes back to the made-up one."""
+    from scheduling.rules import patient_sql
+
+    mine, params = patient_sql(ctx, "pl.clinic_id", "pl.patient_id")  # another doctor's patient's plan is 404
+    found = sql.row(ctx, f'UPDATE "clinical_plan" pl SET title = %s WHERE pl.clinic_id = %s AND pl.id = %s{mine} '
+                         "RETURNING pl.patient_id", [title, ctx.clinic_id, plan_id, *params])
+    if found is None:
+        raise not_found("plan")
+    log_file(ctx, "plan.rename", found[0], None, "plan", plan_id, title=title)
+    return plan_id
+
+
 def move_plan_item(ctx, item_id, status, expected):
     """planned -> in_progress, done or dropped; in_progress -> planned, done or dropped. One conditional UPDATE on the
     status the screen showed decides, so a double click takes effect once and a stale screen gets 409."""

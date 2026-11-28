@@ -5,9 +5,11 @@ from unittest import mock
 
 from django.core.management import call_command
 from django.test import override_settings
+from django.utils import timezone
 
 from accounts.models import User
-from clinics.models import Membership
+from clinics.models import Clinic, Membership
+from core.days import business_day
 from core.routing import clinic_transaction
 from core.testing import ShardTestCase, enable_totp
 from directory.models import DirectoryClinic
@@ -27,7 +29,11 @@ class SeedActivityTests(ShardTestCase):
         with clinic_transaction(entry.id, entry.shard):
             membership = Membership.objects.get(clinic_id=entry.id, user_id=owner.id)
         client = self.client_for(owner, entry, membership)
-        r = client.get("/overview?period=week")
+        # the seeded visits end yesterday: on a Saturday "this week" holds only today (Egypt's week starts then)
+        with clinic_transaction(entry.id, entry.shard):
+            today = business_day(Clinic.objects.get(id=entry.id), timezone.now())
+        period = "week" if today.weekday() != 5 else "month" if today.day != 1 else "today"
+        r = client.get(f"/overview?period={period}")
         self.assertEqual(r.status_code, 200)
         clinic = r.context["clinic"]
         self.assertGreater(clinic["visits"], 0)

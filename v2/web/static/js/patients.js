@@ -272,3 +272,41 @@ if (tagsDialog) {
     tagError.textContent = errorMessage(result, t("failed"));
   });
 }
+
+// --- Plans as chains (Saged, 2026-11-28): a tap on a plan shows only its visits; "All visits" shows them all ---
+
+const visitsCard = document.querySelector("[data-patient-visits]");
+const onlyBar = visitsCard && visitsCard.querySelector("[data-plan-only]");
+if (onlyBar) {
+  const list = visitsCard.querySelector('[data-rows="visits"]');
+  const names = JSON.parse(document.getElementById("plan-names").textContent || "{}");
+  const renameForm = onlyBar.querySelector("[data-plan-rename-form]");
+  const renamer = renameForm ? new Submitter(onlyBar, { label: t("plan_renamed") }) : null;
+  let only = "";
+  function apply() {
+    for (const row of list.querySelectorAll("[data-visit]")) row.hidden = Boolean(only) && row.dataset.plan !== only;
+    for (const tag of visitsCard.querySelectorAll("[data-plan-filter]")) tag.setAttribute("aria-pressed", String(tag.dataset.planFilter === only));
+    onlyBar.hidden = !only;
+    if (only) onlyBar.querySelector("[data-plan-only-name]").textContent = (names[only] || {}).name || "";
+    if (renameForm && !only) renameForm.hidden = true;
+  }
+  visitsCard.addEventListener("click", (event) => {
+    const tag = event.target.closest("[data-plan-filter]");
+    if (tag) { only = only === tag.dataset.planFilter ? "" : tag.dataset.planFilter; apply(); return; }
+    if (event.target.closest("[data-plan-all]")) { only = ""; apply(); return; }
+    if (renameForm && event.target.closest("[data-plan-rename]") && !renamer.holdsUnknown()) {
+      renamer.reset();
+      renameForm.elements.title.value = (names[only] || {}).title || (names[only] || {}).name || "";
+      renameForm.hidden = false;
+      renameForm.elements.title.focus();
+    }
+  });
+  if (renameForm) {
+    renameForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const result = await renamer.run("POST", `/api/v1/plans/${only}/name`, { title: renameForm.elements.title.value.trim() });
+      if (result && isOk(result)) window.location.reload();
+    });
+  }
+  new MutationObserver(apply).observe(list, { childList: true });  // "Load more" rows follow the filter
+}

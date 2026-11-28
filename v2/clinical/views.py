@@ -405,6 +405,14 @@ def plan_items_view(request, ctx, data, plan_id):
     return Result(_plan_answer(ctx, plan_id), target_type="plan", target_id=plan_id)
 
 
+@api("POST", perm="procedures.record", replay=_replay_plan)
+def plan_rename_view(request, ctx, data, plan_id):
+    """POST {title}: the plan's name; empty goes back to the made-up one (Saged, 2026-11-28)."""
+    plan_id = _id(plan_id, "plan")
+    services.rename_plan(ctx, plan_id, validate.text(data, "title", 200, required=False))
+    return Result(_plan_answer(ctx, plan_id), target_type="plan", target_id=plan_id)
+
+
 def _replay_plan_move(ctx, stored):
     return {**_plan_answer(ctx, stored["target_id"]), "changed": True}
 

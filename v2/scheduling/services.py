@@ -344,14 +344,19 @@ def _course(ctx, patient_id, continues):
     return root, (last or 0) + 1
 
 
-def courses(ctx, patient_id):
-    """The patient's treatments of the last year, latest first: the first visit, its service, the last number.
-    Only real treatments (Saged, 2026-11-28: a long list of "Continues: Consultation" made no sense): never a
-    consultation, a follow-up, an examination, an x-ray or a cleaning."""
+def check_patient(ctx, patient_id):
+    """404 for another place's patient, or another doctor's for a doctor."""
     mine, mine_params = rules.patient_sql(ctx, "p.clinic_id", "p.id")  # another place's or doctor's patient: 404
     if sql.row(ctx, f'SELECT 1 FROM "patients_patient" p WHERE p.clinic_id = %s AND p.id = %s{mine}',
                [ctx.clinic_id, patient_id, *mine_params]) is None:
         raise rules.not_found("patient")
+
+
+def courses(ctx, patient_id):
+    """The patient's treatments of the last year, latest first: the first visit, its service, the last number.
+    Only real treatments (Saged, 2026-11-28: a long list of "Continues: Consultation" made no sense): never a
+    consultation, a follow-up, an examination, an x-ray or a cleaning."""
+    check_patient(ctx, patient_id)
     own, own_params = rules.visit_sql(ctx, "a.doctor_id")
     rows = sql.rows(ctx, f"""
         SELECT c.root, c.last_no, c.last_day, r.day, s.name, s.name_en, s.id FROM (
@@ -948,6 +953,7 @@ def walk_in(ctx, request):
         "service_id": service_id, "day": today, "starts_at": None, "extra": False, "arrive": True, "walk_in": True,
         "source": "clinic", "note": request["note"], "payment": request["payment"], "qty": request.get("qty") or 1,
         "more": request.get("more"), "continues_id": request.get("continues_id"),
+        "follow_up_id": request.get("follow_up_id"),
         "confirm_other_doctor": request.get("confirm_other_doctor", False)})
     return appointment, version, waiting_ahead(ctx, appointment)
 

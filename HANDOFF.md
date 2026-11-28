@@ -5,66 +5,64 @@
 - Live at dento-jet.vercel.app (Neon). The laptop copy runs at 127.0.0.1:8002.
 
 ## State now
-- Live, commit 61b7727:
-  - Two owner switches: doctors see prices, and doctors can book. A doctor who may book gets the desk's Book dialog, with only themselves as the doctor. The old "اعمل خطة" form is gone.
-  - The just-out card shows for every doctor.
-  - An installment payment takes any amount up to what is left.
-  - Booking a follow-up session picks the planned procedure (Root canal), not Consultation.
-  - "This visit" lists only real treatments (never a consultation, x-ray or cleaning).
-  - "Later" works on rows with more than 12 sessions.
-  - The visit screen's finish button shows "جاري إنهاء الكشف…" and any error appears above it.
-- Not yet checked by Saged on the live site: the follow-up booking and "Later".
-- Owed: the panel review (three seniors, judge and chief judge) of the permission and settings changes.
+- Live (commit 61b7727), unchanged this session.
+- **Plans as chains: built and committed locally. NOT deployed, NOT reviewed, NOT seen by Saged.**
+  - Data:
+    - `followups.add` now joins the visit's own plan (`chains.plan_for_visit`). That is the plan this visit started or is a session of, for the same tooth.
+    - Otherwise it opens a new plan. It no longer adds to the patient's latest plan.
+    - Migration `clinical/0011_split_plans_into_chains` (data only) splits old plans into chains. Chart items with no visit stay in the plan they were in.
+  - Logic in `clinical/chains.py`:
+    - A plan's sessions are the visit that started it, then its items.
+    - The name is the title, else "خطة <tooth medical name>", else "خطة <first service>".
+    - A plan is open while a session is not done. It is done at 3 of 3, unless the doctor added sessions in the last session (they join the same plan).
+  - Patient file:
+    - Each visit gets a coloured tag "خطة … · 2 من 3"; a done plan's tag is faded.
+    - A line at the top lists the open plans.
+    - Tapping a tag shows only that plan's visits (visits with no plan hide). A bar then shows "كل الزيارات", plus "غيّر الاسم" for anyone with procedures.record.
+    - Renaming uses `POST /api/v1/plans/<id>/name`; an empty name goes back to the made-up one.
+  - Book and Walk-in:
+    - The old "This visit / Continues" box is gone. In its place: "الخطة" select (`plan_item`), filled from `GET /api/v1/patients/<id>/open-plans`.
+    - With no open plan, nothing shows.
+    - With open plans, the soonest is picked first. There is a "مش تبع خطة" option, and the service follows the session's procedure.
+    - The booking sends `follow_up_id` (walk-in now accepts it too). Booking from the follow-ups list keeps its own plan bar; the select is hidden there.
+  - Backend `continues_id` / `/courses` are kept but no longer used by the UI.
+  - New tests: `clinical/test_chains.py` (9 pass). Full-suite result: see the commit message / rerun.
+- Owed: the panel review (three seniors, judge, chief judge) of the earlier permission and settings changes, plus this plans change (it moves data).
 
 ## Decisions
-- Doctor switches live in the clinic settings (DOCTOR_SWITCHES) and are applied by `effective_codes(..., clinic_settings)`.
-- `team.codes_of(member, clinic_settings)`, because another place's member sits on another shard.
-- Plan items map to a booking service through `clinics_service.procedure_id`. Rows carry `data-service`; book.js uses `planService()` and `planCourse()`.
+- No schema change: the existing Plan/PlanItem rows carry chains. Plan.title is the editable name.
+- The pick-list widgets were not touched (Saged: never break scroll or filter).
+- The chart's "add to plan" still adds to the newest open plan of the section. That could be a chain plan: needs a decision later.
+- Strings were added with polib (no msgfmt on this machine); the .mo was compiled with `polib.save_as_mofile`.
 
 ## Key paths
-- Tests: `cd v2; export PATH=/c/work/pgsql/bin:$PATH PSYCOPG_IMPL=python; .venv/Scripts/python.exe manage.py test --noinput -v 1`
-  - The full run takes ~14 min. Never run two test runs at once.
+- `clinical/chains.py`, `clinical/migrations/0011_split_plans_into_chains.py`, `clinical/test_chains.py`
+- `web/static/js/dialogs.js` (`loadPlans`, `planItemOf`, `planItemService`), `book.js`, `walkin.js`, `patients.js` (filter and rename at the end)
+- `web/templates/web/_visit_rows.html`, `patient.html`, `_dialog_book.html`, `_dialog_walkin.html`; CSS `.plan-tag` at the end of `app.css`
+- Tests: `cd v2; export PATH=/c/work/pgsql/bin:$PATH PSYCOPG_IMPL=python; .venv/Scripts/python.exe manage.py test --noinput -v 1` (~14 min; never two runs at once)
 - Deploy: `deploy5.sh` in an old session's scratchpad. It archives main (commit first), migrates Neon, then runs `vercel --prod`.
-- Keep each file's line endings as in HEAD. CRLF files: scheduling/models.py, _dialog_walkin.html, clinics/team.py.
+- Keep each file's line endings as in HEAD (CRLF: scheduling/models.py, _dialog_walkin.html, clinics/team.py, patients.js and others). Edit through Python with `newline=''`.
 
 ## Next step
-- Build "plans as chains", after Saged's OK on the corrected design below (explain first). Memory: patient-file-treatment-chains.md and this-visit-box-confusing.md.
-  - **Key correction (Saged, angry):** a chain is one PLAN of DIFFERENT procedures, e.g. root canal → post and core → crown. It is not one procedure repeated.
-  - Patient file:
-    - Visits stay in date order.
-    - Each visit shows its own procedure, plus a coloured plan tag "خطة ضرس 6 · 2 من 3".
-    - Tapping the tag filters to that plan.
-    - A line at the top lists the open plans.
-    - The plan's name is made from its tooth or first procedure; the doctor can edit it.
-  - Booking and walk-in:
-    - With no plan, NOTHING about "continuation" shows.
-    - With a plan, show "الخطة: خطة ضرس 6 · الجلسة 2 من 3 (وتد)", choosable when there are several.
-    - Never break the pick lists (scroll and type-to-filter).
-  - His words: "لو مفيش بلان اصلا… ما يظهرش تاني دي تكملة للسيشن… لو كانت بلان… تظهر ان دي بلان فلان… ودي تكملة لايه… مش… تبوظ لي… السلايدر والفلتر".
+- Panel review of the plans change: the three seniors, the judge, then the chief judge. Give a short brief and `git show HEAD`. Fix what they find, check the screens on 127.0.0.1:8002 at 390px and 1280px (one screenshot each), deploy, then ask Saged to try it on dento-jet.
 
 ## Open questions (in Saged's order)
-1. **Finish button hang** ("زرار done with the visit دايما بيعلق… عند حمادة او احمد سامي… حتى السكرتارية"; the visit screen; "مفيش أي رد"). Not reproduced. Ask him for a screenshot of the message that now shows above the button. Memory: finish-button-never-silent.md.
-2. **Follow-ups section redesign** (Prescriptions → "المتابعات بعد كل إجراء" → the "زوّد متابعات" dialog). Memory: ready-followups-dialog.md.
-   - Remove:
-     - the "سعر الكشف في الجلسة دي" chips (من غير كشف / سعر الإعادة / كشف كامل);
-     - the empty "الجلسة" box;
-     - "بعد أنهي إجراء".
-   - New flow:
-     - pick the procedure (pick list with filter);
-     - a "أول إجراء" row: after how many days, plus a pick list for that session's procedure;
-     - "زوّد جلسة كمان" adds rows; each row's days count from the previous session, not from today;
-     - moving one date shifts the rest.
-   - Default data: every existing procedure gets a ready follow-up plan. Show him the list of defaults first.
-   - This must fit the chained-plan design above.
-3. **B:** patients who stopped midway, with a wa.me reminder button. **Then A:** send the treatment plan on WhatsApp. Explain each first; he said "khls kolo".
-4. **Patients page finances:** payments, what the patient owes, refunds. He says the page has many problems. Review the page, list the problems, then explain.
-5. **Phone navigation:** he can't reach Inventory on the phone (no menu or slider). Later he wants a phone preview he can try from the chat.
-6. **Inventory and suppliers:** remind him.
-7. **Before/after photos** in the patient file: remind him.
-8. **Alerts questions** (ask in plain words, never the word "مسودة"):
-   - Should "voided an expense" move to its own group "المصاريف"?
-   - Should an empty unsent supplier order delete itself?
-9. **Booking polish:**
-   - an inline "picked twice" hint;
-   - an aria-label on each row's ✕.
-10. **Desk money:** a no-show who prepaid the whole next fee. Should the part over the deposit go back as "مردود"? To confirm.
+1. **Chronic diseases + medicines** (new, 2026-11-28; memory chronic-diseases-and-medicines.md). His words: "في الكشف… حتة… الامراض المزمنة… عايز اقسمها بالنص واكتب المرض وفي النص التاني اكتب الدواء اللي هو بياخده المريض… الكلام ده يبقى في البيشنت".
+   - In the visit screen, each row has the disease on one side and the medicine the patient takes on the other, with pick lists, plus "زوّد مرض".
+   - Saved on the patient (shows in the file and in every visit).
+   - Today these are plain text fields `allergies` and `chronic_conditions`.
+   - The plan was sent to him; awaiting his OK and his answer on whether allergies stay one box.
+2. **Finish button hang** ("زرار done with the visit دايما بيعلق… عند حمادة او احمد سامي… حتى السكرتارية"; "مفيش أي رد"). Not reproduced. Ask him for a screenshot of the message that now shows above the button.
+3. **Follow-ups section redesign** (memory ready-followups-dialog.md).
+   - Remove the "سعر الكشف في الجلسة دي" chips, the empty "الجلسة" box, and "بعد أنهي إجراء".
+   - New flow: pick the procedure (filterable list), then an "أول إجراء" row (after N days + that session's procedure).
+   - "زوّد جلسة كمان" adds rows; each row's days count from the previous session; moving one date shifts the rest.
+   - Every procedure gets a ready default plan: show him the list first. It must fit the chains.
+4. **B:** patients who stopped midway, with a wa.me button. **Then A:** send the treatment plan on WhatsApp. Explain each first.
+5. **Patients page finances:** payments, owed, refunds ("many problems"). Review the page, list the problems, explain.
+6. **Phone navigation:** Inventory can't be reached on the phone. Later he wants a phone preview from the chat.
+7. **Inventory and suppliers:** remind him.
+8. **Before/after photos:** remind him.
+9. **Alerts questions** (plain words, never "مسودة"): should "voided an expense" go to its own group "المصاريف"? Should an empty unsent supplier order delete itself?
+10. **Booking polish:** an inline "picked twice" hint, and an aria-label on each row's ✕.
+11. **Desk money:** a no-show who prepaid the whole next fee. Does the part over the deposit go back as "مردود"? To confirm.

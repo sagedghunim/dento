@@ -149,8 +149,8 @@ def clean_items(items):
 
 def add(ctx, appointment_id, items=None, recipe_of=None, tooth=None):
     """Follow-ups from this visit: `items` [{procedure_id | label, days}], or the recipe of a procedure recorded in
-    it (`recipe_of`). Days count from the visit's day. They join the patient's plan in the visit's section (a plan is
-    opened when there is none). Returns the patient's id."""
+    it (`recipe_of`). Days count from the visit's day. They join this visit's plan (the one it started or is a session of,
+    for the same tooth), or open a new plan (chains.plan_for_visit). Returns the patient's id."""
     from . import services
 
     appointment = services._appointment(ctx, appointment_id)  # the member's sections, a doctor's own visits
@@ -192,9 +192,10 @@ def add(ctx, appointment_id, items=None, recipe_of=None, tooth=None):
                 raise ApiError("invalid", _("This procedure belongs to another section."),
                                fields={f"items.{index}.procedure_id": "section"})
             rows.append((procedure[0], "", item["days"], procedure[2], "none"))  # the list price, never the screen's
-    plan = sql.row(ctx, 'SELECT id FROM "clinical_plan" WHERE clinic_id = %s AND patient_id = %s AND section_id = %s '
-                        "ORDER BY created_at DESC, id DESC LIMIT 1 FOR NO KEY UPDATE",
-                   [ctx.clinic_id, appointment["patient_id"], appointment["section_id"]])
+    # One plan per treatment (Saged, 2026-11-28): this visit's own plan, or a new one, never the patient's latest.
+    from .chains import plan_for_visit
+
+    plan = plan_for_visit(ctx, appointment, tooth)
     now = timezone.now()
     if plan is None:
         plan = sql.row(ctx, 'INSERT INTO "clinical_plan" (clinic_id, patient_id, section_id, title, created_at, '

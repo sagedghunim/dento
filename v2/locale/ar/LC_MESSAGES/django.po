@@ -4212,14 +4212,8 @@ msgstr "قفل الخزنة"
 msgid "Closing the drawer ends the day: the next day starts now."
 msgstr "قفل الخزنة بيقفل اليوم، واليوم الجديد بيبدأ من دلوقتي."
 
-msgid "A new treatment"
-msgstr "علاج جديد"
-
 msgid "Continues: {service}, started {started} (this is visit {n})"
 msgstr "تكملة: {service}، بدأ {started} (دي الزيارة {n})"
-
-msgid "This visit"
-msgstr "الزيارة دي"
 
 msgid "Give it back to the patient"
 msgstr "رجّعها للمريض"
@@ -5871,3 +5865,35 @@ msgstr "الدكاترة يقدروا يحجزوا (بنفس شاشة حجز ا�
 
 msgid "Finishing the visit…"
 msgstr "جاري إنهاء الكشف…"
+
+#, python-format
+msgid "Plan: %(what)s"
+msgstr "خطة %(what)s"
+
+#, python-format
+msgid "%(n)s of %(total)s"
+msgstr "%(n)s من %(total)s"
+
+msgid "Showing only:"
+msgstr "معروض بس:"
+
+msgid "Change the name"
+msgstr "غيّر الاسم"
+
+msgid "All visits"
+msgstr "كل الزيارات"
+
+msgid "The plan's name"
+msgstr "اسم الخطة"
+
+msgid "Plan name saved"
+msgstr "اتحفظ اسم الخطة"
+
+msgid "{name} · session {n} of {total} ({step})"
+msgstr "{name} · الجلسة {n} من {total} ({step})"
+
+msgid "Not part of a plan"
+msgstr "مش تبع خطة"
+
+msgid "The plan"
+msgstr "الخطة"
