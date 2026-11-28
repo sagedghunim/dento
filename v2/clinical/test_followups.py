@@ -360,8 +360,10 @@ class PhaseBTests(M2TestCase):
         self.assertIn("خد منه", self.strip())
         self.assertIn("fu-owes", self.strip())
         self.assertNotIn("&lt;", self.strip())  # the amount is HTML, never shown as text (Saged's phone, 2026-11-27)
+        self.assertIn("data-fu-collect", self.strip())  # and taken right there (Saged, 2026-11-28)
         # A doctor never sees money (memory: employed doctor sees no money).
         self.assertNotIn("fu-owes", self.strip(self.doc))
+        self.assertNotIn("data-fu-collect", self.strip(self.doc))
 
     def test_a_finished_visit_with_unbooked_follow_ups_shows_on_today_until_booked_or_put_off(self):
         self.assertEqual(self.strip(), "")  # still with the doctor

@@ -1,0 +1,101 @@
+""""Collect" on the just-out card (Saged, 2026-11-28): the card says "take 500 from him"; the desk takes any amount up
+to that right there. It pays his unpaid bills oldest first; more than he owes is refused; a doctor without money
+cannot collect."""
+
+import datetime as dt
+import uuid
+
+from django.db.models import F
+
+from core.routing import clinic_transaction
+from core.testing import call
+from scheduling.testing import today
+
+from clinical.testing import M2TestCase
+
+
+class BalancePayTests(M2TestCase):
+    def setUp(self):
+        super().setUp()
+        self.visit = self.in_room()
+        exam = self.procedure("Full examination")
+        self.assertEqual(call(self.doc, "POST", f"/api/v1/appointments/{self.visit['id']}/procedures",
+                              {"procedure_id": exam["id"]}).status_code, 201)
+        self.patient = self.visit["patient"]["id"]
+        self.url = f"/api/v1/patients/{self.patient}/balance/payments"
+        self.owed = call(self.desk, "GET", f"/api/v1/appointments/{self.visit['id']}").json()["appointment"]["due"]
+        self.assertGreater(self.owed, 0)
+
+    def due(self):
+        return call(self.desk, "GET", f"/api/v1/appointments/{self.visit['id']}").json()["appointment"]["due"]
+
+    def test_part_of_it_then_the_rest(self):
+        r = call(self.desk, "POST", self.url, {"amount": 100, "method": "cash"})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["owes"], self.owed - 100)
+        self.assertEqual(self.due(), self.owed - 100)
+        r = call(self.desk, "POST", self.url, {"amount": self.owed - 100, "method": "cash"})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["owes"], 0)
+        self.assertEqual(self.due(), 0)
+
+    def test_more_than_he_owes_is_refused_and_nothing_is_taken(self):
+        r = call(self.desk, "POST", self.url, {"amount": self.owed + 1, "method": "cash"})
+        self.assertEqual(r.status_code, 409, r.content)
+        self.assertEqual(r.json()["error"]["code"], "over_balance")
+        self.assertEqual(self.due(), self.owed)
+
+    def test_a_doctor_without_money_cannot_collect(self):
+        r = call(self.doc, "POST", self.url, {"amount": 100, "method": "cash"})
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertEqual(self.due(), self.owed)
+
+    def test_an_unknown_patient_is_not_found(self):
+        r = call(self.desk, "POST", "/api/v1/patients/999999/balance/payments", {"amount": 100, "method": "cash"})
+        self.assertEqual(r.status_code, 404, r.content)
+
+    def test_the_same_request_twice_takes_the_money_once(self):
+        key = str(uuid.uuid4())
+        first = call(self.desk, "POST", self.url, {"amount": 100, "method": "cash"}, key=key)
+        again = call(self.desk, "POST", self.url, {"amount": 100, "method": "cash"}, key=key)
+        self.assertEqual((first.status_code, again.status_code), (201, 201), again.content)
+        self.assertEqual(again.json()["owes"], self.owed - 100)
+        self.assertEqual(self.due(), self.owed - 100)
+
+    def test_paying_off_a_running_installment_plan_closes_it(self):
+        self.sees_money()
+        plans = f"/api/v1/patients/{self.patient}/installments"
+        r = call(self.desk, "POST", plans, {"every": "week", "amount": 10000, "down": 0})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(call(self.desk, "POST", self.url, {"amount": self.owed, "method": "cash"}).status_code, 201)
+        self.assertEqual(call(self.desk, "GET", plans).json()["plan"]["status"], "done")
+
+    def ahead_bill(self):
+        """A visit booked for next week with its bill made: its fee is not owed yet (visit still ahead)."""
+        day = today(self.a) + dt.timedelta(days=7)
+        r = self.book(patient_id=self.patient, doctor_id=self.a.membership("doctor").id, day=day.isoformat(),
+                      starts_at=self.slot_iso(self.a, day, "10:00"))
+        ahead = r.json()["appointment"]["id"]
+        made = call(self.desk, "POST", f"/api/v1/appointments/{ahead}/invoice")
+        self.assertIn(made.status_code, (200, 201), made.content)
+        return ahead, made.json()["invoice"]["id"]
+
+    def test_a_visit_still_ahead_is_never_counted_nor_paid(self):
+        ahead, _bill = self.ahead_bill()
+        fee = call(self.desk, "GET", f"/api/v1/appointments/{ahead}").json()["appointment"]["due"]
+        self.assertGreater(fee, 0)
+        self.assertEqual(call(self.desk, "POST", self.url, {"amount": self.owed + 1, "method": "cash"}).status_code, 409)
+        r = call(self.desk, "POST", self.url, {"amount": self.owed, "method": "cash"})
+        self.assertEqual((r.status_code, r.json()["owes"]), (201, 0), r.content)
+        self.assertEqual(call(self.desk, "GET", f"/api/v1/appointments/{ahead}").json()["appointment"]["due"], fee)
+
+    def test_the_credit_he_holds_comes_off_what_may_be_taken(self):
+        from billing.models import Invoice
+
+        _ahead, bill = self.ahead_bill()
+        credit = 50
+        with clinic_transaction(self.a.id, self.a.shard):
+            Invoice.objects.filter(clinic_id=self.a.id, id=bill).update(paid=F("total") + credit)
+        self.assertEqual(call(self.desk, "POST", self.url, {"amount": self.owed - credit + 1, "method": "cash"}).status_code, 409)
+        r = call(self.desk, "POST", self.url, {"amount": self.owed - credit, "method": "cash"})
+        self.assertEqual((r.status_code, r.json()["owes"]), (201, 0), r.content)

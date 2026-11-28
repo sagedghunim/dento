@@ -62,6 +62,7 @@
 <div data-slot="money">{% include "web/_money.html" %}</div>
 
 {% include "web/_dialogs.html" %}
+{% if is_today and perms.collect %}{% include "web/_dialog_collect.html" %}{% endif %}
 {% if is_today and perms.book and perms.queue %}{% include "web/_dialog_walkin.html" %}{% endif %}
 {{ config|json_script:"clinic-config" }}
 {% if just_finished %}{{ just_finished|json_script:"just-finished" }}{% endif %}

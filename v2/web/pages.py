@@ -323,6 +323,7 @@ def queue_context(ctx, day, today, data):
                 # Less the credit he holds, as the booking box asks it (judge, 2026-11-27).
                 owes = max(0, owed.get(row["patient"]["id"], 0) - held.get(row["patient"]["id"], 0))
                 row["owes"] = _take_from_him(owes) if owes else ""
+                row["owes_amount"] = owes  # the card's "collect" fills its box with it (Saged, 2026-11-28)
     return {
         "just_out": just_out,
         "day": day, "today": today, "is_today": day == today, "groups": groups, "stats": stats,

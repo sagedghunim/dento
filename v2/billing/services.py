@@ -894,6 +894,35 @@ def collect_earlier(ctx, invoices, appointment_id, amount, method, deltas, today
     return payments
 
 
+def collect_balance(ctx, patient_id, amount, method):
+    """POST patients/{id}/balance/payments (Saged, 2026-11-28): "take 500 from him" on the just-out card, taken there.
+
+    What may be taken is what the card says he owes: his unpaid bills less the credit he holds, leaving out the bills
+    of visits still ahead (billing.selectors.balances). It pays those bills oldest first, any amount up to that.
+    Returns (payments, what he still owes)."""
+    from .installments import close_if_paid
+
+    if sql.row(ctx, 'SELECT id FROM "patients_patient" WHERE clinic_id = %s AND id = %s FOR NO KEY UPDATE',
+               [ctx.clinic_id, patient_id]) is None:
+        raise ApiError("not_found", _("This patient wasn't found."), 404)
+    # Bills that owe and bills that hold credit, all locked in id order as booking locks them (database review).
+    bills = patient_money(ctx, patient_id)
+    owing = owing_bills(bills)
+    owes = sum(b["total"] - b["paid"] for b in owing) - sum(credit_of(b) for b in bills)
+    if amount > owes:
+        raise ApiError("over_balance", _("The amount is more than what is owed."), 409, fields={"amount": "over_balance"})
+    deltas = Deltas()
+    payments = collect_earlier(ctx, owing, 0, amount, method, deltas, business_day(ctx.clinic))
+    deltas.write_doctors(ctx)
+    deltas.write_clinics(ctx)
+    # A running installment plan this pays off is done, so a new one can start (backend review).
+    plan = sql.row(ctx, 'SELECT id FROM "billing_installment_plan" WHERE clinic_id = %s AND patient_id = %s '
+                        "AND status = 'active'", [ctx.clinic_id, patient_id])
+    if plan is not None:
+        close_if_paid(ctx, plan[0])
+    return payments, owes - amount
+
+
 # --- Old debt and credit at booking (Saged, 2026-11-24) -------------------------------------------------------
 # A payment taken with a booking (or a walk-in) pays the new visit's fee first, then the patient's older unpaid bills,
 # oldest first. More than that is refused, never kept as credit (Saged, 2026-11-27). Credit the patient already

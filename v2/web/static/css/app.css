@@ -1121,7 +1121,7 @@ progress.fin-bar::-moz-progress-bar { background: var(--teal); border-radius: 99
 .fu-items li { display: flex; gap: 10px; justify-content: space-between; overflow-wrap: anywhere; }
 .fu-none { margin: 0; }
 .fu-day { white-space: nowrap; font-weight: 700; }
-.fu-owes { margin: .25rem 0; font-weight: 700; color: var(--red, #b3261e); }
+.fu-owes { margin: .25rem 0; font-weight: 700; color: var(--red, #b3261e); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fu-late, .plan-late { color: var(--red, #b3261e); font-weight: 700; }
 .just-out { margin-block-end: 16px; border-inline-start: 4px solid var(--amber); }
 .recipe-list li > span { min-width: 0; }

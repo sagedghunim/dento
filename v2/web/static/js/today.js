@@ -3,8 +3,8 @@
 import { errorMessage, fetchText, isOk, membership, pendingList, save } from "./api.js";
 import { initBook } from "./book.js";
 import { later, openPlan } from "./fu.js";
-import { parseFragment, receiptUrl } from "./dialogs.js";
-import { clockParts, localDigits } from "./numbers.js";
+import { Submitter, openDialog, parseFragment, receiptUrl, wireClose } from "./dialogs.js";
+import { amountInput, clockParts, localDigits, moneyText, parsePiastres } from "./numbers.js";
 import { initPay } from "./pay.js";
 import { alertMessage, renderPending, toast } from "./shell.js";
 import { t } from "./strings.js";
@@ -642,8 +642,67 @@ if (strip) {
     const opener = event.target.closest("[data-fu-book]");
     if (opener && book) openPlan(book, row, opener);
     if (event.target.closest("[data-fu-later]") && await later(row, true)) { row.hidden = true; changed(); }
+    const collector = event.target.closest("[data-fu-collect]");
+    if (collector && collect) collect.open(row, collector);
   });
 }
+
+// "Collect" on the just-out card (Saged, 2026-11-28): "take 500 from him", taken right there, any amount up to it.
+// The server pays his bills oldest first; the card then shows what is left, or no money line at all.
+const collect = (() => {
+  const dialog = document.getElementById("collect-dialog");
+  if (!dialog) return null;
+  const form = dialog.querySelector("form");
+  const amount = form.elements.namedItem("amount");
+  const submitter = new Submitter(dialog, { label: t("payment") });
+  let who = null;  // {id, name, owes}
+  wireClose(dialog);
+  function show() {
+    dialog.querySelector("[data-owes-text]").textContent = t("owes", { amount: moneyText(who.owes) });
+    amount.value = who.owes > 0 ? amountInput(who.owes) : "";
+  }
+  // Another desk took some of it meanwhile (409): the strip is fetched again and the box shows what is left now.
+  function refill() {
+    const seen = new MutationObserver(() => {
+      seen.disconnect();
+      const button = strip.querySelector(`[data-fu][data-id="${who.id}"] [data-fu-collect]`);
+      who.owes = button ? Number(button.dataset.owes) || 0 : 0;
+      show();
+    });
+    seen.observe(strip, { childList: true, subtree: true });
+    changed();
+  }
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    let body = submitter.unknown ? submitter.unknown.body : null;
+    if (!body) {
+      const piastres = parsePiastres(amount.value);
+      if (!piastres || piastres <= 0) { submitter.say(t("bad_amount")); amount.focus(); return; }
+      if (piastres > who.owes) { submitter.say(t("owes", { amount: moneyText(who.owes) })); amount.focus(); return; }
+      body = { amount: piastres, method: form.elements.namedItem("method").value };
+    }
+    const result = await submitter.run("POST", `/api/v1/patients/${who.id}/balance/payments`, body, `${t("payment")} · ${who.name}`);
+    if (!result) return;
+    if (!isOk(result)) { if (result.status === 409) refill(); return; }
+    // Focus goes to the same card's Book, the next step (patchStrip keeps focus that is inside the strip).
+    const next = strip.querySelector(`[data-fu][data-id="${who.id}"] [data-fu-book]`);
+    dialog.close();
+    if (next) next.focus();
+    toast(t("collected", { amount: moneyText(body.amount), name: who.name }));
+    changed();
+  });
+  return {
+    open(row, opener) {
+      if (submitter.holdsUnknown()) { openDialog(dialog, opener); return; }
+      who = { id: row.dataset.id, name: row.dataset.name, owes: Number(opener.dataset.owes) || 0 };
+      form.reset();
+      submitter.reset();
+      dialog.querySelector("[data-name]").textContent = who.name;
+      show();
+      openDialog(dialog, opener);
+    },
+  };
+})();
 
 // --- the Book and Walk-in buttons at the top ---
 

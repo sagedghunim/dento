@@ -421,6 +421,24 @@ def installments_pay_view(request, ctx, data, patient_id):
                   target_id=patient_id)
 
 
+def _owes_now(ctx, patient_id):
+    """What the just-out card says he owes: unpaid bills (visits ahead left out) less the credit he holds."""
+    owed = selectors.balances(ctx, [patient_id]).get(patient_id, 0)
+    return max(0, owed - selectors.credits(ctx, [patient_id]).get(patient_id, 0))
+
+
+@api("POST", perm=("billing.collect", "money.view"),
+     replay=lambda ctx, stored: {"owes": _owes_now(ctx, stored["target_id"])})
+def balance_pay_view(request, ctx, data, patient_id):
+    """{amount, method}: "take 500 from him" collected on the just-out card (Saged, 2026-11-28), oldest bill first.
+    Answers {owes}: what he still owes after it."""
+    amount = parse_money(data.get("amount"), "amount", low=1)
+    method = validate.choice(data, "method", METHODS)
+    payments, owes = services.collect_balance(ctx, patient_id, amount, method)
+    return Result({"owes": owes, "payments": [p["id"] for p in payments]}, status=201, target_type="patient",
+                  target_id=patient_id)
+
+
 @api("DELETE", perm=("billing.collect", "money.view"), replay=_installment_answer)
 def installments_cancel_view(request, ctx, data, patient_id):
     from . import installments
