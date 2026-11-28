@@ -26,7 +26,8 @@
     - With open plans, the soonest is picked first. There is a "مش تبع خطة" option, and the service follows the session's procedure.
     - The booking sends `follow_up_id` (walk-in now accepts it too). Booking from the follow-ups list keeps its own plan bar; the select is hidden there.
   - Backend `continues_id` / `/courses` are kept but no longer used by the UI.
-  - New tests: `clinical/test_chains.py` (9 pass). Full-suite result: see the commit message / rerun.
+  - New tests: `clinical/test_chains.py` (9 pass). Full suite: 934 tests, 4 failed (route lists, unused strings, a seed test that failed on Saturdays). All 4 fixed and re-run green (commit eed9d40).
+  - Known edge: the seed overview test still fails on a Saturday that is the 1st of the month (test-only).
 - Owed: the panel review (three seniors, judge, chief judge) of the earlier permission and settings changes, plus this plans change (it moves data).
 
 ## Decisions
