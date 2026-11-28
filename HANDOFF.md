@@ -49,10 +49,12 @@
 
 ## Open questions (in Saged's order)
 1. **Chronic diseases + medicines** (new, 2026-11-28; memory chronic-diseases-and-medicines.md). His words: "في الكشف… حتة… الامراض المزمنة… عايز اقسمها بالنص واكتب المرض وفي النص التاني اكتب الدواء اللي هو بياخده المريض… الكلام ده يبقى في البيشنت".
-   - In the visit screen, each row has the disease on one side and the medicine the patient takes on the other, with pick lists, plus "زوّد مرض".
-   - Saved on the patient (shows in the file and in every visit).
-   - Today these are plain text fields `allergies` and `chronic_conditions`.
-   - The plan was sent to him; awaiting his OK and his answer on whether allergies stay one box.
+   - **APPROVED 2026-11-28.** In the visit screen, each row has the disease on one side and the medicine the patient takes on the other, plus "زوّد مرض".
+   - **NO pick list at all** ("مش عايز يبقى فيه قايمة اصلا… الدكتور هو اللي يكتب"): plain boxes the doctor types into. An exception to pick-lists-everywhere.
+   - **Allergies stay one box** as today.
+   - Saved on the patient. On every later visit (2nd, 3rd, 4th, 5th…), all three (allergies, disease, medicine) fill themselves in from the patient's record, and the doctor edits them if needed.
+   - Today these are plain text fields `allergies` and `chronic_conditions` (1000 chars). Rows need a new structure (e.g. a JSON list on the patient), and old `chronic_conditions` text must carry over.
+   - Build in its own session, after the plans review and deploy (or before, if Saged prefers).
 2. **Finish button hang** ("زرار done with the visit دايما بيعلق… عند حمادة او احمد سامي… حتى السكرتارية"; "مفيش أي رد"). Not reproduced. Ask him for a screenshot of the message that now shows above the button.
 3. **Follow-ups section redesign** (memory ready-followups-dialog.md).
    - Remove the "سعر الكشف في الجلسة دي" chips, the empty "الجلسة" box, and "بعد أنهي إجراء".
