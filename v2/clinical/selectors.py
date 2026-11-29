@@ -9,6 +9,7 @@ from billing import visibility
 from core import paging, sql
 from core.i18n import pick
 from core.days import local_iso, zone
+from core.text import sounds_like
 
 from . import services
 from .models import TEETH
@@ -39,8 +40,9 @@ def medicines(ctx, section_id=None, query="", include_inactive=False):
                          "ORDER BY section_id, sort, name, id LIMIT %s", [ctx.clinic_id, *params, LIST_LIMIT])
     items = [services.medicine_row(r) for r in rows]
     if query:
-        needle = query.casefold()
-        items = [m for m in items if needle in m["name"].casefold() or needle in m["generic"].casefold()]
+        needle = query.casefold()  # or in the other alphabet (Saged, 2026-11-29)
+        items = [m for m in items if needle in m["name"].casefold() or needle in m["generic"].casefold()
+                 or sounds_like(query, m["name"]) or sounds_like(query, m["generic"])]
     return {"items": items}
 
 

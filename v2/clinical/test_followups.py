@@ -15,10 +15,10 @@ from scheduling.testing import today
 class RecipeTests(M2TestCase):
     def test_the_catalogue_ships_the_standard_recipes(self):
         dental = {p["name_en"]: p["follow_up"] for p in SPECIALTIES["dental"]["procedures"]}
-        self.assertEqual([s["days"] for s in dental["Root canal treatment, molar"]], [7, 14])  # three sessions, weekly
-        self.assertEqual([s["days"] for s in dental["In-office laser whitening"]], [2, 7])
+        self.assertEqual([s["days"] for s in dental["Root canal treatment, molar"]], [7, 14, 28])  # 3 sessions, then the crown
+        self.assertEqual([s["days"] for s in dental["In-office laser whitening"]], [14])
         self.assertEqual([s["days"] for s in dental["Monthly orthodontic adjustment"]], [30])
-        self.assertEqual([s["days"] for s in dental["Implant fixture"]], [7, 90])
+        self.assertEqual([s["days"] for s in dental["Implant fixture"]], [7, 90, 104])  # wound, uncovering, crown
         self.assertEqual([s["days"] for s in dental["Simple extraction"]], [7])
         for code in ("pediatrics", "dermatology"):
             self.assertTrue(any(p["follow_up"] for p in SPECIALTIES[code]["procedures"]), code)
@@ -29,7 +29,7 @@ class RecipeTests(M2TestCase):
 
     def test_a_copied_section_has_the_recipes_and_the_clinic_edits_or_turns_them_off(self):
         root_canal = self.procedure("Root canal treatment, molar")
-        self.assertEqual([s["days"] for s in root_canal["follow_up"]], [7, 14])
+        self.assertEqual([s["days"] for s in root_canal["follow_up"]], [7, 14, 28])
         owner = self.a.client("owner")
         url = f"/api/v1/procedures/{root_canal['id']}"
         r = call(owner, "PATCH", url, {"changes": {"follow_up": [{"days": 21, "label": "جلسة تانية"}, {"days": 10, "label": "أولى"}]}})
@@ -63,6 +63,51 @@ class RecipeTests(M2TestCase):
                          .values_list("name_en", "follow_up"))
         self.assertEqual([s["days"] for s in found["Simple extraction"]], [7])
         self.assertEqual(found["Implant fixture"], keep)
+
+    def test_every_dental_procedure_with_a_ready_plan_passes_the_recipe_rules(self):
+        # Saged, 2026-11-29: a ready plan for every procedure; each one is a recipe the settings screen would accept.
+        from clinical.followups import clean_recipe
+
+        dental = SPECIALTIES["dental"]["procedures"]
+        self.assertGreaterEqual(sum(1 for p in dental if p["follow_up"]), 80)
+        for p in dental:
+            if p["follow_up"]:
+                cleaned = clean_recipe(p["follow_up"])
+                self.assertEqual([s["days"] for s in cleaned], [s["days"] for s in p["follow_up"]], p["name_en"])
+        by_name = {p["name_en"]: p["follow_up"] for p in dental}
+        self.assertEqual([s["label"] for s in by_name["Complete denture, per arch"]],
+                         ["طبعة نهائية", "تسجيل العضة", "تجربة الطقم", "تسليم الطقم", "ضبط طقم"])
+        self.assertEqual([s["days"] for s in by_name["Botox"]], [14, 120])
+
+    def test_the_ready_plans_migration_keeps_what_a_clinic_changed_or_turned_off(self):
+        import importlib
+
+        from django.db import connections
+
+        migration = importlib.import_module("clinical.migrations.0012_ready_follow_ups")
+        old = migration.OLD
+        keep = [{"days": 3, "label": "خاص بالعيادة", "label_en": ""}]
+        names = {"Root canal treatment, molar": old["علاج عصب ضرس (3 قنوات أو أكثر)"],  # untouched old one
+                 "Scaling and polishing": [],         # had a ready plan, the clinic turned it off
+                 "Implant fixture": keep,              # the clinic's own
+                 "Botox": [],                          # had none before
+                 "Zirconia crown": keep}               # had none, the clinic added its own
+        with clinic_transaction(self.a.id, self.a.shard):
+            for name, recipe in names.items():
+                Procedure.objects.filter(clinic_id=self.a.id, name_en=name).update(follow_up=recipe)
+
+        class Editor:
+            connection = connections[self.a.shard]
+
+        migration.refresh_recipes(None, Editor)
+        with clinic_transaction(self.a.id, self.a.shard):
+            found = dict(Procedure.objects.filter(clinic_id=self.a.id, name_en__in=list(names))
+                         .values_list("name_en", "follow_up"))
+        self.assertEqual([s["days"] for s in found["Root canal treatment, molar"]], [7, 14, 28])
+        self.assertEqual(found["Scaling and polishing"], [])
+        self.assertEqual(found["Implant fixture"], keep)
+        self.assertEqual([s["days"] for s in found["Botox"]], [14, 120])
+        self.assertEqual(found["Zirconia crown"], keep)
 
 
 class PriceLockTests(M2TestCase):
@@ -107,7 +152,7 @@ class FollowUpTests(M2TestCase):
         self.visit = self.in_room()
         self.patient = self.visit["patient"]["id"]
         self.url = f"/api/v1/appointments/{self.visit['id']}/follow-ups"
-        self.root_canal = self.procedure("Root canal treatment, molar")
+        self.root_canal = self.two_session_root_canal()
         self.day = today(self.a)
 
     def items(self, fixture=None):
@@ -284,7 +329,7 @@ class PhaseBTests(M2TestCase):
         self.patient = self.visit["patient"]["id"]
         self.day = today(self.a)
         self.doctor_id = self.a.membership("doctor").id
-        root_canal = self.procedure("Root canal treatment, molar")
+        root_canal = self.two_session_root_canal()
         r = call(self.doc, "POST", f"/api/v1/appointments/{self.visit['id']}/follow-ups", {"recipe_of": root_canal["id"]})
         self.ids = [u["id"] for u in r.json()["upcoming"]]
 

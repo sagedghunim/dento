@@ -10,6 +10,7 @@ import { asciiDigits, localDigits, moneyText } from "./numbers.js";
 import { alertMessage, renderPending, toast } from "./shell.js";
 import { soundsLike } from "./sounds.js";
 import { t } from "./strings.js";
+import { hit } from "./combo.js";
 
 // "Done with this visit" never fails without a word (Saged, 2026-11-28, "it hangs, no answer at all"): any error on
 // this screen, even one that stops this file before the button is wired, shows above the button.
@@ -252,7 +253,7 @@ const plain = (text) => (text || "").toLocaleLowerCase().replace(/[ً-ْـ]/g, "
   .replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
 const haystack = new Map([...catalogue.values()].map((p) => [p.id, plain(`${p.name} ${p.find || ""}`)]));
 function rankText(text, q) {
-  if (!text.includes(q)) return -1;
+  if (!text.includes(q)) return hit(text, q) ? 3 : -1;
   return text.startsWith(q) ? 0 : text.split(/[\s(),/-]+/).some((w) => w.startsWith(q)) ? 1 : 2;
 }
 function findProcedures(query) {
@@ -986,7 +987,7 @@ if (rxDialog) {
   readyInput.addEventListener("blur", () => { readyInput.value = ""; });   // it only filters the list
   const ready = combo(readyInput, picks, (typed) => {
     const q = plainText(typed.trim());
-    return templates.filter((r) => !q || plainText(r.name).includes(q)).map((r) => ({
+    return templates.filter((r) => !q || hit(r.name, q)).map((r) => ({
       label: r.name,
       on: linesOf(r.id).length > 0,
       pick: () => { if (linesOf(r.id).length) takeOut(r); else putIn(r); readyInput.value = ""; ready.close(); },  // closed, so the chosen one and its x show (Saged, 2026-11-27)
@@ -1025,7 +1026,7 @@ if (rxDialog) {
       const text = plainText(`${m.name} ${m.generic || ""}`);
       // One letter looks at the names only, so "ب" lists Brufen and Panadol, not every ingredient with a B in it.
       if (!text.includes(q)) {
-        return soundsLike(typed, m.name) ? 3 : q.length > 1 && soundsLike(typed, m.generic) ? 4 : -1;
+        return soundsLike(typed, m.name) || hit(m.name, q) ? 3 : q.length > 1 && (soundsLike(typed, m.generic) || hit(m.generic || "", q)) ? 4 : -1;
       }
       return text.startsWith(q) ? 0 : text.split(/[\s(),/-]+/).some((w) => w.startsWith(q)) ? 1 : 2;
     };

@@ -182,7 +182,8 @@ class PatientTests(M1TestCase):
         self.assertEqual(counts(), small)
         # set_config, membership, SET LOCAL; then 1-2 searches; then the details of what was found, if anything;
         # then the timeout put back, so it doesn't outlive the search (chief judge M1, R1).
-        self.assertEqual(small, (6, 7, 6, 5))  # the day is the clock's: no read of the register (Saged, 2026-11-24)
+        # "zzz" finds nothing, so it also asks the other alphabet (Saged, 2026-11-29): one statement more.
+        self.assertEqual(small, (6, 7, 7, 5))  # the day is the clock's: no read of the register (Saged, 2026-11-24)
 
 
 class SearchPlanTests(TransactionTestCase):

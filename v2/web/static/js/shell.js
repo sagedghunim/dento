@@ -191,3 +191,36 @@ paintTags(document.body);
 new MutationObserver((changes) => {
   for (const change of changes) for (const node of change.addedNodes) paintTags(node);
 }).observe(document.body, { childList: true, subtree: true });
+
+// Every drop list on the site (Saged, 2026-11-29: "لما باجي افتح الليستة نصها مبقاش باين… بتنزل لتحت"): when it
+// opens, it goes down if it fits under its field (inside the dialog or the screen), else up if there is more room
+// above, and it never grows past the room it has; it scrolls inside.
+function placeList(list) {
+  list.classList.remove("up");
+  list.style.maxHeight = "";
+  const anchor = (list.offsetParent || list.parentElement).getBoundingClientRect();
+  const clip = list.closest(".dialog-body");
+  const box = clip ? clip.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+  const below = Math.min(box.bottom, window.innerHeight) - anchor.bottom - 8;
+  const above = anchor.top - Math.max(box.top, 0) - 8;
+  const cap = parseFloat(getComputedStyle(list).maxHeight) || 280;
+  const want = Math.min(list.scrollHeight, cap);
+  const up = below < want && above > below;
+  list.classList.toggle("up", up);
+  // The room it has, not its height now: typing or late items may make it longer while it stays open.
+  list.style.maxHeight = `${Math.max(120, Math.min(cap, up ? above : below))}px`;
+}
+new MutationObserver((changes) => {
+  for (const { target } of changes) if (target.classList.contains("combo-list") && !target.hidden) placeList(target);
+}).observe(document.body, { attributes: true, attributeFilter: ["hidden"], subtree: true });
+
+// Number fields are written left to right but sit on the right of the box in Arabic, so a tap in the empty space
+// left of the number put the cursor before it and Delete erased nothing (Saged, 2026-11-29). A tap that lands
+// before the first digit puts the cursor after the last one.
+document.addEventListener("click", (event) => {
+  const box = event.target;
+  if (!(box instanceof HTMLInputElement) || !box.value || box.type === "number") return;
+  if (!box.matches('[dir="ltr"], .ltr, [inputmode="numeric"], [inputmode="decimal"], [type="tel"]')) return;
+  if (!/^[\d٠-٩\s+\-.,٫]+$/.test(box.value)) return;  // numbers only: an English name or an e-mail keeps its click
+  if (box.selectionStart === 0 && box.selectionEnd === 0) box.setSelectionRange(box.value.length, box.value.length);
+});

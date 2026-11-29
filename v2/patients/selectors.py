@@ -4,7 +4,8 @@ from django.utils.translation import gettext as _
 
 from core import sql
 from core.errors import ApiError
-from core.text import ascii_digits, edit_distance, looks_like_phone, name_skeleton, normalize_name, normalize_phone
+from core.text import (ascii_digits, edit_distance, looks_like_phone, name_skeleton, name_sound, normalize_name,
+                       normalize_phone)
 
 from .models import Patient
 
@@ -103,6 +104,14 @@ def _search(ctx, query, today):
     if len(hits) < SEARCH_LIMIT:
         hits += _with_a_slip(ctx, name_skeleton(name), [hit[0] for hit in hits], mine, mine_params,
                              SEARCH_LIMIT - len(hits))
+    sound = name_sound(name)
+    if len(hits) < SEARCH_LIMIT and sound:
+        # 5. The other alphabet (Saged, 2026-11-29: "آدم" finds ADAM): a range on the sound index (patient_sound_search).
+        hits += sql.rows(ctx, f'SELECT {_SUMMARY} FROM "patients_patient" '
+                              "WHERE clinic_id = %s AND name_sound >= %s AND name_sound < %s "
+                              f"AND NOT (id = ANY(%s::bigint[])){mine} ORDER BY name_sound LIMIT %s",
+                         [ctx.clinic_id, sound, _next_prefix(sound), [hit[0] for hit in hits], *mine_params,
+                          SEARCH_LIMIT - len(hits)])
     return _with_details(ctx, hits, today)
 
 

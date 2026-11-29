@@ -1025,6 +1025,7 @@ progress.fin-bar::-moz-progress-bar { background: var(--teal); border-radius: 99
   max-height: 280px; overflow-y: auto; overscroll-behavior: contain; background: var(--surface);
   border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, .18); }
 .combo-list[hidden] { display: none; }
+.combo-list.up { top: auto; bottom: 100%; margin: 0 0 4px; }  /* opens upward when there is no room under the field (shell.js) */
 .dialog-body .combo-list { max-height: min(280px, 40vh); }
 .combo-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px;
   padding-inline: 12px; border-radius: 8px; cursor: pointer; font-weight: 600; }

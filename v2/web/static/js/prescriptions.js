@@ -5,6 +5,7 @@ import { errorMessage, fetchText, isOk, newKey, save } from "./api.js";
 import { Submitter, openDialog, parseFragment, wireClose } from "./dialogs.js";
 import { alertMessage, toast } from "./shell.js";
 import { t } from "./strings.js";
+import { hit } from "./combo.js";
 
 const medHolder = document.querySelector("[data-medicines]");
 const rxHolder = document.querySelector("[data-templates]");
@@ -17,7 +18,7 @@ function applyFilter() {
   const needle = filterInput.value.trim().toLocaleLowerCase();
   let shown = 0;
   medHolder.querySelectorAll("[data-medicine]").forEach((row) => {
-    row.hidden = Boolean(needle) && !row.dataset.search.toLocaleLowerCase().includes(needle);
+    row.hidden = Boolean(needle) && !hit(row.dataset.search, needle);
     if (!row.hidden) shown += 1;
   });
   const none = medHolder.querySelector("[data-no-match]");

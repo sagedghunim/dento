@@ -5,7 +5,21 @@ from django.db.models import F, Func, Q, Value
 from django.utils import timezone
 
 from core.constraints import CompositeForeignKey
-from core.text import SKELETON_DROP, SKELETON_RUNS
+from core.text import SKELETON_DROP, SKELETON_RUNS, SOUND_FROM, SOUND_KEEP, SOUND_LAST_H, SOUND_PAIRS, SOUND_TO
+
+
+def _regexp(text, pattern, replacement):
+    return Func(text, Value(pattern), Value(replacement), Value("g"), function="REGEXP_REPLACE")
+
+
+def _sound_expression():
+    """core.text.name_sound in SQL, from the same constants."""
+    text = F("name_norm")
+    for pair, sound in SOUND_PAIRS:
+        text = Func(text, Value(pair), Value(sound), function="REPLACE")
+    text = Func(text, Value(SOUND_FROM), Value(SOUND_TO), function="TRANSLATE")
+    text = _regexp(_regexp(text, SOUND_KEEP, ""), SOUND_LAST_H, "\\1")
+    return _regexp(_regexp(text, " ", ""), SKELETON_RUNS, "\\1")
 
 
 class Patient(models.Model):
@@ -43,6 +57,10 @@ class Patient(models.Model):
         expression=Func(Func(F("name_norm"), Value(SKELETON_DROP), Value(""), Value("g"), function="REGEXP_REPLACE"),
                         Value(SKELETON_RUNS), Value("\\1"), Value("g"), function="REGEXP_REPLACE"),
         output_field=models.CharField(max_length=240, db_collation="C"), db_persist=True)
+    # The name's sound in one alphabet (core.text.name_sound), so Arabic typing finds English names and back (Saged,
+    # 2026-11-29: "آدم" finds ADAM). Computed here like name_skel.
+    name_sound = models.GeneratedField(expression=_sound_expression(), output_field=models.CharField(
+        max_length=480, db_collation="C"), db_persist=True)
     sex = models.CharField(max_length=1, choices=Sex.choices, blank=True, default="")
     birth_date = models.DateField(null=True, blank=True)
     birth_date_estimated = models.BooleanField(default=False)  # typed as an age
@@ -79,6 +97,8 @@ class Patient(models.Model):
             # Search with a slip in the name (Saged, 2026-11-17): a range on the skeleton, index-only like the above.
             models.Index(fields=["clinic", "name_skel"], include=["id", "full_name", "phone", "file_no"],
                          name="patient_skel_search"),
+            models.Index(fields=["clinic", "name_sound"], include=["id", "full_name", "phone", "file_no"],
+                         name="patient_sound_search"),
         ]
 
     def __str__(self):

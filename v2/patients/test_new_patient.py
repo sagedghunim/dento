@@ -5,7 +5,7 @@ from clinics.models import Clinic
 from core import sql
 from core.routing import clinic_transaction
 from core.testing import call, new_patient
-from core.text import edit_distance, name_skeleton, normalize_name
+from core.text import edit_distance, name_skeleton, name_sound, normalize_name, sounds_like
 from scheduling.jobs import system_ctx
 from scheduling.testing import M1TestCase
 
@@ -112,6 +112,31 @@ class SlipSearchTests(M1TestCase):
         self.assertEqual(self.found("يوسف كمار"), ["يوسف كمال الدين"])            # a wrong letter
         self.assertEqual(self.found("karrim adl"), ["Karim Adel Fahmy"])          # an extra letter
         self.assertEqual(self.found("kxyz"), [])
+
+    def test_the_sound_in_the_database_is_pythons(self):
+        names = ["إبراهيم عبد الله محمود", "Mohammed Ahmed Aly", "فاطمة الزهراء شريف", "Alex Khaled Taha"]
+        for name in names:
+            self.book(new_patient=new_patient(name))
+        with clinic_transaction(self.a.id, self.a.shard):
+            ctx = system_ctx(Clinic.objects.get(id=self.a.id), self.a.shard)
+            stored = dict(sql.rows(ctx, 'SELECT full_name, name_sound FROM "patients_patient" WHERE clinic_id = %s',
+                                   [self.a.id]))
+        self.assertEqual(stored, {n: name_sound(normalize_name(n)) for n in names})
+
+    def test_arabic_typing_finds_english_names_and_back(self):
+        # Saged, 2026-11-29: "آدم" finds ADAM and "ad" finds آدم.
+        for name in ("ADAM SAMIR", "آدم كمال", "Mohamed Fathy", "محمود حسن"):
+            self.book(new_patient=new_patient(name))
+        self.assertEqual(sorted(self.found("اد")), ["ADAM SAMIR Test", "آدم كمال Test"])
+        self.assertEqual(sorted(self.found("adam")), ["ADAM SAMIR Test", "آدم كمال Test"])
+        self.assertEqual(self.found("محمد فت"), ["Mohamed Fathy Test"])
+        self.assertEqual(self.found("mahmoud hasan"), ["محمود حسن Test"])
+
+    def test_sounds_like(self):
+        self.assertTrue(sounds_like("اد", "ADAM"))
+        self.assertTrue(sounds_like("ali", "احمد علي"))
+        self.assertTrue(sounds_like("بنادول", "Panadol Extra"))
+        self.assertFalse(sounds_like("ا", "ADAM"))  # only a vowel: no sound to compare
 
     def test_edit_distance(self):
         self.assertEqual(edit_distance("abc", "abc"), 0)

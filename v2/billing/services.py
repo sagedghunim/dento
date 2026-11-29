@@ -907,8 +907,10 @@ def collect_balance(ctx, patient_id, amount, method):
     """POST patients/{id}/balance/payments (Saged, 2026-11-28): "take 500 from him" on the just-out card, taken there.
 
     What may be taken is what the card says he owes: his unpaid bills less the credit he holds, leaving out the bills
-    of visits still ahead (billing.selectors.balances). It pays those bills oldest first, any amount up to that.
-    Returns (payments, what he still owes)."""
+    of visits still ahead (billing.selectors.balances). It pays those bills oldest first. More than that is his
+    credit (Saged, 2026-11-29: "زيادة بتتسجل له رصيد… وبتبقى موجودة في المردود", no cap): it stays paid over the
+    newest of those bills, where it can go back as a refund or pay his next visit. Returns (payments, what he still
+    owes, never below 0)."""
     from .installments import close_if_paid
 
     if sql.row(ctx, 'SELECT id FROM "patients_patient" WHERE clinic_id = %s AND id = %s FOR NO KEY UPDATE',
@@ -918,8 +920,9 @@ def collect_balance(ctx, patient_id, amount, method):
     bills = patient_money(ctx, patient_id)
     owing = owing_bills(bills)
     owes = sum(b["total"] - b["paid"] for b in owing) - sum(credit_of(b) for b in bills)
-    if amount > owes:
+    if owes <= 0:  # his credit covers it all: nothing to take here (the card shows no Collect then)
         raise ApiError("over_balance", _("The amount is more than what is owed."), 409, fields={"amount": "over_balance"})
+    extra = max(0, amount - owes)
     plan = sql.row(ctx, 'SELECT id, created_at FROM "billing_installment_plan" WHERE clinic_id = %s AND patient_id = %s '
                         "AND status = 'active'", [ctx.clinic_id, patient_id])
     if plan is not None:
@@ -935,17 +938,29 @@ def collect_balance(ctx, patient_id, amount, method):
         move_credit(ctx, source, target, target["doctor_id"], target["section_id"], patient_id, part, today)
         target["paid"] += part
     deltas = Deltas()
-    payments = collect_earlier(ctx, owing, 0, amount, method, deltas, today)
+    payments = collect_earlier(ctx, owing, 0, amount - extra, method, deltas, today)
+    if extra:
+        newest = max(owing, key=lambda b: (b["created_at"], b["id"]))
+        sql.run(ctx, 'UPDATE "billing_invoice" SET paid = paid + %s WHERE clinic_id = %s AND id = %s',
+                [extra, ctx.clinic_id, newest["id"]])
+        payments.append(_insert_payment(ctx, newest, patient_id, newest["doctor_id"], "payment", method, extra, today,
+                                        _("Credit for later"), section_id=newest["section_id"]))
+        if newest["doctor_id"] is not None:
+            deltas.doctor_day(today, newest["doctor_id"], collected=extra)
+        deltas.money_day(today, newest["section_id"], method, collected=extra)
+        deltas.clinic_day(today, collected=extra)
+        if newest["day"] is not None:
+            deltas.clinic_day(newest["day"])
     deltas.write_doctors(ctx)
     deltas.write_clinics(ctx)
     if plan is not None:  # paid off, it is done, so a new one can start (backend review)
         close_if_paid(ctx, plan[0])
-    return payments, owes - amount
+    return payments, max(0, owes - amount)
 
 
 # --- Old debt and credit at booking (Saged, 2026-11-24) -------------------------------------------------------
 # A payment taken with a booking (or a walk-in) pays the new visit's fee first, then the patient's older unpaid bills,
-# oldest first. More than that is refused, never kept as credit (Saged, 2026-11-27). Credit the patient already
+# oldest first. More than that stays his credit (Saged, 2026-11-29; it was refused before). Credit the patient already
 # holds is used first, before any cash: it moves
 # from the bill that holds it to the bill it pays (a "credit" refund row there, a "credit" payment row here), so it
 # never counts as money in the drawer twice. Lock order: the patient's open bills are locked (id order, as

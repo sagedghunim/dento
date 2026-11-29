@@ -1,6 +1,6 @@
 """"Collect" on the just-out card (Saged, 2026-11-28): the card says "take 500 from him"; the desk takes any amount up
-to that right there. It pays his unpaid bills oldest first; more than he owes is refused; a doctor without money
-cannot collect."""
+to that right there. It pays his unpaid bills oldest first; more than he owes is his credit (Saged, 2026-11-29, no
+cap), shown under refunds; a doctor without money cannot collect."""
 
 import datetime as dt
 import uuid
@@ -39,11 +39,18 @@ class BalancePayTests(M2TestCase):
         self.assertEqual(r.json()["owes"], 0)
         self.assertEqual(self.due(), 0)
 
-    def test_more_than_he_owes_is_refused_and_nothing_is_taken(self):
-        r = call(self.desk, "POST", self.url, {"amount": self.owed + 1, "method": "cash"})
-        self.assertEqual(r.status_code, 409, r.content)
-        self.assertEqual(r.json()["error"]["code"], "over_balance")
-        self.assertEqual(self.due(), self.owed)
+    def test_more_than_he_owes_is_his_credit_and_can_go_back(self):
+        r = call(self.desk, "POST", self.url, {"amount": self.owed + 20000, "method": "cash"})
+        self.assertEqual((r.status_code, r.json()["owes"]), (201, 0), r.content)
+        self.assertEqual(len(r.json()["payments"]), 2)  # the bill, then the extra as its own row
+        self.assertEqual(self.due(), 0)
+        bill = call(self.desk, "GET", f"/api/v1/appointments/{self.visit['id']}").json()["appointment"]["invoice"]
+        self.assertEqual(bill["credit"], 20000)
+        back = call(self.owner, "POST", f"/api/v1/payments/{r.json()['payments'][-1]}/refund", {"amount": 20000})
+        self.assertIn(back.status_code, (200, 201), back.content)
+        # Nothing owed and nothing held: nothing more to take here.
+        again = call(self.desk, "POST", self.url, {"amount": 100, "method": "cash"})
+        self.assertEqual((again.status_code, again.json()["error"]["code"]), (409, "over_balance"))
 
     def test_a_doctor_without_money_cannot_collect(self):
         r = call(self.doc, "POST", self.url, {"amount": 100, "method": "cash"})
@@ -106,8 +113,8 @@ class BalancePayTests(M2TestCase):
         ahead, _bill = self.ahead_bill()
         fee = call(self.desk, "GET", f"/api/v1/appointments/{ahead}").json()["appointment"]["due"]
         self.assertGreater(fee, 0)
-        self.assertEqual(call(self.desk, "POST", self.url, {"amount": self.owed + 1, "method": "cash"}).status_code, 409)
-        r = call(self.desk, "POST", self.url, {"amount": self.owed, "method": "cash"})
+        # One more than he owes is his credit (Saged, 2026-11-29), never a payment of the visit ahead.
+        r = call(self.desk, "POST", self.url, {"amount": self.owed + 1, "method": "cash"})
         self.assertEqual((r.status_code, r.json()["owes"]), (201, 0), r.content)
         self.assertEqual(call(self.desk, "GET", f"/api/v1/appointments/{ahead}").json()["appointment"]["due"], fee)
 
@@ -119,7 +126,6 @@ class BalancePayTests(M2TestCase):
         self.assertEqual(paid.status_code, 201, paid.content)
         off = call(self.owner, "PUT", f"/api/v1/invoices/{bill}/discount", {"discount": credit, "expected_discount": 0})
         self.assertEqual(off.status_code, 200, off.content)
-        self.assertEqual(call(self.desk, "POST", self.url, {"amount": self.owed - credit + 1, "method": "cash"}).status_code, 409)
         r = call(self.desk, "POST", self.url, {"amount": self.owed - credit, "method": "cash"})
         self.assertEqual((r.status_code, r.json()["owes"]), (201, 0), r.content)
         # The credit paid the bill (Saged, 2026-11-29: "ليه 200، خدي منه 200"): it owes nothing, he holds nothing.

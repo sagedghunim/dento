@@ -6,6 +6,7 @@ import { Submitter, openDialog, parseFragment, wireClose } from "./dialogs.js";
 import { amountInput, asciiDigits, localDigits, moneyText, parsePiastres, parseWhole } from "./numbers.js";
 import { alertMessage, toast } from "./shell.js";
 import { t } from "./strings.js";
+import { hit } from "./combo.js";
 
 const holder = document.querySelector("[data-items]");
 const filterInput = document.querySelector("[data-filter]");
@@ -23,9 +24,9 @@ function applyFilter() {
   const lowOnly = lowButton && lowButton.getAttribute("aria-pressed") === "true";
   let shown = 0;
   holder.querySelectorAll("[data-item]").forEach((card) => {
-    const hit = (!needle || card.dataset.search.toLocaleLowerCase().includes(needle)) && (!lowOnly || card.dataset.low === "1");
-    card.hidden = !hit;
-    if (hit) shown += 1;
+    const ok = (!needle || hit(card.dataset.search, needle)) && (!lowOnly || card.dataset.low === "1");
+    card.hidden = !ok;
+    if (ok) shown += 1;
   });
   const none = holder.querySelector("[data-no-match]");
   if (none) none.hidden = shown > 0;
@@ -331,7 +332,7 @@ if (itemDialog && readyItems) {
     const q = plain(nameInput.value.trim());
     const ranked = options.map((li) => {
       const text = hay.get(li);
-      const rank = !q ? 0 : !text.includes(q) ? -1 : text.startsWith(q) ? 0 : text.split(/[\s(),/%-]+/).some((w) => w.startsWith(q)) ? 1 : 2;
+      const rank = !q ? 0 : !text.includes(q) ? (hit(text, q) ? 3 : -1) : text.startsWith(q) ? 0 : text.split(/[\s(),/%-]+/).some((w) => w.startsWith(q)) ? 1 : 2;
       return [q.length === 1 && rank === 2 ? -1 : rank, li];  // one letter: names or words that start with it
     });
     shown = ranked.filter(([r]) => r >= 0).sort((a, b) => a[0] - b[0]).map(([, li]) => li);

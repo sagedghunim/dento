@@ -95,3 +95,42 @@ def looks_like_phone(query):
     """A search query made only of digits, spaces, + and - is a phone or a file number."""
     text = ascii_digits(query).strip()
     return bool(text) and all(ch.isdigit() or ch in " +-" for ch in text) and any(ch.isdigit() for ch in text)
+
+
+# The sound of a name in one alphabet (Saged, 2026-11-29: "آدم" finds ADAM and "ad" finds آدم, in every search).
+# After normalize_name: x becomes ks and the Latin pairs one sound (sh, ch, kh, gh, th, ph); then every letter maps to
+# one Latin letter, and the vowels (Latin a e i o u y w; Arabic ا و ي ء ع) are dropped; anything else but a-z, 0-9 and
+# spaces goes; a word's last h goes (فاطمه = Fatma, طه = Taha); then the spaces, and a run of one letter is kept once.
+# آدم and ADAM are "dm", محمد and Mohamed "mhmd", عبدالله and Abdallah "bdl". Patient.name_sound computes the same
+# thing in the database from these constants, and web/static/js/combo.js sound() in the browser: change all three.
+SOUND_PAIRS = (("x", "ks"), ("sh", "x"), ("ch", "x"), ("kh", "k"), ("gh", "g"), ("th", "t"), ("ph", "f"))
+SOUND_FROM = "بتثجحخدذرزسشصضطظغفقكلمنهگپچژڤcqjvpaeiouywاويءعئؤ"
+SOUND_TO = "bttghkdzrzsxsdtzgfkklmnhgbxgfkkgfb"
+SOUND_KEEP = "[^a-z0-9 ]"
+SOUND_LAST_H = "h( |$)"
+_SOUND_TABLE = str.maketrans(SOUND_FROM[:len(SOUND_TO)], SOUND_TO, SOUND_FROM[len(SOUND_TO):])
+_SOUND_KEEP = re.compile(SOUND_KEEP)
+_SOUND_LAST_H = re.compile(SOUND_LAST_H)
+
+
+def _sound_words(name_norm):
+    text = name_norm or ""
+    for pair, sound in SOUND_PAIRS:
+        text = text.replace(pair, sound)
+    text = _SOUND_LAST_H.sub(r"\1", _SOUND_KEEP.sub("", text.translate(_SOUND_TABLE)))
+    return text
+
+
+def name_sound(name_norm):
+    """The sound of an already normalised name (see SOUND_PAIRS)."""
+    return _SKELETON_RUNS.sub(r"\1", _sound_words(name_norm).replace(" ", ""))
+
+
+def sounds_like(query, text):
+    """True when the sound of `query` starts the sound of `text` from one of its words: "اد" finds "ADAM",
+    "ali" finds "احمد علي". A query with no sound (only vowels) matches nothing here."""
+    key = name_sound(normalize_name(query))
+    if not key:
+        return False
+    words = normalize_name(text).split()
+    return any(name_sound(" ".join(words[i:])).startswith(key) for i in range(len(words)))

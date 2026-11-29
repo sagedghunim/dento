@@ -5,6 +5,7 @@
 // tab, so a reload loses nothing. Stock only: never the bill.
 import { localDigits, parseWhole } from "./numbers.js";
 import { t } from "./strings.js";
+import { hit } from "./combo.js";
 
 const data = JSON.parse(document.getElementById("visit-data").textContent);
 const stock = data.stock;
@@ -31,7 +32,7 @@ if (stock && card) {
   };
   function rank(text, q) {
     if (!q) return 0;
-    if (!text.includes(q)) return -1;
+    if (!text.includes(q)) return hit(text, q) ? 3 : -1;
     if (text.startsWith(q)) return 0;
     if (text.split(/[\s(),/%-]+/).some((w) => w.startsWith(q))) return 1;
     return q.length === 1 ? -1 : 2;  // one letter: names or words that start with it

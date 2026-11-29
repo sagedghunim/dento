@@ -412,26 +412,147 @@ DESCRIPTIONS = {
     "Home whitening with trays": "قوالب مفصّلة وجل تبييض يستخدمه المريض في البيت.",
 }
 
-# Follow-up recipes (Saged, 2026-11-13): procedure (English name) -> [(days after, Arabic label, English label)].
+# Follow-up recipes (Saged, 2026-11-13; a ready plan for every procedure 2026-11-29, his OK on the list, the timings
+# the usual ones in dental practice and guidelines: recall every 6 months, gum care every 3, implants loaded after
+# about 3 months, the stages of a denture, pulp checks at 6 weeks and 6 months). Procedure (English name) ->
+# [(days from the visit, Arabic label, English label)]; _chain writes each step as days after the step before.
 # Offered in the visit when the procedure is recorded; the clinic edits, turns off or adds them in its settings.
-_RCT = [(7, "جلسة عصب تانية", "Root canal, 2nd session"), (14, "جلسة عصب تالتة", "Root canal, 3rd session")]
-_WHITENING = [(2, "متابعة تبييض", "Whitening check"), (7, "متابعة تبييض", "Whitening check")]
-_ORTHO = [(30, "شد تقويم", "Braces adjustment")]
-_EXTRACTION = [(7, "متابعة بعد الخلع", "Check after the extraction")]
+def _chain(*steps):
+    total, out = 0, []
+    for gap, ar, en in steps:
+        total += gap
+        out.append((total, ar, en))
+    return out
+
+
+def _quadrants(ar, en):
+    return _chain((7, ar, en), (28, "إعادة تقييم اللثة", "Gum re-evaluation"),
+                  (90, "صيانة لثة دورية", "Periodontal maintenance"))
+
+
+def _graft(months):
+    return _chain((10, *_STITCHES), (months * 30 - 10, "زراعة سنة", "Implant fixture"))
+
+
+_CHECK = (7, "متابعة", "Check")
+_STITCHES = ("فك الغرز", "Stitch removal")
+_XRAY = ("متابعة وأشعة", "Check and X-ray")
+_ZIRCONIA = (7, "تاج زيركون", "Zirconia crown")
+_RCT = _chain((7, "جلسة عصب تانية", "Root canal, 2nd session"), (7, "جلسة عصب تالتة", "Root canal, 3rd session"),
+              (14, "تاج زيركون", "Zirconia crown"))
+_RECALL = _chain((180, "تنظيف جير وتلميع", "Scaling and polishing"))
+_APPLIANCE = _chain((7, "ضبط الجهاز", "Appliance adjustment"), (90, "متابعة الجهاز", "Appliance check"))
+_PULP = _chain((42, *_XRAY), (138, *_XRAY))
+_CHILD = _chain((180, "متابعة دورية", "Routine check"))
+_EXTRACTION = _chain((7, "متابعة بعد الخلع", "Check after the extraction"))
+_SURGICAL = _chain((7, *_STITCHES))
+_ON_IMPLANT = _chain((180, "متابعة الزرعة", "Implant check"))
+_FULL_ARCH = _chain(_CHECK, (90, "التركيبة النهائية", "Final prosthesis"))
+_CROWN = _chain((7, "تجربة التركيبة", "Try-in"), (3, "التركيب النهائي", "Final fitting"))
+_PARTIAL = _chain((7, "تجربة الطقم", "Denture try-in"), (7, "تسليم الطقم", "Denture delivery"),
+                  (2, "ضبط طقم", "Denture adjustment"))
+_ORTHO = _chain((30, "شد تقويم شهري", "Monthly orthodontic adjustment"))
+_RETAINER = _chain((30, "متابعة المثبت", "Retainer check"), (150, "متابعة المثبت", "Retainer check"))
+_WHITENING = _chain((7, "متابعة تبييض", "Whitening check"), (7, "متابعة تبييض", "Whitening check"))
+
 FOLLOW_UPS = {
+    # Diagnosis
+    "Orthodontic consultation": _chain((7, "سجلات التقويم", "Orthodontic records")),
+    "Orthodontic records": _chain((7, "تركيب التقويم", "Braces fitting")),
+    "TMJ evaluation": _chain((7, "جبيرة إطباق", "Occlusal splint")),
+    "Digital smile design": _chain((7, "فينير بورسلين E-max", "Porcelain veneer (E-max)")),
+    # Gums and prevention
+    "Scaling and polishing": _RECALL,
+    "Polishing": _RECALL,
+    "Air-flow polishing": _RECALL,
+    "Deep scaling and root planing, per quadrant": _quadrants("تنظيف عميق (الربع التاني)", "Deep cleaning, next quadrant"),
+    "Laser gum treatment, per quadrant": _quadrants("علاج لثة بالليزر (الربع التاني)", "Laser gum treatment, next quadrant"),
+    "Periodontal flap surgery, per quadrant": _chain((10, *_STITCHES), (80, "صيانة لثة دورية", "Periodontal maintenance")),
+    "Gingivectomy, per tooth": _chain((7, "متابعة الجرح", "Wound check")),
+    "Surgical crown lengthening": _chain((10, "متابعة وفك الغرز", "Check and stitch removal"),
+                                         (32, "تاج زيركون", "Zirconia crown")),
+    "Periodontal maintenance": _chain((90, "صيانة لثة دورية", "Periodontal maintenance")),
+    "Frenectomy": _chain(_CHECK),
+    "Periodontal abscess treatment": _chain(_CHECK),
+    "Gum depigmentation": _chain(_CHECK),
+    "Splinting of mobile teeth": _chain((30, "متابعة التثبيت", "Splint check")),
+    "Topical fluoride": _chain((180, "فلورايد موضعي", "Topical fluoride")),
+    "Fissure sealant, per tooth": _chain((180, "متابعة سد الشقوق", "Sealant check")),
+    "Night guard": _APPLIANCE,
+    "Sports mouthguard": _APPLIANCE,
+    "Occlusal splint": _APPLIANCE,
+    "Snoring and sleep apnea appliance": _APPLIANCE,
+    # Fillings and nerves
+    "Temporary filling": _chain((7, "حشو كومبوزيت", "Composite filling")),
+    "Inlay or onlay": _chain((7, "تركيب الـ Inlay/Onlay", "Inlay/onlay fitting")),
+    "Fibre post and core": _chain(_ZIRCONIA),
+    "Core build-up": _chain(_ZIRCONIA),
+    "Pulp capping": _PULP,
+    "Pulpotomy": _PULP,
+    "Pulp opening and dressing": _chain((7, "استكمال علاج العصب", "Continue the root canal")),
     "Root canal treatment, one canal": _RCT,
     "Root canal treatment, two canals": _RCT,
     "Root canal treatment, molar": _RCT,
     "Root canal retreatment": _RCT,
-    "Pulp opening and dressing": [(7, "استكمال علاج العصب", "Continue the root canal")],
-    "In-office laser whitening": _WHITENING,
-    "Home whitening with trays": _WHITENING,
+    "Apicectomy": _chain((7, *_STITCHES), (173, *_XRAY)),
+    "Primary tooth pulpectomy": _CHILD,
+    "Stainless steel crown": _CHILD,
+    "Space maintainer": _CHILD,
+    # Surgery and implants
+    "Simple extraction": _EXTRACTION,
+    "Primary tooth extraction": _EXTRACTION,
+    "Root remnant removal": _EXTRACTION,
+    "Surgical extraction": _SURGICAL,
+    "Impacted wisdom tooth removal": _SURGICAL,
+    "Abscess drainage": _chain((3, "متابعة", "Check"), (4, "علاج عصب", "Root canal")),
+    "Dental trauma management": _chain(_CHECK, (21, "اختبار حيوية العصب", "Pulp sensibility test"),
+                                       (28, "اختبار حيوية العصب", "Pulp sensibility test")),
+    "Bone graft, per site": _graft(4),
+    "Socket preservation": _graft(4),
+    "Sinus lift": _graft(6),
+    "Sinus lift, open": _graft(6),
+    "Sinus lift, closed": _graft(4),
+    "Implant fixture": _chain((7, "متابعة الجرح", "Wound check"), (83, "كشف جرح الزرعة", "Implant uncovering"),
+                              (14, "دعامة وتاج على الزرعة", "Implant abutment and crown")),
+    "Immediate (same-day) implant": _chain((7, "متابعة الجرح", "Wound check"), (90, "تاج على زرعة", "Implant crown")),
+    "Implant uncovering": _chain((14, "دعامة وتاج على الزرعة", "Implant abutment and crown")),
+    "Healing abutment": _chain((14, "دعامة وتاج على الزرعة", "Implant abutment and crown")),
+    "Implant abutment": _chain((7, "تاج على زرعة", "Implant crown")),
+    "Implant abutment and crown": _ON_IMPLANT,
+    "Implant crown": _ON_IMPLANT,
+    "Implant-supported bridge, per unit": _ON_IMPLANT,
+    "All-on-4, per arch": _FULL_ARCH,
+    "Implant overdenture": _FULL_ARCH,
+    # Crowns and dentures
+    "Porcelain-fused-to-metal crown": _CROWN,
+    "Zirconia crown": _CROWN,
+    "E-max crown": _CROWN,
+    "Full metal crown": _CROWN,
+    "Bridge, per unit": _CROWN,
+    "Porcelain veneer (E-max)": _chain((7, "تجربة الفينير", "Veneer try-in"), (3, "لصق الفينير", "Veneer bonding")),
+    "Temporary crown": _chain((7, "التاج النهائي", "Final crown")),
+    "Complete denture, per arch": _chain((7, "طبعة نهائية", "Final impression"), (7, "تسجيل العضة", "Bite registration"),
+                                         (7, "تجربة الطقم", "Denture try-in"), (7, "تسليم الطقم", "Denture delivery"),
+                                         (2, "ضبط طقم", "Denture adjustment")),
+    "Acrylic partial denture": _PARTIAL,
+    "Cobalt-chrome partial denture": _PARTIAL,
+    "Flexible denture": _PARTIAL,
+    "Denture relining": _chain((3, "ضبط طقم", "Denture adjustment")),
+    "Denture repair": _chain((3, "ضبط طقم", "Denture adjustment")),
+    "Full mouth rehabilitation": _chain((7, "جلسة تانية", "2nd session"), (7, "جلسة تالتة", "3rd session")),
+    # Braces and cosmetic
     "Metal braces, full case": _ORTHO,
     "Ceramic braces, full case": _ORTHO,
+    "Lingual braces": _ORTHO,
+    "Damon (self-ligating) braces": _ORTHO,
     "Monthly orthodontic adjustment": _ORTHO,
-    "Implant fixture": [(7, "متابعة الجرح", "Wound check"), (90, "تركيب التاج على الزرعة", "Implant crown fitting")],
-    "Simple extraction": _EXTRACTION,
-    "Surgical extraction": _EXTRACTION,
-    "Impacted wisdom tooth removal": _EXTRACTION,
-    "Scaling and polishing": [(180, "تنظيف دوري", "Routine cleaning")],
+    "Clear aligners": _chain((42, "متابعة التقويم الشفاف", "Aligner check")),
+    "Braces removal": _chain((3, "مثبت بعد التقويم", "Retainer")),
+    "Retainer": _RETAINER,
+    "Fixed retainer": _RETAINER,
+    "Removable retainer": _RETAINER,
+    "In-office laser whitening": _chain((14, "متابعة تبييض", "Whitening check")),
+    "Home whitening with trays": _WHITENING,
+    "Botox": _chain((14, "متابعة", "Check"), (106, "بوتوكس", "Botox")),
+    "Filler": _chain((14, "متابعة", "Check")),
 }

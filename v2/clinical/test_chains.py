@@ -16,7 +16,7 @@ class ChainTests(M2TestCase):
         super().setUp()
         self.visit = self.in_room()
         self.patient = self.visit["patient"]["id"]
-        self.root_canal = self.procedure("Root canal treatment, molar")
+        self.root_canal = self.two_session_root_canal()
 
     def add(self, visit_id, body):
         r = call(self.doc, "POST", f"/api/v1/appointments/{visit_id}/follow-ups", body)
@@ -164,7 +164,7 @@ class SplitMigrationTests(M2TestCase):
         split = importlib.import_module("clinical.migrations.0011_split_plans_into_chains").split
         visit = self.in_room()
         patient = visit["patient"]["id"]
-        rc = self.procedure("Root canal treatment, molar")
+        rc = self.two_session_root_canal()
         for tooth in (36, 46):
             r = call(self.doc, "POST", f"/api/v1/appointments/{visit['id']}/follow-ups", {"recipe_of": rc["id"], "tooth": tooth})
             self.assertEqual(r.status_code, 201, r.content)

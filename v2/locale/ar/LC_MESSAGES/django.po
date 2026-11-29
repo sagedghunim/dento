@@ -5989,3 +5989,6 @@ msgstr "كل جلسة محتاجة إجراء وعدد أيام، والكل ف�
 
 msgid "Add another session"
 msgstr "زوّد جلسة كمان"
+
+msgid "Credit for later"
+msgstr "رصيد لبعدين"

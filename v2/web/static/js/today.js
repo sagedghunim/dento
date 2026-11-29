@@ -664,7 +664,17 @@ const collect = (() => {
     more.hidden = !(who.max > who.owes);
     if (!more.hidden) more.textContent = t("collect_up_to", { amount: moneyText(who.max) });
     amount.value = who.owes > 0 ? amountInput(who.owes) : "";
+    over();
   }
+  // More than all he owes is his credit (Saged, 2026-11-29: no cap), said in amber so a slip of a zero is seen.
+  const overNote = dialog.querySelector("[data-collect-over]");
+  function over() {
+    const typed = parsePiastres(amount.value) || 0;
+    const text = typed > who.max ? t("over_text", { most: moneyText(who.max), typed: moneyText(typed), extra: moneyText(typed - who.max) }) : "";
+    if (overNote.textContent !== text) overNote.textContent = text;
+    overNote.hidden = !text;
+  }
+  amount.addEventListener("input", () => { if (who) over(); });
   // Another desk took some of it meanwhile (409): the strip is fetched again and the box shows what is left now.
   function refill() {
     const seen = new MutationObserver(() => {
@@ -683,7 +693,6 @@ const collect = (() => {
     if (!body) {
       const piastres = parsePiastres(amount.value);
       if (!piastres || piastres <= 0) { submitter.say(t("bad_amount")); amount.focus(); return; }
-      if (piastres > who.max) { submitter.say(t("owes", { amount: moneyText(who.max) })); amount.focus(); return; }
       body = { amount: piastres, method: form.elements.namedItem("method").value };
     }
     const result = await submitter.run("POST", `/api/v1/patients/${who.id}/balance/payments`, body, `${t("payment")} · ${who.name}`);

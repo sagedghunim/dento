@@ -6,6 +6,7 @@ import { Submitter, openDialog, wireClose } from "./dialogs.js";
 import { parsePiastres } from "./numbers.js";
 import { toast } from "./shell.js";
 import { t } from "./strings.js";
+import { hit } from "./combo.js";
 
 const list = document.querySelector("[data-price-list]");
 const dialog = document.getElementById("procedure-dialog");
@@ -20,7 +21,7 @@ if (search && list) {
     for (const group of list.querySelectorAll("[data-group]")) {
       let any = false;
       for (const row of group.querySelectorAll("[data-find]")) {
-        row.hidden = Boolean(q) && !row.dataset.find.toLocaleLowerCase().includes(q);
+        row.hidden = Boolean(q) && !hit(row.dataset.find, q);
         any = any || !row.hidden;
       }
       group.hidden = !any;

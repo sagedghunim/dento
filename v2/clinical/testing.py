@@ -82,6 +82,17 @@ class M2TestCase(M1TestCase):
     def procedure(self, name_en, client=None):
         return next(p for p in self.catalogue(client) if p["name_en"] == name_en)
 
+    def two_session_root_canal(self):
+        """The molar root canal with two weekly sessions (its recipe before the crown step of 2026-11-29), for the
+        tests of how plans and sessions behave, not of the catalogue."""
+        from clinical.models import Procedure
+
+        steps = [{"days": 7, "label": "جلسة عصب تانية", "label_en": "Root canal, 2nd session"},
+                 {"days": 14, "label": "جلسة عصب تالتة", "label_en": "Root canal, 3rd session"}]
+        with clinic_transaction(self.a.id, self.a.shard):
+            Procedure.objects.filter(clinic_id=self.a.id, name_en="Root canal treatment, molar").update(follow_up=steps)
+        return self.procedure("Root canal treatment, molar")
+
     def set_codes(self, role, granted=(), revoked=(), fixture=None):
         fixture = fixture or self.a
         with clinic_transaction(fixture.id, fixture.shard):

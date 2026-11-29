@@ -7,6 +7,31 @@ import { el } from "./dialogs.js";
 export const plain = (text) => (text || "").toLocaleLowerCase().replace(/[ً-ْـ]/g, "")
   .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه");
 
+// The sound of a text in one alphabet (Saged, 2026-11-29: "آدم" finds ADAM and "ad" finds آدم, in every search).
+// The same rule as core/text.py name_sound and patients' name_sound column: change all three together.
+const SOUND_PAIRS = [["x", "ks"], ["sh", "x"], ["ch", "x"], ["kh", "k"], ["gh", "g"], ["th", "t"], ["ph", "f"]];
+const SOUND_FROM = "بتثجحخدذرزسشصضطظغفقكلمنهگپچژڤcqjvpaeiouywاويءعئؤ";
+const SOUND_TO = "bttghkdzrzsxsdtzgfkklmnhgbxgfkkgfb";
+const soundOf = (word) => {
+  let text = plain(word);
+  for (const [pair, to] of SOUND_PAIRS) text = text.split(pair).join(to);
+  text = [...text].map((c) => { const i = SOUND_FROM.indexOf(c); return i < 0 ? c : (SOUND_TO[i] || ""); }).join("");
+  return text.replace(/[^a-z0-9 ]/g, "").replace(/h( |$)/g, "$1");
+};
+export const sound = (text) => soundOf(text).replace(/ /g, "").replace(/(.)\1+/g, "$1");
+
+// A search hit: the text holds what was typed, or the typed sound starts the text's sound from one of its words.
+export const hit = (text, typed) => {
+  const q = plain(typed).trim();
+  if (!q) return true;
+  const hay = plain(text);
+  if (hay.includes(q)) return true;
+  const key = sound(q);
+  if (!key) return false;
+  const words = hay.split(/\s+/).filter(Boolean);
+  return words.some((_, i) => sound(words.slice(i).join(" ")).startsWith(key));
+};
+
 let seq = 0;
 
 export function combo(input, listEl, options, { onEnter, blocked } = {}) {

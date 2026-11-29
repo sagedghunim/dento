@@ -6,6 +6,7 @@
 // (sync) and which services its doctor or section leaves out (filter). Markup: web/_service_picks.html.
 import { el } from "./dialogs.js";
 import { t } from "./strings.js";
+import { hit } from "./combo.js";
 
 const MAX_ROWS = 11;  // the main service and scheduling.rules.MAX_EXTRAS more
 const QUICK = 8;
@@ -124,7 +125,7 @@ export function wirePicks(form, { setMain, onChange }) {
       const others = picked().filter((id) => id !== row.id);
       const noCons = row !== rows[0] && noConsult();
       const shown = all.filter((s) => usable(s, row) && !others.includes(s.id) && !(s.consult && noCons)
-        && (!q || plain(s.name).includes(q)))
+        && (!q || hit(s.name, q)))
         .sort((a, b) => (q && plain(a.name).startsWith(q) ? 0 : 1) - (q && plain(b.name).startsWith(q) ? 0 : 1));
       let group = null;
       const items = [];

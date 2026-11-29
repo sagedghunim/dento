@@ -6,7 +6,7 @@
 // A row's days count from the session before it, so moving one moves the rest; the recipe stores days from the
 // visit (each row's days added up). No visit fee and no empty "session" box.
 import { errorMessage, get, isOk } from "./api.js";
-import { combo, plain } from "./combo.js";
+import { combo, hit, plain } from "./combo.js";
 import { Submitter, el, openDialog, wireClose } from "./dialogs.js";
 import { asciiDigits, localDigits } from "./numbers.js";
 import { toast } from "./shell.js";
@@ -37,7 +37,7 @@ if (card && dialog) {
   const summary = (p) => p.follow_up.map((s) => `${t("in_days", { n: localDigits(s.days) })}: ${labelOf(s)}`).join(" · ");
   const matches = (items, typed, max = 60) => {
     const q = plain(typed.trim());
-    return (q ? items.filter((p) => plain(p.name).includes(q)) : items).slice(0, max);
+    return (q ? items.filter((p) => hit(p.name, q)) : items).slice(0, max);
   };
 
   function render() {

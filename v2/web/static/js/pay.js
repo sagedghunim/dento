@@ -8,6 +8,7 @@ import { Submitter, clockNode, el, openDialog, receiptUrl, rememberPaper, wireCl
 import { amountInput, localDigits, moneyNode, moneyText, parsePiastres, parseWhole, percentText } from "./numbers.js";
 import { t } from "./strings.js";
 import { toast } from "./shell.js";
+import { hit } from "./combo.js";
 
 const config = JSON.parse(document.getElementById("clinic-config").textContent);
 const perms = config.perms;
@@ -49,7 +50,7 @@ export function initPay({ onChanged } = {}) {
   }
   function openServices() {
     const typed = plain(serviceInput.value.trim());
-    shownServices = pickable.filter((s) => !typed || plain(s.name).includes(typed));
+    shownServices = pickable.filter((s) => !typed || hit(s.name, typed));
     activeService = -1;
     serviceList.replaceChildren(...shownServices.map((s, i) => {
       const li = el("li");

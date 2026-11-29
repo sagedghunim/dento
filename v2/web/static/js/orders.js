@@ -7,6 +7,7 @@ import { Submitter, clockNode, el, openDialog, wireClose } from "./dialogs.js";
 import { amountInput, localDigits, moneyText, parsePiastres, parseWhole, phoneText } from "./numbers.js";
 import { alertMessage, toast } from "./shell.js";
 import { t } from "./strings.js";
+import { hit } from "./combo.js";
 
 const readJson = (id) => { const node = document.getElementById(id); return node ? JSON.parse(node.textContent) : null; };
 const data = readJson("order-data") || { items: [], orders: [], perms: {} };
@@ -166,7 +167,7 @@ function picker(input, list, source, onPick, onNew = null, opts = {}) {
   };
   const open = () => {
     const q = plain(input.value.trim());
-    shown = source().filter((item) => !q || plain(item.name).includes(q))
+    shown = source().filter((item) => !q || hit(item.name, q))
       .sort((a, b) => (q && plain(a.name).startsWith(q) ? 0 : 1) - (q && plain(b.name).startsWith(q) ? 0 : 1)).slice(0, 40);
     const typed = input.value.trim();
     if (onNew && typed && !shown.some((item) => plain(item.name) === q)) shown.push({ isNew: true, name: typed });
@@ -957,7 +958,7 @@ if (supplierDialog) {
   function renderLinks() {
     const own = editing ? editing.id : null;
     const word = linkFilter.value.trim().toLowerCase();
-    const shown = items.filter((i) => !word || i.name.toLowerCase().includes(word))
+    const shown = items.filter((i) => !word || hit(i.name, word))
       .sort((a, b) => (linkedBefore.has(b.id) - linkedBefore.has(a.id)) || a.name.localeCompare(b.name, document.documentElement.lang || "ar"));
     linkList.replaceChildren();
     for (const i of shown) {
