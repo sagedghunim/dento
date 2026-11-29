@@ -102,10 +102,10 @@ class BookingTests(M1TestCase):
 
     def test_payment_inside_a_booking_only_for_today_and_arrive_only_today(self):
         tomorrow = (today(self.a) + dt.timedelta(days=1)).isoformat()
-        # Money may be taken with a booking ahead (Saged, 2026-11-27): the next visit's fee, never more.
+        # Money may be taken with a booking ahead (Saged, 2026-11-27); more than the fee stays his credit (2026-11-29).
         fee = self.services_a["consultation"].price
-        r = self.book(expect=409, day=tomorrow, payment={"amount": fee + 1, "method": "cash"})
-        self.assertEqual(r.json()["error"]["code"], "over_balance")
+        r = self.book(day=tomorrow, payment={"amount": fee + 1, "method": "cash"})
+        self.assertEqual(r.json()["appointment"]["invoice"]["credit"], 1)
         self.assertEqual(self.book(expect=409, day=tomorrow, arrive=True).json()["error"]["code"], "not_today")
         self.assertEqual(self.book(day=tomorrow).json()["appointment"]["day"], tomorrow)
 
@@ -113,10 +113,10 @@ class BookingTests(M1TestCase):
         for day in (today(self.a) - dt.timedelta(days=1), today(self.a) + dt.timedelta(days=367)):
             self.assertEqual(self.book(expect=400, day=day.isoformat()).json()["error"]["fields"], {"day": "range"})
 
-    def test_payment_above_the_fee_is_refused(self):
+    def test_payment_above_the_fee_stays_his_credit(self):
+        # Saged, 2026-11-29 (reversing 2026-11-27): "لو زودت قوي هيتحسب له مردود".
         fee = self.services_a["consultation"].price
-        self.assertEqual(self.book(expect=409, payment={"amount": fee + 1, "method": "cash"}).json()["error"]["code"],
-                         "over_balance")
+        self.assertEqual(self.book(payment={"amount": fee + 1, "method": "cash"}).json()["appointment"]["invoice"]["credit"], 1)
 
     def test_body_codes(self):
         from clinics.models import Membership

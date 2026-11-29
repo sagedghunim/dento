@@ -4545,10 +4545,10 @@ msgid "All of it {amount}"
 msgstr "المطلوب كله {amount}"
 
 msgid "Collect {amount}"
-msgstr "المقترح تحصّله {amount}"
+msgstr "خدي منه {amount}"
 
-msgid "Only {most} is owed, you wrote {typed}"
-msgstr "المطلوب {most} بس، انت كاتب {typed}"
+msgid "Only {most} is owed, you wrote {typed}: the extra {extra} stays as his credit"
+msgstr "المطلوب {most} بس، انت كاتب {typed}: الزيادة {extra} تفضل رصيد ليه"
 
 msgid "Keep it {most}"
 msgstr "خليها {most}"
@@ -5722,13 +5722,6 @@ msgstr "أقل مبلغ هو العربون {amount}. لو معاه أقل، ش�
 
 msgid "Take %(amount)s from him"
 msgstr "خد منه %(amount)s"
-
-msgid ""
-"This bill can't be settled for a visit that didn't happen. Ask the owner."
-msgstr "الفاتورة دي ما تتظبطش لزيارة ما حصلتش. كلّم صاحب الحساب."
-
-msgid "This money pays for other things on the bill, so it stays."
-msgstr "الفلوس دي دافعة حاجات تانية في الفاتورة، فما ترجعش."
 
 msgid "Pick a procedure"
 msgstr "اختار الإجراء"

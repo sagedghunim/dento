@@ -112,12 +112,16 @@ class BalancePayTests(M2TestCase):
         self.assertEqual(call(self.desk, "GET", f"/api/v1/appointments/{ahead}").json()["appointment"]["due"], fee)
 
     def test_the_credit_he_holds_comes_off_what_may_be_taken(self):
-        from billing.models import Invoice
-
-        _ahead, bill = self.ahead_bill()
-        credit = 50
-        with clinic_transaction(self.a.id, self.a.shard):
-            Invoice.objects.filter(clinic_id=self.a.id, id=bill).update(paid=F("total") + credit)
+        ahead, bill = self.ahead_bill()
+        credit = 5000
+        fee = call(self.desk, "GET", f"/api/v1/appointments/{ahead}").json()["appointment"]["due"]
+        paid = call(self.desk, "POST", f"/api/v1/appointments/{ahead}/payments", {"amount": fee, "method": "cash"})
+        self.assertEqual(paid.status_code, 201, paid.content)
+        off = call(self.owner, "PUT", f"/api/v1/invoices/{bill}/discount", {"discount": credit, "expected_discount": 0})
+        self.assertEqual(off.status_code, 200, off.content)
         self.assertEqual(call(self.desk, "POST", self.url, {"amount": self.owed - credit + 1, "method": "cash"}).status_code, 409)
         r = call(self.desk, "POST", self.url, {"amount": self.owed - credit, "method": "cash"})
         self.assertEqual((r.status_code, r.json()["owes"]), (201, 0), r.content)
+        # The credit paid the bill (Saged, 2026-11-29: "ليه 200، خدي منه 200"): it owes nothing, he holds nothing.
+        self.assertEqual(self.due(), 0)
+        self.assertEqual(call(self.desk, "GET", f"/api/v1/appointments/{ahead}").json()["appointment"]["invoice"]["credit"], 0)

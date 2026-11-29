@@ -1,7 +1,7 @@
 // Old debt and credit when a booking or a walk-in collects (Saged, 2026-11-24). The quote says what the patient owes
 // from before and holds as credit; the box says it in one line ("owes 240 from before · all of it 540", or "has 60
-// credit · collect 240") and proposes that amount. More than that is never allowed (Saged, 2026-11-27): an amber
-// box offers to take just what is owed. The server checks the same (billing.plan_booking_money).
+// credit · collect 240") and proposes that amount. More than that is allowed and stays his credit (Saged,
+// 2026-11-29, reversing 2026-11-27): an amber note says so and offers to take just what is owed.
 import { amountInput, moneyText, parsePiastres } from "./numbers.js";
 import { t } from "./strings.js";
 
@@ -31,7 +31,7 @@ export function moneyBox(dialog, form) {
     const extra = most == null ? 0 : typed() - most;
     over.hidden = extra <= 0;
     if (extra <= 0) return;
-    over.querySelector("[data-over-text]").textContent = t("over_text", { most: moneyText(most), typed: moneyText(typed()) });
+    over.querySelector("[data-over-text]").textContent = t("over_text", { most: moneyText(most), typed: moneyText(typed()), extra: moneyText(extra) });
     over.querySelector("[data-keep-most]").textContent = t("over_most", { most: moneyText(most) });
   }
 
@@ -66,9 +66,8 @@ export function moneyBox(dialog, form) {
     },
     // Something to collect even with no fee: an old debt.
     owes: () => owed > 0,
-    // What stops the payment: more than everything, or nothing with no credit to pay it.
+    // What stops the payment: nothing with no credit to pay it (more than everything is his credit).
     problem(payment) {
-      if (most != null && payment.amount > most) return t("over_text", { most: moneyText(most), typed: moneyText(payment.amount) });
       if (!payment.amount && !(credit > 0)) return t("bad_amount");
       return "";
     },

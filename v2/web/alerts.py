@@ -191,13 +191,13 @@ def waiting_requests(ctx):
              **about.get(r["id"], {})} for r in rows]
 
 
-def _not_refundable(ctx, status, amount, over, deposit):
+def _not_refundable(ctx, status, amount, over, deposit, held=None):
     """Why a waiting refund can no longer be done, or None (Saged, 2026-11-26: only before going in)."""
     from billing.services import refundable
     from core.errors import ApiError
 
     try:
-        refundable(ctx, {"status": status} if status else None, amount, over, deposit)
+        refundable(ctx, {"status": status} if status else None, amount, over, deposit, held=held)
     except ApiError as refused:
         return refused.message
     return None
@@ -220,7 +220,7 @@ def _requests_about(ctx, rows):
 
     invoice_ids = [i for i in (invoice_of(r) for r in rows) if i]
     invoices = {i[0]: i[1:] for i in sql.rows(ctx, """
-        SELECT i.id, i.number, i.total, i.patient_id, p.full_name, a.status, i.paid
+        SELECT i.id, i.number, i.total, i.patient_id, p.full_name, a.status, i.paid, i.deposit
           FROM "billing_invoice" i
           JOIN "patients_patient" p ON p.clinic_id = i.clinic_id AND p.id = i.patient_id
           LEFT JOIN "scheduling_appointment" a ON a.clinic_id = i.clinic_id AND a.id = i.appointment_id
@@ -231,7 +231,7 @@ def _requests_about(ctx, rows):
         item = {"lines": []}
         found = invoices.get(invoice_of(r))
         if found is not None:
-            number, total, patient_id, patient, visit_status, bill_paid = found
+            number, total, patient_id, patient, visit_status, bill_paid, bill_deposit = found
             item.update(patient_id=patient_id, patient=patient, detail=_("Bill %(number)s") % {"number": number})
             item["lines"].append(_("The bill is now %(total)s") % {"total": money_plain(total)})
         paid = payments.get((r["data"] or {}).get("payment_id")) if r["kind"] == "refund" else None
@@ -243,7 +243,7 @@ def _requests_about(ctx, rows):
                 item["problem"] = _("This can't be done: only %(left)s is left of this payment. Refuse it.") % {
                     "left": money_plain(amount - refunded)}
             elif found is not None and (why := _not_refundable(ctx, visit_status, r["amount"], bill_paid - total,
-                                                                was_deposit)):
+                                                                was_deposit, max(0, bill_paid - max(total, bill_deposit)))):
                 item["problem"] = _("This can't be done: %(why)s Refuse it.") % {"why": why}
         if found is not None or paid is not None:
             out[r["id"]] = item

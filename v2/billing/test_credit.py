@@ -88,45 +88,34 @@ class CreditTests(M1TestCase):
         self.book(patient_id=patient, payment={"amount": self.fee + 100, "method": "card"})
         self.assertEqual(self.invoice(old).paid, 100)
 
-    def test_more_than_everything_owed_is_refused_and_never_kept_as_credit(self):
+    def test_more_than_everything_owed_stays_his_credit(self):
+        # Saged, 2026-11-29 (reversing 2026-11-27): "لو زودت قوي هيتحسب له مردود".
         patient, old = self.old_debt()
-        before = summaries(self.a, self.day)
-        r = self.book(expect=409, patient_id=patient, payment={"amount": self.fee * 2 + 6000, "method": "cash"})
-        error = r.json()["error"]
-        self.assertEqual((error["code"], error["most"]), ("over_balance", self.fee * 2))
-        self.assertEqual(summaries(self.a, self.day), before)
-        self.assertEqual(self.invoice(old).paid, 0)
+        r = self.book(patient_id=patient, payment={"amount": self.fee * 2 + 6000, "method": "cash"})
+        self.assertEqual(r.json()["appointment"]["invoice"]["credit"], 6000)
+        self.assertEqual(self.invoice(old).paid, self.fee)
+        self.assertEqual(self.quote(patient)["credit"], 6000)
+        self.assertEqual(summaries(self.a, self.day)[0]["collected"], self.fee * 2 + 6000)
+        self.assert_summaries_match()
 
-        # The old "keep_credit" choice is gone: sending it changes nothing.
-        r = self.book(expect=409, patient_id=patient,
-                      payment={"amount": self.fee * 2 + 6000, "method": "cash", "keep_credit": True})
-        self.assertEqual(r.json()["error"]["code"], "over_balance")
-        self.assertEqual(summaries(self.a, self.day), before)
-        self.assertEqual((self.invoice(old).paid, self.quote(patient)["credit"]), (0, 0))
+    def test_a_new_patient_or_a_walk_in_may_pay_more_too(self):
+        r = self.book(payment={"amount": self.fee + 1, "method": "cash"})
+        self.assertEqual(r.json()["appointment"]["invoice"]["credit"], 1)
+        body = {"service_id": self.services_a["consultation"].id, "doctor_id": self.a.membership("owner").id,
+                "new_patient": new_patient(), "payment": {"amount": self.fee + 1, "method": "cash"}}
+        r = call(self.desk, "POST", "/api/v1/appointments/walk-in", body)
+        self.assertEqual((r.status_code, r.json()["appointment"]["invoice"]["credit"]), (201, 1), r.content)
 
-    def test_a_new_patient_cannot_pay_more_either(self):
-        for payment in ({"amount": self.fee + 1, "method": "cash"},
-                        {"amount": self.fee + 5000, "method": "cash", "keep_credit": True}):
-            self.assertEqual(self.book(expect=409, payment=payment).json()["error"]["most"], self.fee)
-
-    def test_more_than_owed_with_credit_held_is_refused_and_the_credit_stays(self):
+    def test_with_credit_held_the_whole_fee_in_cash_moves_the_credit_and_keeps_the_rest(self):
         first = self.with_credit(5000)
         patient = first["patient"]["id"]
-        before = summaries(self.a, self.day)
         doctor = self.a.membership("doctor").id
-        r = self.book(expect=409, patient_id=patient, doctor_id=doctor, confirm_other_doctor=True,
+        r = self.book(patient_id=patient, doctor_id=doctor, confirm_other_doctor=True,
                       starts_at=self.slot_iso(self.a, self.day, "10:20"), payment={"amount": self.fee, "method": "cash"})
-        self.assertEqual(r.json()["error"]["most"], self.fee - 5000)
-        self.assertEqual(self.invoice(first["invoice"]["id"]).paid, self.fee)  # the credit did not move
+        self.assertEqual(r.json()["appointment"]["invoice"]["credit"], 5000)  # the credit paid first; the cash over it is his
+        self.assertEqual(self.invoice(first["invoice"]["id"]).paid, self.fee - 5000)
         self.assertEqual(self.quote(patient)["credit"], 5000)
-        self.assertEqual(summaries(self.a, self.day), before)
-
-    def test_a_walk_in_cannot_pay_more_either(self):
-        body = {"service_id": self.services_a["consultation"].id, "doctor_id": self.a.membership("owner").id,
-                "new_patient": new_patient(), "payment": {"amount": self.fee + 1, "method": "cash", "keep_credit": True}}
-        r = call(self.desk, "POST", "/api/v1/appointments/walk-in", body)
-        self.assertEqual(r.status_code, 409, r.content)
-        self.assertEqual((r.json()["error"]["code"], r.json()["error"]["most"]), ("over_balance", self.fee))
+        self.assert_summaries_match()
 
     def test_credit_pays_the_next_booking_and_is_not_counted_as_money_again(self):
         first = self.with_credit(5000)

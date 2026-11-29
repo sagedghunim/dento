@@ -32,8 +32,8 @@ def _payment(data, name="payment", deposit=False, booking=False):
 
     payment = {"amount": parse_money(value.get("amount"), "amount", low=0 if booking else 1),
                "method": validate.choice(value, "method", METHODS)}
-    if deposit and value.get("deposit") and not payment["amount"]:
-        raise ApiError("invalid", "amount: out of range", fields={"amount": "range"})  # a deposit is never 0
+    # 0 with the deposit ticked: his credit may pay it all (Saged, 2026-11-29); billing.plan_ahead_money refuses
+    # less than what credit leaves of the deposit (below_deposit).
     if value.get("deposit") is not None:
         if not deposit:
             raise ApiError("invalid", _("A deposit is taken only with a booking."), fields={f"{name}.deposit": "booking"})

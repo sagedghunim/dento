@@ -47,8 +47,9 @@ def _invoice(values):
 
 
 def fits(invoice, total):
-    """Whether what is paid fits a bill of `total`: within it, or within the booking deposit still held (the one
-    case where more is paid than is charged yet). The invoice table checks the same (invoice_paid_fits)."""
+    """Whether what is paid fits a bill of `total`: within it, or within the booking deposit still held. Checked
+    when a bill's charge changes; more paid than that is the patient's credit only where a rule says so (a no-show,
+    a payment over everything at booking: Saged, 2026-11-29). The invoice table only checks paid >= 0."""
     return invoice["paid"] <= max(total, invoice["deposit"])
 
 
@@ -555,12 +556,14 @@ def check_refund_request(ctx, payment_id, amount):
     if found[0] != "payment":
         raise ApiError("invalid", _("Only payments can be refunded."), fields={"payment": "refund"})
     visit = sql.row(ctx, """
-        SELECT a.id, a.status, i.paid - i.total, i.paid FROM "billing_payment" p
+        SELECT a.id, a.status, i.paid - i.total, i.paid, greatest(0, i.paid - greatest(i.total, i.deposit))
+          FROM "billing_payment" p
           JOIN "billing_invoice" i ON i.clinic_id = p.clinic_id AND i.id = p.invoice_id
           LEFT JOIN "scheduling_appointment" a ON a.clinic_id = i.clinic_id AND a.id = i.appointment_id
          WHERE p.clinic_id = %s AND p.id = %s""", [ctx.clinic_id, payment_id])
     appointment = {"status": visit[1]} if visit and visit[0] else None
-    refundable(ctx, appointment, amount, visit[2] if visit else 0, found[2], whole=visit[3] if visit else None)
+    refundable(ctx, appointment, amount, visit[2] if visit else 0, found[2], whole=visit[3] if visit else None,
+               held=visit[4] if visit else None)
     if sql.row(ctx, 'SELECT 1 FROM "finance_cash_request" WHERE clinic_id = %s AND kind = \'refund\' '
                     "AND status = 'pending' AND (data->>'payment_id')::bigint = %s LIMIT 1", [ctx.clinic_id, payment_id]):
         raise ApiError("already_asked", _("A refund of this payment is already waiting for the owner's OK."), 409,
@@ -578,7 +581,7 @@ def _whole_visit(appointment, amount, over):
     return appointment is not None and appointment["status"] in REFUNDABLE and amount > over
 
 
-def refundable(ctx, appointment, amount=0, over=0, deposit=False, whole=None):
+def refundable(ctx, appointment, amount=0, over=0, deposit=False, whole=None, held=None):
     """Money goes back only before the patient goes in: a booking called off or a patient who leaves the waiting
     room (Saged, 2026-11-26). Then all of the visit's money goes back at once, never a part (`whole`: what the bill
     holds paid), and the visit is cancelled (`refund`); only money paid over the bill may go back alone. A no-show's
@@ -599,10 +602,15 @@ def refundable(ctx, appointment, amount=0, over=0, deposit=False, whole=None):
                            409, fields={"amount": "refund_all"}, extra={"left": whole})
         return
     if status == "no_show":
-        # What a no-show paid beyond the deposit goes back (Saged, 2026-11-27); the deposit only by the owner's switch.
-        if not deposit or clinic_settings.effective(ctx.clinic.settings)["deposit_back_no_show"]:
-            return
-        raise ApiError("not_refundable", _("The clinic keeps the deposit of a patient who didn't come."), 409)
+        # What a no-show paid beyond the deposit is his credit (Saged, 2026-11-29): it may go back, never more than
+        # he holds (`held`); the deposit only by the owner's switch, which makes it his too.
+        back = clinic_settings.effective(ctx.clinic.settings)["deposit_back_no_show"]
+        if deposit and not back:
+            raise ApiError("not_refundable", _("The clinic keeps the deposit of a patient who didn't come."), 409)
+        limit = over if back or held is None else held
+        if amount > limit:
+            raise over_refund(max(0, limit))
+        return
     raise ApiError("not_refundable", _("Money goes back only before the patient goes in."), 409)
 
 
@@ -640,7 +648,7 @@ def refund(ctx, payment_id, amount, method=None, note="", given_back=False, canc
                        fields={"amount": "over_refund"})
     patient_id, doctor_id, original_method, original_amount, refunded, section_id, was_deposit = updated
     if not given_back and not cancelling:
-        refundable(ctx, appointment, amount, invoice["paid"] - invoice["total"], was_deposit)
+        refundable(ctx, appointment, amount, invoice["paid"] - invoice["total"], was_deposit, held=credit_of(invoice))
     today = business_day(ctx.clinic)
     method = method or original_method
     if method == "credit":
@@ -656,9 +664,6 @@ def refund(ctx, payment_id, amount, method=None, note="", given_back=False, canc
     invoice = _invoice(sql.row(ctx, f'UPDATE "billing_invoice" SET paid = paid - %s, deposit = greatest(deposit - %s, 0) '
                                     f"WHERE clinic_id = %s AND id = %s RETURNING {INVOICE_COLUMNS}",
                                [amount, amount if was_deposit else 0, ctx.clinic_id, invoice["id"]]))
-    if appointment is not None and appointment["status"] == "no_show":
-        # A visit that didn't happen never leaves him owing (Saged, 2026-11-27), whichever payment went back first.
-        invoice = settle_no_show(ctx, appointment["id"], appointment["service_id"], "no_show_refund", strict=True)
     deltas = Deltas()
     record_change(ctx, "payment.refund", "payment", payment_id, before={"refunded": refunded - amount},
                   after={"refunded": refunded}, amount=amount, refund_id=row["id"], patient_id=invoice["patient_id"],
@@ -728,7 +733,24 @@ def give_back(ctx, invoice_id, method="cash"):
 # --- The visit's own line (Saged, 2026-11-16) ------------------------------------------------------------------
 
 
-def set_visit_line(ctx, appointment_id, service_id, amount, reason, only_from=None, extras=None):
+def restore_deposit(ctx, appointment_id):
+    """Undoing "didn't come": a deposit the owner's switch made his credit (settle_no_show) is held again, as much
+    of it as is still on the bill. Part of a deposit may have been paid from his credit (plan_ahead_money): those
+    "credit" rows count too; they never paid more than the visit's fee, so nothing beyond the bill is held."""
+    from clinics import settings as clinic_settings
+
+    if not clinic_settings.effective(ctx.clinic.settings)["deposit_back_no_show"]:
+        return
+    sql.run(ctx, """
+        UPDATE "billing_invoice" i SET deposit = least(i.paid, (
+            SELECT coalesce(sum(p.amount - p.refunded), 0) FROM "billing_payment" p
+             WHERE p.clinic_id = i.clinic_id AND p.invoice_id = i.id AND p.kind = 'payment'
+               AND (p.is_deposit OR p.method = 'credit')))
+         WHERE i.clinic_id = %s AND i.appointment_id = %s AND i.status = 'open' AND i.deposit = 0""",
+            [ctx.clinic_id, appointment_id])
+
+
+def set_visit_line(ctx, appointment_id, service_id, amount, reason, only_from=None, extras=None, credit_ok=False):
     """Under the appointment's lock: the visit's own line (its service, the first such line) now charges `amount`.
 
     Used when the visit is marked "didn't come" (0: a visit that didn't happen charges no fee, so a kept deposit
@@ -737,6 +759,7 @@ def set_visit_line(ctx, appointment_id, service_id, amount, reason, only_from=No
     line, when a typed discount wouldn't fit what is left, or when more was paid than the new total and the
     deposit held (`fits`). A percent discount is computed again. Audited. Returns True when the line changed.
     `extras` [(service_id, amount)]: the more procedures booked with the visit move with it, all or none.
+    `credit_ok` (a no-show, Saged 2026-11-29): more paid than the new total stays as the patient's credit.
     """
     invoice = open_invoice(ctx, appointment_id)
     if invoice is None:
@@ -758,7 +781,7 @@ def set_visit_line(ctx, appointment_id, service_id, amount, reason, only_from=No
     if percent is None and invoice["discount"] > left:
         return False
     discount = invoice["discount"] if percent is None else percent_of(left, percent)
-    if not fits(invoice, left - discount):
+    if not credit_ok and not fits(invoice, left - discount):
         return False
     for line_id, old, count, new in [*([(line[0], line[1], line[2], amount)] if line else []), *moves]:
         if old == new:
@@ -786,19 +809,22 @@ def _booked_lines(ctx, invoice_id, extras):
     return [(r[0], r[2], r[3], extras[r[1] - 1][1]) for r in rows]
 
 
-def settle_no_show(ctx, appointment_id, service_id, reason, strict=False):
-    """Under the appointment's lock: a visit that didn't happen charges what is still paid beyond the deposit it
-    holds, and nothing when only the deposit is held (Saged, 2026-11-27): he never owes for it, and a kept deposit
-    stays a deposit. Only the visit's own line moves (to 0 at the least: other things on the bill stay charged); a typed discount stays as it is (the line carries it), a
-    percent one is met by the subtotal that leaves that total. `strict` (a refund): a bill that can't be settled so
-    refuses the refund, so money never goes back leaving him owing; else (marking "didn't come") it stays as it was.
+def settle_no_show(ctx, appointment_id, service_id, reason, keep_deposit=False):
+    """Under the appointment's lock: a visit that didn't happen charges nothing for it (Saged, 2026-11-27). What he
+    paid beyond a kept deposit is his credit (Saged, 2026-11-29: "يفضلوا ويتحسبوله في الكشف اللي بعده"): it pays
+    his next visit, or goes back if he asks. With the owner's switch "the deposit goes back" on, the deposit is his
+    credit too: the bill holds it no more. The visit's own line and its booked extras go to 0; other things on the
+    bill stay charged; a typed discount stays (the line keeps what it needs so the total is never under 0).
     Returns the invoice as it is now, or None without one."""
+    from clinics import settings as clinic_settings
+
     invoice = open_invoice(ctx, appointment_id)
     if invoice is None:
         return None
-    target = invoice["paid"] if invoice["paid"] > invoice["deposit"] else 0
-    if invoice["total"] == target:
-        return invoice
+    if invoice["deposit"] and not keep_deposit and clinic_settings.effective(ctx.clinic.settings)["deposit_back_no_show"]:
+        sql.run(ctx, 'UPDATE "billing_invoice" SET deposit = 0 WHERE clinic_id = %s AND id = %s',
+                [ctx.clinic_id, invoice["id"]])
+        invoice = open_invoice(ctx, appointment_id)
     line = sql.row(ctx, 'SELECT id, amount FROM "billing_invoice_line" WHERE clinic_id = %s AND invoice_id = %s '
                         "AND kind = 'service' AND service_id = %s ORDER BY id LIMIT 1",
                    [ctx.clinic_id, invoice["id"], service_id])
@@ -806,26 +832,9 @@ def settle_no_show(ctx, appointment_id, service_id, reason, strict=False):
     extras = [(e["service_id"], 0) for e in booked_extras_of(ctx, {"id": appointment_id})]
     booked = sum(old for _id, old, _q, _n in _booked_lines(ctx, invoice["id"], extras))
     others = invoice["subtotal"] - (line[1] if line else 0) - booked
-    percent = invoice["discount_percent"]
-    if percent is None:
-        subtotal = target + invoice["discount"]
-    elif percent < 100:
-        guess = target * 100 // (100 - percent)
-        subtotal = next((n for n in range(max(0, guess - 2), guess + 3) if n - percent_of(n, percent) == target), -1)
-    else:
-        subtotal = -1  # a free bill can't charge what is paid
-    amount = subtotal - others
-    if subtotal >= 0 and amount < 0:
-        # Other things on the bill stay charged (only the visit didn't happen): money paying for them stays too.
-        if strict:
-            raise ApiError("no_show_items", _("This money pays for other things on the bill, so it stays."), 409)
-        amount = 0
-    if (line is not None or booked) and subtotal >= 0 and set_visit_line(ctx, appointment_id, service_id, amount,
-                                                                         reason, extras=extras):
+    amount = max(0, invoice["discount"] - others) if invoice["discount_percent"] is None else 0
+    if set_visit_line(ctx, appointment_id, service_id, amount, reason, extras=extras, credit_ok=True):
         return open_invoice(ctx, appointment_id)
-    if strict:
-        raise ApiError("no_show_bill", _("This bill can't be settled for a visit that didn't happen. Ask the owner."),
-                       409)
     return invoice
 
 
@@ -917,8 +926,16 @@ def collect_balance(ctx, patient_id, amount, method):
         # The bills outside the plan first (a new procedure's), then the plan's (Saged, 2026-11-28: "take from him"
         # is the new price + the part due; more than that comes off his installments).
         owing = sorted(owing, key=lambda b: b["created_at"] <= plan[1])
+    today = business_day(ctx.clinic)
+    # The credit he holds pays those bills first (Saged, 2026-11-29: "ليه 200، خدي منه 200"), so each bill shows
+    # what it really owes; the cash then pays what is left.
+    left = [b["total"] - b["paid"] for b in owing]
+    for source, index, part in _use_credit(bills, owing, left, range(len(owing))):
+        target = owing[index]
+        move_credit(ctx, source, target, target["doctor_id"], target["section_id"], patient_id, part, today)
+        target["paid"] += part
     deltas = Deltas()
-    payments = collect_earlier(ctx, owing, 0, amount, method, deltas, business_day(ctx.clinic))
+    payments = collect_earlier(ctx, owing, 0, amount, method, deltas, today)
     deltas.write_doctors(ctx)
     deltas.write_clinics(ctx)
     if plan is not None:  # paid off, it is done, so a new one can start (backend review)
@@ -963,79 +980,72 @@ def owing_bills(bills):
     return [b for b in bills if b["paid"] < b["total"] and not b.get("ahead")]
 
 
-def plan_booking_money(bills, fee, cash):
-    """Where a booking's payment goes. `bills` come from patient_money (none for a new patient); target 0 is the new
-    visit's bill (its fee), then the older bills that owe, oldest first.
-
-    Returns {"targets": [bill or None, ...], "moves": [(source bill, target index, amount)],
-    "cash": [(target index, amount)]}. Refuses more than is owed (`most`: the cash that pays everything; Saged,
-    2026-11-27: never kept as credit), and a payment that pays nothing.
-    """
-    owing = owing_bills(bills)  # never a visit still ahead
-    targets, dues = [None, *owing], [fee, *(b["total"] - b["paid"] for b in owing)]
-    sources = [(b, credit_of(b)) for b in bills if credit_of(b) > 0]
-    need = sum(dues)
-    most = need - min(need, sum(c for _b, c in sources))
-    if cash > most:
-        raise ApiError("over_balance", _("The amount is more than what is owed."), 409, fields={"amount": "over_balance"},
-                       extra={"most": most})
-    left = list(dues)
-    moves, paid = [], []
-    for bill, credit in sources:
-        for index, due in enumerate(left):
-            part = min(credit, due)
+def _use_credit(bills, targets, left, order):
+    """The credit the patient holds pays `left` (what each target still needs) in `order`. Returns the moves."""
+    moves = []
+    for bill, credit in [(b, credit_of(b)) for b in bills if credit_of(b) > 0]:
+        for index in order:
+            part = min(credit, left[index])
             if part > 0:
                 moves.append((bill, index, part))
                 left[index] -= part
                 credit -= part
-    rest = cash
-    for index, due in enumerate(left):
-        part = min(rest, due)
+    return moves
+
+
+def _pay_cash(left, order, rest, paid):
+    """`rest` cash pays `left` in `order`; anything over all of it goes into the new visit's bill (target 0) as the
+    patient's credit (Saged, 2026-11-29: "لو زودت قوي هيتحسب له مردود")."""
+    for index in order:
+        part = min(rest, left[index])
         if part > 0:
-            paid.append([index, part])
+            paid.append((index, part))
+            left[index] -= part
             rest -= part
-    assert rest == 0, "cash beyond what is owed"  # `most` caps the cash at what the targets still owe
+    if rest > 0:
+        paid.append((0, rest))
+    return paid
+
+
+def plan_booking_money(bills, fee, cash):
+    """Where a booking's payment goes. `bills` come from patient_money (none for a new patient); target 0 is the new
+    visit's bill (its fee), then the older bills that owe, oldest first. Credit the patient holds pays first;
+    cash over everything stays his credit on the new bill (Saged, 2026-11-29). A payment that pays nothing is refused.
+
+    Returns {"targets": [bill or None, ...], "moves": [(source bill, target index, amount)],
+    "cash": [(target index, amount)]}.
+    """
+    owing = owing_bills(bills)  # never a visit still ahead
+    targets, left = [None, *owing], [fee, *(b["total"] - b["paid"] for b in owing)]
+    order = list(range(len(targets)))
+    moves = _use_credit(bills, targets, left, order)
+    paid = _pay_cash(left, order, cash, [])
     if not moves and not paid:
         raise ApiError("invalid", _("Enter an amount."), fields={"amount": "range"})
-    return {"targets": targets, "moves": moves, "cash": [tuple(p) for p in paid]}
+    return {"targets": targets, "moves": moves, "cash": paid}
 
 
 def plan_ahead_money(bills, fee, deposit, cash):
     """Where the money taken with a booking ahead goes (Saged, 2026-11-27): the deposit first, then the patient's
     older unpaid bills oldest first, then the rest of the new visit's fee. Target 0 is the new visit's bill.
 
-    The desk writes everything that went into the drawer, the deposit included. The deposit is fixed: less than it
-    is refused (`least`); with no deposit (unticked) the whole amount pays the old bills, then the new fee. More
-    than all of it is refused (`most`), never kept as credit. Credit the patient holds pays the older bills first
-    (as plan_booking_money); it never pays the deposit nor the new visit (that stays the desk's choice, in cash).
-    Same shape as plan_booking_money; a cash entry of 3 marks the deposit's payment.
+    Credit the patient holds pays first (Saged, 2026-11-29: "يتحسبوله في الكشف اللي بعده"): the older bills, then
+    the new visit's fee, the deposit part first. The desk writes everything that went into the drawer: with the
+    deposit ticked, less than what credit leaves of it is refused (`least`). Cash over everything stays his credit
+    on the new bill. Same shape as plan_booking_money; a cash entry of 3 marks the deposit's payment.
     """
     owing = owing_bills(bills)  # never a visit still ahead
     targets = [None, *owing]
-    left = [max(0, fee - deposit), *(b["total"] - b["paid"] for b in owing)]
-    order = [*range(1, len(targets)), 0]  # the old bills, then the rest of the new fee
-    moves = []
-    for bill, credit in [(b, credit_of(b)) for b in bills if credit_of(b) > 0]:
-        for index in order[:-1]:
-            part = min(credit, left[index])
-            if part > 0:
-                moves.append((bill, index, part))
-                left[index] -= part
-                credit -= part
-    most = deposit + sum(left)
-    if cash > most:
-        raise ApiError("over_balance", _("The amount is more than what is owed."), 409,
-                       fields={"payment.amount": "over_balance"}, extra={"most": most})
-    if cash < deposit:
+    left = [fee, *(b["total"] - b["paid"] for b in owing)]
+    order = [*range(1, len(targets)), 0]  # the old bills, then the new fee
+    moves = _use_credit(bills, targets, left, order)
+    need = max(0, deposit - (fee - left[0]))  # the deposit less what credit paid of the new fee
+    if cash < need:
         raise ApiError("below_deposit", _("The amount can't be less than the deposit. Or untick the deposit."),
-                       fields={"payment.amount": "below_deposit"}, extra={"least": deposit})
-    paid = [(0, deposit, True)] if deposit else []
-    rest = cash - deposit
-    for index in order:
-        part = min(rest, left[index])
-        if part > 0:
-            paid.append((index, part))
-            rest -= part
+                       fields={"payment.amount": "below_deposit"}, extra={"least": need})
+    paid = [(0, need, True)] if need else []
+    left[0] = max(0, left[0] - need)
+    paid = _pay_cash(left, order, cash - need, paid)
     if not moves and not paid:
         raise ApiError("invalid", _("Enter an amount."), fields={"payment.amount": "range"})
     return {"targets": targets, "moves": moves, "cash": paid, "deposit": deposit}
@@ -1096,13 +1106,21 @@ def move_credit(ctx, source, target, doctor_id, section_id, patient_id, amount, 
     """Under both bills' locks: `amount` of the credit `source` holds now pays `target`. The source's payments give
     it up latest first (a "credit" refund row each, so none of it can be refunded again); the target gets one
     "credit" payment row (`paid_in`: its `paid` already counts it). Audited. No drawer, no summary: no money moved."""
-    payments = sql.rows(ctx, 'SELECT id, amount - refunded, doctor_id, section_id FROM "billing_payment" '
-                             "WHERE clinic_id = %s AND invoice_id = %s AND kind = 'payment' AND NOT is_deposit "
-                             "AND refunded < amount ORDER BY id DESC", [ctx.clinic_id, source["id"]])
+    payments = sql.rows(ctx, 'SELECT id, amount - refunded, doctor_id, section_id, is_deposit FROM "billing_payment" '
+                             "WHERE clinic_id = %s AND invoice_id = %s AND kind = 'payment' "
+                             "AND refunded < amount ORDER BY is_deposit, id DESC", [ctx.clinic_id, source["id"]])
+    # Deposit payments give up only what the bill no longer holds as a deposit (a no-show's, by the owner's switch,
+    # or one released when the booked line came off), after every other payment.
+    free = max(0, sum(p[1] for p in payments if p[4]) - source["deposit"])
     left = amount
     note = _("Credit used on bill %(number)s") % {"number": target["number"]}
-    for payment_id, available, doctor, section in payments:
+    for payment_id, available, doctor, section, is_deposit in payments:
+        if is_deposit:
+            available = min(available, free)
+            free -= available
         part = min(left, available)
+        if not part:
+            continue
         sql.run(ctx, 'UPDATE "billing_payment" SET refunded = refunded + %s WHERE clinic_id = %s AND id = %s',
                 [part, ctx.clinic_id, payment_id])
         _insert_payment(ctx, source, patient_id, doctor, "refund", "credit", part, today, note, refund_of=payment_id,

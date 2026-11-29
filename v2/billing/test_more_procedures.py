@@ -63,8 +63,8 @@ class MoreProceduresTests(DepositTestCase):
             visit = self.book(payment=payment, doctor_id=self.owner_id, more=more).json()["appointment"]
             self.assertEqual(self.figures(visit["id"])["paid"], DEPOSIT + 250_00)
             self.assertEqual(self.act(visit["id"], "no-show", "booked").status_code, 200)
-            # What is paid beyond the deposit stays charged on the visit's own line; the procedure's line goes to 0.
-            self.assertEqual(self.lines(visit["id"]), [DEPOSIT + 250_00, 0])
+            # Both lines go to 0; what is paid beyond the deposit is his credit (Saged, 2026-11-29).
+            self.assertEqual(self.lines(visit["id"]), [0, 0])
             self.assertEqual(self.figures(visit["id"])["due"], 0)
             paid = [p for p in self.bill(visit["id"])["payments"] if not p["deposit"]]
             self.assertEqual(self.refund(paid[0]["id"], 250_00).status_code, 201)

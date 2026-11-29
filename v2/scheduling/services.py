@@ -704,7 +704,7 @@ def mark_no_show(ctx, appointment_id, seen):
     record_change(ctx, "appointment.no_show", "appointment", appointment_id,
                   before={"status": "booked"}, after={"status": "no_show"})
     # A visit that didn't happen charges no visit fee: a deposit taken with the booking stays, and nothing is owed;
-    # more paid than the deposit is charged until it goes back (billing.settle_no_show, Saged, 2026-11-27).
+    # more paid than the deposit is his credit for the next visit (billing.settle_no_show, Saged, 2026-11-29).
     billing.settle_no_show(ctx, appointment_id, service_id, "no_show")
     deltas = Deltas().doctor_day(day, doctor_id, no_shows=1).clinic_day(day)
     deltas.write_doctors(ctx)
@@ -750,10 +750,12 @@ def undo_no_show(ctx, appointment_id, seen):
     check_same_day(ctx, patient, doctor_id, day, confirm=True, exclude_id=appointment_id)
     record_change(ctx, "appointment.undo_no_show", "appointment", appointment_id,
                   before={"status": "no_show"}, after={"status": "booked"})
+    billing.restore_deposit(ctx, appointment_id)  # a deposit the switch made his credit is held again
     if fee:
         # The fee is back, after any refund; the more procedures booked with it each get their own price back.
+        # Paid more than the fee (credit he holds on this bill) still takes the fee back: booked again, it is owed.
         billing.set_visit_line(ctx, appointment_id, service_id, fee - rules.extras_total(extras), "undo_no_show",
-                               extras=[(e["service_id"], e["amount"]) for e in extras or ()])
+                               extras=[(e["service_id"], e["amount"]) for e in extras or ()], credit_ok=True)
     deltas = Deltas().doctor_day(day, doctor_id, no_shows=-1).clinic_day(day)
     deltas.write_doctors(ctx)
     return deltas.write_clinics(ctx)[day]

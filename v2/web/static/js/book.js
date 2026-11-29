@@ -96,7 +96,6 @@ export function initBook({ onBooked, defaults } = {}) {
   const money = moneyBox(dialog, form);
   let owed = 0;    // the quote's old balance and credit, for the money ahead box
   let credit = 0;
-  let aheadMost = null;  // the server's most, when it refused more (the numbers changed meanwhile)
   let patient = null;
   let quoteSeq = 0;
   let searchController = null;
@@ -373,7 +372,6 @@ export function initBook({ onBooked, defaults } = {}) {
     money.set(result.data, lastFee, 1 + more.items().length);  // also fills an untouched amount
     owed = result.data.owed || 0;
     credit = result.data.credit || 0;
-    aheadMost = null;
     labels();
   }
 
@@ -391,16 +389,36 @@ export function initBook({ onBooked, defaults } = {}) {
       depositBox.hidden = !shown;
       depositBox.querySelector("[data-deposit-check]").hidden = !depositAmount();
       depositBox.querySelector("[data-deposit-label]").textContent = t("deposit_amount", { amount: moneyText(depositAmount()) });
-      // What to take (Saged, 2026-11-27): the deposit + what he owes from before, e.g. 100 + 1,200 = 1,300.
-      const ask = (deposit ? depositAmount() : 0) + owing();
+      // What to take (Saged, 2026-11-27): the deposit + what he owes from before, e.g. 100 + 1,200 = 1,300; less
+      // the credit he holds (Saged, 2026-11-29): "سعر الإجراء 400 · ليه 200 رصيد · خدي منه 200".
+      const ask = Math.max(0, (deposit ? depositAmount() : 0) + owed - credit);
       const line = depositBox.querySelector("[data-ahead-line]");
-      line.hidden = !owing();
-      line.textContent = !owing() ? "" : deposit
-        ? t("ahead_take", { owed: moneyText(owing()), deposit: moneyText(depositAmount()), total: moneyText(ask) })
-        : t("ahead_owed", { owed: moneyText(owing()) });
+      const fromCredit = credit > 0 && (deposit || owed > 0);  // something to take that his credit pays
+      line.hidden = !owing() && !fromCredit;
+      if (fromCredit) {
+        const parts = [];
+        if (lastFee != null) parts.push(t(more.items().length ? "money_prices" : "money_price", { amount: moneyText(lastFee) }));
+        if (owed > 0) parts.push(t("money_owed", { amount: moneyText(owed) }));
+        parts.push(t("money_credit", { amount: moneyText(credit) }));
+        if (ask) parts.push(t("money_ask", { amount: moneyText(ask) }));  // never "take 0": his credit covers it
+        line.textContent = parts.join(" · ");
+      } else {
+        line.textContent = !owing() ? "" : deposit
+          ? t("ahead_take", { owed: moneyText(owing()), deposit: moneyText(depositAmount()), total: moneyText(ask) })
+          : t("ahead_owed", { owed: moneyText(owing()) });
+      }
       const drawer = field("drawer");
       if (!drawer.dataset.touched) drawer.value = ask ? amountInput(ask) : "";
       depositBox.querySelector("[data-deposit-methods]").hidden = !aheadPayment(collect, arrive);
+      // More than everything (old balance + the next visit's fee, less his credit) stays his credit (Saged,
+      // 2026-11-29); said in amber, as in the Collect box, so a slip of a zero is seen.
+      const most = lastFee == null ? null : Math.max(0, owed + lastFee - credit);
+      const typed = parsePiastres(drawer.value) || 0;
+      const over = depositBox.querySelector("[data-ahead-over]");
+      const text = most != null && typed > most
+        ? t("over_text", { most: moneyText(most), typed: moneyText(typed), extra: moneyText(typed - most) }) : "";
+      if (over.textContent !== text) over.textContent = text;
+      over.hidden = !text;
     }
     const takes = deposit || Boolean(aheadPayment(collect, arrive));
     submitButton.textContent = collect || takes ? t("book_collect") : arrive ? t("book_arrive") : t("book");
@@ -433,17 +451,14 @@ export function initBook({ onBooked, defaults } = {}) {
     return out;
   }
 
-  // The most it can take: the old balance and the next visit's whole fee (the deposit is part of that fee).
+  // At least the deposit, less what his credit pays of it once his old balance is paid (billing.plan_ahead_money).
+  // More than everything is allowed: the extra stays his credit (Saged, 2026-11-29).
   function aheadProblem(payment) {
-    if (payment.deposit && payment.amount < payment.deposit_amount) return t("below_deposit", { amount: moneyText(payment.deposit_amount) });
-    // A fixed deposit may be more than the fee (a free follow-up): the server takes deposit + old balance then.
-    const most = aheadMost != null ? aheadMost
-      : lastFee == null ? null : Math.max(lastFee, payment.deposit ? payment.deposit_amount : 0) + owing();
-    if (most != null && payment.amount > most) return t("over_text", { most: moneyText(most), typed: moneyText(payment.amount) });
+    const least = payment.deposit ? Math.max(0, payment.deposit_amount - Math.max(0, credit - owed)) : 0;
+    if (payment.amount < least) return t("below_deposit", { amount: moneyText(least) });
     return "";
   }
 
-  // A fixed amount, or a percent of the fee shown (to the nearest pound, as the server works it out).
   function depositAmount() {
     if (!config.deposit_percent) return config.deposit;
     return lastFee ? Math.round((lastFee * config.deposit_percent) / 10000) * 100 : 0;
@@ -501,8 +516,6 @@ export function initBook({ onBooked, defaults } = {}) {
     if (result && !isOk(result)) {
       depositAnswer(result);
       money.refused(result);
-      const error = result.data && result.data.error;
-      if (error && error.code === "over_balance" && Number.isInteger(error.most) && b.payment && "deposit" in b.payment) aheadMost = error.most;
       if (np) np.refused(result);
       showConflict(dialog, result, { onConfirm: () => { confirmOther = true; form.requestSubmit(); } });
     }
@@ -576,7 +589,7 @@ export function initBook({ onBooked, defaults } = {}) {
     hideConflict(dialog);
     if (field("amount")) delete field("amount").dataset.touched;
     if (field("drawer")) delete field("drawer").dataset.touched;
-    owed = 0; credit = 0; aheadMost = null;
+    owed = 0; credit = 0;
     more.reset();
     families.reset();
     if (field("print")) { try { field("print").checked = localStorage.getItem("hamada.print") === "1"; } catch (e) { /* none */ } }
