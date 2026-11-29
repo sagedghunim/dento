@@ -22,10 +22,11 @@
       {# No phone here (Saged, 2026-11-19): a tap on it left the visit. The file opens in a new tab, the visit stays. #}
       {% if perms.view_patients %}<a class="btn ghost" href="/patients/{{ patient.id }}" data-open-file><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>{% translate "Patient file" %}</a>{% endif %}
     </div>
-    {% if not perms.medical and patient.allergies or not perms.medical and patient.chronic_conditions %}
+    {% if not perms.medical and patient.allergies or not perms.medical and patient.chronic_conditions or not perms.medical and patient.medications %}
     <ul class="health-flags">
       {% if patient.allergies %}<li class="flag-allergy"><strong>{% translate "Allergies:" %}</strong> <bdi dir="auto">{{ patient.allergies }}</bdi></li>{% endif %}
       {% if patient.chronic_conditions %}<li class="flag-chronic"><strong>{% translate "Chronic conditions:" %}</strong> <bdi dir="auto">{{ patient.chronic_conditions }}</bdi></li>{% endif %}
+      {% if patient.medications %}<li class="flag-chronic"><strong>{% translate "Medicines:" %}</strong> <bdi dir="auto">{{ patient.medications }}</bdi></li>{% endif %}
     </ul>
     {% endif %}
     <p class="last-visit">{% if last %}<strong>{% translate "Last visit:" %}</strong> {{ last.day|shortday }} · <bdi dir="auto">{% if last.procedures %}{{ last.procedures|join:" · " }}{% else %}{{ last.service }}{% endif %}</bdi>{% if last.note %}<span class="last-note"><bdi dir="auto">{{ last.note|truncatechars:160 }}</bdi></span>{% endif %}{% else %}<strong>{% translate "First visit" %}</strong>{% endif %}</p>
@@ -39,7 +40,11 @@
       <span class="save-state" data-medical-state role="status" aria-live="polite"></span>
     </div>
     <div class="medical-grid">
-      <label class="field{% if patient.chronic_conditions %} flag-chronic{% endif %}">{% translate "Chronic conditions" %}<textarea name="chronic_conditions" maxlength="1000" dir="auto" rows="2" placeholder="{% translate "Diabetes, blood pressure, heart…" %}">{{ patient.chronic_conditions|default:"" }}</textarea></label>
+      {# One box in two halves: chronic conditions first, then the medicines he takes; the doctor types both (Saged, 2026-11-29). #}
+      <div class="medical-split" role="group" aria-label="{% translate "Chronic conditions" %} · {% translate "Medicines" %}">
+        <label class="field{% if patient.chronic_conditions %} flag-chronic{% endif %}">{% translate "Chronic conditions" %}<textarea name="chronic_conditions" maxlength="1000" dir="auto" rows="2" placeholder="{% translate "Diabetes, blood pressure, heart…" %}">{{ patient.chronic_conditions|default:"" }}</textarea></label>
+        <label class="field{% if patient.medications %} flag-chronic{% endif %}">{% translate "Medicines" %}<textarea name="medications" maxlength="1000" dir="auto" rows="2" placeholder="{% translate "The medicines he takes…" %}">{{ patient.medications|default:"" }}</textarea></label>
+      </div>
       <label class="field{% if patient.allergies %} flag-allergy{% endif %}">{% translate "Allergies" %}<textarea name="allergies" maxlength="1000" dir="auto" rows="2" placeholder="{% translate "Penicillin, anesthesia, latex…" %}">{{ patient.allergies|default:"" }}</textarea></label>
       <label class="field medical-notes">{% translate "Notes" %}<textarea name="notes" maxlength="2000" dir="auto" rows="2">{{ patient.notes|default:"" }}</textarea></label>
     </div>

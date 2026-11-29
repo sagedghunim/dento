@@ -50,6 +50,7 @@ class Patient(models.Model):
     notes = models.CharField(max_length=2000, blank=True, default="")
     allergies = models.CharField(max_length=1000, blank=True, default="")
     chronic_conditions = models.CharField(max_length=1000, blank=True, default="")
+    medications = models.CharField(max_length=1000, blank=True, db_default="")  # beside chronic_conditions (Saged, 2026-11-29)
     created_at = models.DateTimeField(default=timezone.now)
     created_by_id = models.BigIntegerField(null=True, blank=True)
     updated_at = models.DateTimeField(default=timezone.now)

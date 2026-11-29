@@ -216,7 +216,7 @@ def visit_record(ctx, appointment_id):
 
     visit = appointment_payload(ctx, appointment_id)
     patient_id = visit["patient"]["id"]
-    allergies = sql.row(ctx, 'SELECT allergies, chronic_conditions FROM "patients_patient" WHERE clinic_id = %s AND id = %s',
+    allergies = sql.row(ctx, 'SELECT allergies, chronic_conditions, medications FROM "patients_patient" WHERE clinic_id = %s AND id = %s',
                         [ctx.clinic_id, patient_id])
     prescriptions = sql.dicts(ctx, 'SELECT id, number, created_at FROM "clinical_prescription" WHERE clinic_id = %s '
                                    "AND patient_id = %s AND appointment_id = %s ORDER BY id",
@@ -236,7 +236,8 @@ def visit_record(ctx, appointment_id):
                       [ctx.clinic_id, patient_id, appointment_id, HISTORY_LIMIT])
     return {
         "appointment": visit,
-        "patient": {"id": patient_id, "allergies": allergies[0], "chronic_conditions": allergies[1]},
+        "patient": {"id": patient_id, "allergies": allergies[0], "chronic_conditions": allergies[1],
+                    "medications": allergies[2]},
         "note": note(ctx, appointment_id),
         "vitals": vitals(ctx, appointment_id),
         "procedures": visit_procedures(ctx, appointment_id),

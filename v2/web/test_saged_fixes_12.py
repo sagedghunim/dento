@@ -48,6 +48,22 @@ class VisitMedicalFileTests(M2TestCase):
         self.assertIn("بنسلين", again)
         self.assertIn("flag-allergy", again)
 
+    def test_the_chronic_box_has_two_halves_conditions_then_medicines(self):
+        # Saged, 2026-11-29: no rows and no "add a disease"; chronic conditions first, then the medicines he takes.
+        visit = self.in_room()
+        box = self.visit_html(visit).split('class="medical-split"')[1].split("</div>")[0]
+        self.assertLess(box.index('name="chronic_conditions"'), box.index('name="medications"'))
+        patient_id = visit["patient"]["id"]
+        r = call(self.doc, "PATCH", f"/api/v1/patients/{patient_id}",
+                 {"changes": {"medications": "جلوكوفاج"}, "expected": {"medications": ""}})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIn("جلوكوفاج", self.desk.get(f"/patients/{patient_id}").content.decode())
+        # The next visit opens on it, and the desk can't change it on an existing file.
+        self.assertIn("جلوكوفاج", self.visit_html(visit).split('class="medical-split"')[1].split("</div>")[0])
+        r = call(self.desk, "PATCH", f"/api/v1/patients/{patient_id}",
+                 {"changes": {"medications": "x"}, "expected": {"medications": "جلوكوفاج"}})
+        self.assertEqual(r.status_code, 403)
+
     def test_a_change_made_meanwhile_is_refused_not_overwritten(self):
         visit = self.in_room()
         patient_id = visit["patient"]["id"]

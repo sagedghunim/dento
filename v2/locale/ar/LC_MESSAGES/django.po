@@ -3383,9 +3383,6 @@ msgstr ""
 msgid "Find a procedure"
 msgstr "دوّر على إجراء"
 
-msgid "Add a session"
-msgstr "زوّد جلسة"
-
 msgid "No follow-ups"
 msgstr "من غير متابعات"
 
@@ -3395,17 +3392,11 @@ msgstr "مفيش متابعات."
 msgid "Add follow-ups"
 msgstr "زوّد متابعات"
 
-msgid "Session"
-msgstr "الجلسة"
-
 msgid "Days after"
 msgstr "بعد كام يوم"
 
 msgid "A follow-up recipe has up to 6 sessions."
 msgstr "أقصى عدد ٦ جلسات متابعة للإجراء."
-
-msgid "Each session needs a name and 1 to 730 days."
-msgstr "كل جلسة محتاجة اسم وعدد أيام من ١ لـ ٧٣٠."
 
 msgid "Follow-ups saved: {name}"
 msgstr "اتحفظت المتابعات: {name}"
@@ -3621,15 +3612,6 @@ msgstr "عربون {amount}"
 msgid "Enter the deposit amount."
 msgstr "اكتب مبلغ العربون."
 
-msgid "Follow-up price"
-msgstr "سعر الإعادة"
-
-msgid "Full consultation"
-msgstr "كشف كامل"
-
-msgid "No visit fee"
-msgstr "من غير كشف"
-
 msgid "None"
 msgstr "مفيش"
 
@@ -3639,14 +3621,8 @@ msgstr "مدفوع زيادة عن الفاتورة"
 msgid "Planned for this session"
 msgstr "المتخطط للجلسة دي"
 
-msgid "Procedure done in this session"
-msgstr "الإجراء اللي بيتعمل في الجلسة"
-
 msgid "The deposit amount changed. Reload and try again."
 msgstr "مبلغ العربون اتغيّر. حمّل الصفحة تاني وجرّب."
-
-msgid "The visit fee in this session"
-msgstr "سعر الكشف في الجلسة دي"
 
 msgid "This clinic doesn't take a deposit with bookings."
 msgstr "العيادة دي مش بتاخد عربون مع الحجز."
@@ -4428,14 +4404,8 @@ msgstr "ادخل بالكود الأول."
 msgid "That password is wrong."
 msgstr "كلمة السر غلط."
 
-msgid "After which procedure?"
-msgstr "بعد أنهي إجراء؟"
-
 msgid "Pick the procedure first."
 msgstr "اختار الإجراء الأول."
-
-msgid "Every procedure already has follow-ups. Change them from the list."
-msgstr "كل الإجراءات ليها متابعات. عدّلها من القايمة."
 
 msgid "A new main service"
 msgstr "خدمة رئيسية جديدة"
@@ -5997,3 +5967,25 @@ msgstr "اتعمل منها"
 
 msgid "Still left"
 msgstr "فاضل"
+
+msgid "Medicines:"
+msgstr "أدوية:"
+
+msgid "The medicines he takes…"
+msgstr "الأدوية اللي بياخدها…"
+
+msgid "First procedure"
+msgstr "أول إجراء"
+
+msgctxt "the nth session of a follow-up plan"
+msgid "Procedure {n}"
+msgstr "الإجراء {n}"
+
+msgid "Days after the one before"
+msgstr "بعد كام يوم من اللي قبله"
+
+msgid "Each session needs a procedure and its days, all within 730 days."
+msgstr "كل جلسة محتاجة إجراء وعدد أيام، والكل في حدود ٧٣٠ يوم."
+
+msgid "Add another session"
+msgstr "زوّد جلسة كمان"

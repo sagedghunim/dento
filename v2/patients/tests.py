@@ -141,7 +141,7 @@ class PatientTests(M1TestCase):
         self.assertEqual(change.details, {"before": {"full_name": patient["full_name"]}, "after": {"full_name": "Ahmed M. Ali"}})
         self.assertEqual(call(self.desk, "PATCH", url, {"changes": {"made_up": 1}}).status_code, 400)
         # Notes, allergies and chronic conditions are the doctor's once the file exists (Saged, 2026-11-22).
-        for name in ("notes", "allergies", "chronic_conditions"):
+        for name in ("notes", "allergies", "chronic_conditions", "medications"):
             self.assertEqual(call(self.desk, "PATCH", url, {"changes": {name: "x"}, "expected": {name: ""}}).status_code,
                              403, name)
         self.assertEqual(call(self.desk, "GET", "/api/v1/patients?q=ahmed").json()["items"][0]["name"], "Ahmed M. Ali")

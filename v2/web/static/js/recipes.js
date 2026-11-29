@@ -1,7 +1,12 @@
 // Team & settings: each procedure's follow-up recipe (Saged, 2026-11-13). The sessions the doctor is offered after
 // recording the procedure: edit them, turn them off, or add them to another procedure. One PATCH per save
 // (procedures/{id}, changes.follow_up), with the dialog's request key until a definite answer.
+// Redone 2026-11-29 (Saged): "Add follow-ups" picks the procedure first from a list that filters as you type; each
+// session is a row "أول إجراء / الإجراء التاني…" with its days and its procedure (a list too, free text allowed).
+// A row's days count from the session before it, so moving one moves the rest; the recipe stores days from the
+// visit (each row's days added up). No visit fee and no empty "session" box.
 import { errorMessage, get, isOk } from "./api.js";
+import { combo, plain } from "./combo.js";
 import { Submitter, el, openDialog, wireClose } from "./dialogs.js";
 import { asciiDigits, localDigits } from "./numbers.js";
 import { toast } from "./shell.js";
@@ -14,25 +19,30 @@ if (card && dialog) {
   const status = card.querySelector("[data-recipe-status]");
   const search = card.querySelector("[data-recipe-search]");
   const steps = dialog.querySelector("[data-recipe-steps]");
+  const addButton = dialog.querySelector("[data-recipe-add]");
   const form = dialog.querySelector("form");
   const submitter = new Submitter(dialog, { label: t("recipe_title") });
   const english = document.documentElement.lang === "en";
   const pick = dialog.querySelector("[data-recipe-pick]");
-  const pickSelect = pick.querySelector("select");
+  const pickInput = pick.querySelector("input");
+  const ordinals = t("proc_ordinals").split(",");
   // A doctor keeps the follow-ups of their own sections only (Saged, 2026-11-22); the owner every section's.
   const mine = card.dataset.sections ? new Set(card.dataset.sections.split(",").map(Number)) : null;
+  const MAX_DAYS = 730;
   let procedures = [];
   let editing = null;
-  let stepNo = 0;  // each step's radio group needs its own name
-  const PRICES = [["none", "vp_none"], ["follow_up", "vp_follow_up"], ["consultation", "vp_consultation"]];
   wireClose(dialog);
 
   const labelOf = (step) => (english && step.label_en ? step.label_en : step.label);
   const summary = (p) => p.follow_up.map((s) => `${t("in_days", { n: localDigits(s.days) })}: ${labelOf(s)}`).join(" · ");
+  const matches = (items, typed, max = 60) => {
+    const q = plain(typed.trim());
+    return (q ? items.filter((p) => plain(p.name).includes(q)) : items).slice(0, max);
+  };
 
   function render() {
-    const q = search.value.trim().toLocaleLowerCase();
-    const shown = (q ? procedures.filter((p) => p.name.toLocaleLowerCase().includes(q)) : procedures.filter((p) => p.follow_up.length)).slice(0, 40);
+    const q = search.value.trim();
+    const shown = q ? matches(procedures, q, 40) : procedures.filter((p) => p.follow_up.length).slice(0, 40);
     list.replaceChildren(...shown.map((p) => {
       const li = el("li");
       const what = el("span");
@@ -50,89 +60,114 @@ if (card && dialog) {
     status.textContent = shown.length ? "" : q ? t("proc_none") : t("recipe_none");
   }
 
-  // A step's visit fee (chips) and the procedure done in that session (one of this procedure's section, or none).
-  function moreFields(step) {
-    const more = el("div", "recipe-more");
-    const prices = el("fieldset", "group");
-    prices.append(el("legend", null, t("recipe_visit_price")));
-    const chips = el("div", "chips");
-    stepNo += 1;
-    for (const [value, key] of PRICES) {
-      const chip = el("label", "chip");
-      const input = el("input");
-      input.type = "radio";
-      input.name = `visit_price_${stepNo}`;
-      input.value = value;
-      input.checked = (step.visit_price || "none") === value;
-      chip.append(input, el("span", null, t(key)));
-      chips.append(chip);
-    }
-    prices.append(chips);
-    const select = el("select");
-    select.name = "procedure_id";
-    select.append(Object.assign(el("option", null, t("recipe_no_proc")), { value: "" }));
-    for (const p of procedures.filter((x) => x.section_id === editing.section_id)) {
-      select.append(Object.assign(el("option", null, p.name), { value: String(p.id) }));
-    }
-    select.value = step.procedure_id ? String(step.procedure_id) : "";
-    if (step.procedure_id && select.value !== String(step.procedure_id)) select.value = "";  // no longer offered
-    const procLabel = el("label", "field", t("recipe_proc"));
-    procLabel.append(select);
-    more.append(prices, procLabel);
-    return more;
+  // Each row's title and days label follow its place: the first counts from the procedure, the others from the row
+  // before.
+  function renumber() {
+    [...steps.children].forEach((li, i) => {
+      li.querySelector("[data-step-title]").textContent = i === 0 ? t("recipe_first") : t("recipe_nth", { n: ordinals[i] || i + 1 });
+      li.querySelector("[data-step-days]").textContent = i === 0 ? t("recipe_days") : t("recipe_days_next");
+      li.querySelector("[data-step-remove]").setAttribute("aria-label", `${t("remove")}: ${li.querySelector("[data-step-title]").textContent}`);
+    });
+    addButton.hidden = !editing;
   }
 
-  function addStep(step = { days: 7, label: "", label_en: "", visit_price: "none", procedure_id: null }) {
+  // One session: after how many days, and its procedure from this procedure's section (or free text).
+  function addStep(step = { days: 7, label: "", label_en: "", visit_price: "none", procedure_id: null }, gap = step.days) {
     const li = el("li", "recipe-step");
-    li.step = step;
+    li.step = step;  // keeps what the row doesn't show (its visit fee, the other language's name)
+    li.procId = step.procedure_id || null;
+    const head = el("div", "recipe-step-head");
+    const title = el("strong", null, "");
+    title.dataset.stepTitle = "";
+    const remove = el("button", "icon-btn", "×");
+    remove.type = "button";
+    remove.dataset.stepRemove = "";
+    remove.addEventListener("click", () => { if (submitter.unknown) return; li.remove(); renumber(); });
+    head.append(title, remove);
+
+    const days = el("input");
+    days.name = "days";
+    days.value = localDigits(gap);
+    days.inputMode = "numeric";
+    days.maxLength = 3;
+    days.dir = "ltr";
+    days.autocomplete = "off";
+    const daysLabel = el("label", "field recipe-days");
+    const daysText = el("span", null, "");
+    daysText.dataset.stepDays = "";
+    daysLabel.append(daysText, days);
+
+    const box = el("div", "field combo recipe-proc");
     const name = el("input");
     name.name = "label";
     name.value = labelOf(step);
     name.maxLength = 80;
     name.dir = "auto";
     name.autocomplete = "off";
-    const nameLabel = el("label", "field", t("recipe_session"));
-    nameLabel.append(name);
-    const days = el("input");
-    days.name = "days";
-    days.value = localDigits(step.days);
-    days.inputMode = "numeric";
-    days.maxLength = 3;
-    days.dir = "ltr";
-    days.autocomplete = "off";
-    const daysLabel = el("label", "field", t("recipe_days"));
-    daysLabel.append(days);
-    const remove = el("button", "icon-btn", "×");
-    remove.type = "button";
-    remove.setAttribute("aria-label", t("remove"));
-    remove.addEventListener("click", () => li.remove());
-    li.append(nameLabel, daysLabel, remove, moreFields(step));
+    name.placeholder = t("recipe_proc_ph");
+    name.setAttribute("aria-label", t("recipe_proc_label"));
+    const drop = el("ul", "combo-list");
+    drop.hidden = true;
+    box.append(name, drop);
+    const section = procedures.filter((p) => p.section_id === editing.section_id);
+    combo(name, drop, (typed) => matches(section, typed).map((p) => ({
+      label: p.name, on: li.procId === p.id,
+      pick: () => { name.value = p.name; li.procId = p.id; },
+    })), { blocked: () => Boolean(submitter.unknown) });
+    // Typing something else is free text: the session keeps the name, with no procedure behind it.
+    name.addEventListener("input", () => {
+      const same = section.find((p) => plain(p.name) === plain(name.value.trim()));
+      li.procId = same ? same.id : null;
+    });
+
+    li.append(head, daysLabel, box);
     steps.append(li);
+    renumber();
     return name;
   }
 
-  // "Add follow-ups" (Saged, 2026-11-22): pick a procedure that has none yet, then its sessions.
+  // The stored days are from the visit; each row shows its gap from the one before (the real gap: nothing the
+  // doctor did not touch is changed; a gap under 1 is refused on save).
+  function showSteps(recipe) {
+    steps.replaceChildren();
+    let before = 0;
+    for (const s of [...recipe].sort((a, b) => a.days - b.days)) { addStep(s, s.days - before); before = s.days; }
+    if (!recipe.length) addStep();
+    renumber();
+  }
+
+  // "Add follow-ups" (Saged, 2026-11-22; redone 2026-11-29): pick the procedure first, then its sessions. A
+  // procedure that has some opens them to change.
   function openNew(opener) {
     if (submitter.holdsUnknown()) { openDialog(dialog, opener); return; }
-    const free = procedures.filter((p) => !p.follow_up.length);
-    if (!free.length) { toast(t("recipe_all_set")); return; }
-    pickSelect.replaceChildren(Object.assign(el("option", null, t("recipe_pick")), { value: "" }),
-      ...free.map((p) => Object.assign(el("option", null, p.name), { value: String(p.id) })));
     editing = null;
     submitter.reset();
     steps.replaceChildren();
+    pickInput.value = "";
     dialog.querySelector("[data-recipe-name]").textContent = "";
     pick.hidden = false;
+    renumber();
     openDialog(dialog, opener);
-    pickSelect.focus();
+    pickInput.focus();
   }
 
-  pickSelect.addEventListener("change", () => {
-    const p = procedures.find((x) => String(x.id) === pickSelect.value);
-    editing = p || null;
-    steps.replaceChildren();
-    dialog.querySelector("[data-recipe-name]").textContent = p ? p.name : "";
-    if (p) addStep();
+  function choose(p) {
+    editing = p;
+    pickInput.value = p.name;
+    dialog.querySelector("[data-recipe-name]").textContent = p.name;
+    showSteps(p.follow_up);
+    steps.querySelector('[name="days"]').focus();
+  }
+  combo(pickInput, pick.querySelector(".combo-list"), (typed) => matches(procedures, typed).map((p) => ({
+    label: p.follow_up.length ? `${p.name} · ${summary(p)}` : p.name, on: editing === p, pick: () => choose(p),
+  })), { blocked: () => Boolean(submitter.unknown) });
+  // Typing a procedure's exact name picks it; other typing keeps the rows (only picking another procedure replaces
+  // them), and nothing changes while a save's answer is unknown.
+  const exact = () => procedures.find((p) => plain(p.name) === plain(pickInput.value.trim()));
+  pickInput.addEventListener("input", () => {
+    if (submitter.unknown) return;
+    const p = exact();
+    if (p && p !== editing) choose(p);
   });
 
   function open(p, opener) {
@@ -140,9 +175,7 @@ if (card && dialog) {
       pick.hidden = true;
       editing = p;
       submitter.reset();
-      steps.replaceChildren();
-      p.follow_up.forEach((s) => addStep(s));
-      if (!p.follow_up.length) addStep();
+      showSteps(p.follow_up);
       dialog.querySelector("[data-recipe-name]").textContent = p.name;
     }
     openDialog(dialog, opener);
@@ -150,18 +183,18 @@ if (card && dialog) {
 
   function read() {
     const out = [];
+    let total = 0;
     for (const li of steps.children) {
       const text = li.querySelector('[name="label"]').value.trim();
-      const days = Number(asciiDigits(li.querySelector('[name="days"]').value.trim()));
+      const gap = Number(asciiDigits(li.querySelector('[name="days"]').value.trim()));
       if (!text) return null;
-      if (!Number.isInteger(days) || days < 1 || days > 730) return null;
+      if (!Number.isInteger(gap) || gap < 1) return null;
+      total += gap;
+      if (total > MAX_DAYS) return null;
       const old = li.step;
-      const extra = {
-        visit_price: (li.querySelector('input[type="radio"]:checked') || { value: "none" }).value,
-        procedure_id: Number(li.querySelector('[name="procedure_id"]').value) || null,
-      };
-      out.push(english ? { days, label: old.label || text, label_en: text, ...extra }
-        : { days, label: text, label_en: old.label === text ? old.label_en || "" : "", ...extra });
+      const extra = { visit_price: old.visit_price || "none", procedure_id: li.procId };
+      out.push(english ? { days: total, label: old.label || text, label_en: text, ...extra }
+        : { days: total, label: text, label_en: old.label === text ? old.label_en || "" : "", ...extra });
     }
     return out;
   }
@@ -177,8 +210,9 @@ if (card && dialog) {
   }
 
   card.querySelector("[data-recipe-new]").addEventListener("click", (event) => openNew(event.currentTarget));
-  dialog.querySelector("[data-recipe-add]").addEventListener("click", () => {
-    if (!editing) { submitter.say(t("recipe_pick")); pickSelect.focus(); return; }
+  addButton.addEventListener("click", () => {
+    if (submitter.unknown) return;
+    if (!editing) { submitter.say(t("recipe_pick")); pickInput.focus(); return; }
     if (steps.children.length >= 6) { submitter.say(t("recipe_max")); return; }
     addStep().focus();
   });
@@ -186,7 +220,8 @@ if (card && dialog) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     if (submitter.unknown) { saveRecipe(null); return; }
-    if (!editing) { submitter.say(t("recipe_pick")); pickSelect.focus(); return; }
+    if (!editing && !pick.hidden && exact()) choose(exact());
+    if (!editing) { submitter.say(t("recipe_pick")); pickInput.focus(); return; }
     const recipe = read();
     if (!recipe) { submitter.say(t("recipe_bad")); return; }
     saveRecipe(recipe);

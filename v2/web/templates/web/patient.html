@@ -51,6 +51,7 @@
         <div><dt>{% translate "Address" %}</dt><dd><bdi dir="auto">{{ patient.address|default:"—" }}</bdi></dd></div>
         <div><dt>{% translate "Allergies" %}</dt><dd><bdi dir="auto">{{ patient.allergies|default:"—" }}</bdi></dd></div>
         <div><dt>{% translate "Chronic conditions" %}</dt><dd><bdi dir="auto">{{ patient.chronic_conditions|default:"—" }}</bdi></dd></div>
+        <div><dt>{% translate "Medicines" %}</dt><dd><bdi dir="auto">{{ patient.medications|default:"—" }}</bdi></dd></div>
         <div><dt>{% translate "Notes" %}</dt><dd><bdi dir="auto">{{ patient.notes|default:"—" }}</bdi></dd></div>
       </dl>
     </section>

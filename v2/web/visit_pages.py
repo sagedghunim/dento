@@ -164,7 +164,7 @@ def visit_page(request, ctx, appointment_id):
         "note": {k: note[k] for k in ("complaint", "diagnosis", "notes", "version")},
         "procedures": _procedures(ctx, visit["section_id"]) if perms["record"] else [],
         "upcoming": followups.upcoming(ctx, patient_id, today), "today": today.isoformat(),
-        "medical": {k: patient[k] or "" for k in ("chronic_conditions", "allergies", "notes")},
+        "medical": {k: patient[k] or "" for k in ("chronic_conditions", "medications", "allergies", "notes")},
         # For the finish's check and "Back to the visit" after it (Saged, 2026-11-24).
         "patient_name": visit["patient"]["name"],
         "consult_only": sql.row(ctx, 'SELECT consult_only FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s',

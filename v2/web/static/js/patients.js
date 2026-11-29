@@ -56,7 +56,7 @@ if (patientDialog) {
   const form = patientDialog.querySelector("form");
   const field = (name) => form.elements.namedItem(name);
   const submitter = new Submitter(patientDialog, { label: t("patient_saved", { name: "" }) });
-  const TEXT = ["address", "allergies", "chronic_conditions", "notes"];
+  const TEXT = ["address", "allergies", "chronic_conditions", "medications", "notes"];
   const IDENTITY = ["full_name", "phone", "phone_owner", "guardian_relation", "sex"];
   const np = initNewPatient(patientDialog);
   let editing = false;

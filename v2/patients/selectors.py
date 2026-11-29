@@ -236,7 +236,7 @@ def file_payload(patient, today):
         "phone_owner": patient.phone_owner, "guardian_relation": patient.guardian_relation, "sex": patient.sex, "birth_date": patient.birth_date.isoformat() if patient.birth_date else None,
         "birth_date_estimated": patient.birth_date_estimated, "age": age(patient.birth_date, today),
         "address": patient.address, "notes": patient.notes, "allergies": patient.allergies,
-        "chronic_conditions": patient.chronic_conditions,
+        "chronic_conditions": patient.chronic_conditions, "medications": patient.medications,
     }
 
 

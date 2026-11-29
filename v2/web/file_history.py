@@ -58,7 +58,7 @@ def _field_labels():
     return {"full_name": _("Name"), "phone": _("Mobile"), "phone_owner": _("Whose mobile"),
             "guardian_relation": _("Guardian"), "sex": _("Sex"), "birth_date": _("Date of birth"),
             "birth_date_estimated": _("Date of birth"), "address": _("Address"), "notes": _("Notes"),
-            "allergies": _("Allergies"), "chronic_conditions": _("Chronic conditions"),
+            "allergies": _("Allergies"), "chronic_conditions": _("Chronic conditions"), "medications": _("Medicines"),
             "complaint": _("Complaint"), "diagnosis": _("Diagnosis")}
 
 

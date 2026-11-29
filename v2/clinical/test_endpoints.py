@@ -204,7 +204,7 @@ class ClinicalEndpointTests(M2TestCase):
                 self.assertEqual(AuditAccess.objects.filter(clinic_id=self.a.id).count() - before, 1 if access else 0, name)
         for name, (method, path, body, _other, _codes, version) in mutating(objects(self, self.a)).items():
             r = send(self.owner, method, path, body, version)
-            for field in ("allergies", "chronic_conditions", "birth_date", "address"):
+            for field in ("allergies", "chronic_conditions", "medications", "birth_date", "address"):
                 self.assertNotIn(f'"{field}"', r.content.decode(), (name, field))
 
     def test_t1_another_clinics_ids_are_404_and_write_nothing(self):

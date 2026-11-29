@@ -23,9 +23,9 @@ from .models import Patient
 
 # The doctor's fields: only someone who writes clinical notes changes them once the file exists; the desk may fill
 # them when it opens a new file, and reads them after (Saged, 2026-11-22).
-MEDICAL = ("notes", "allergies", "chronic_conditions")
+MEDICAL = ("notes", "allergies", "chronic_conditions", "medications")
 FIELDS = ("full_name", "phone", "phone_owner", "guardian_relation", "sex", "birth_date", "address", "notes",
-          "allergies", "chronic_conditions")
+          "allergies", "chronic_conditions", "medications")
 # Identity edits go to the change log with before and after (design 8).
 IDENTITY = ("full_name", "phone", "phone_owner", "guardian_relation", "sex", "birth_date", "birth_date_estimated")
 OWNERS = ("self", "guardian")
@@ -93,7 +93,8 @@ def clean_fields(data, today, *, partial=False):
         values["birth_date_estimated"] = False
     elif not partial or "birth_date" in data or "age" in data:
         raise ApiError("invalid", _("Enter the age."), fields={"age": "required"})
-    for name, size in (("address", 200), ("notes", 2000), ("allergies", 1000), ("chronic_conditions", 1000)):
+    for name, size in (("address", 200), ("notes", 2000), ("allergies", 1000), ("chronic_conditions", 1000),
+                       ("medications", 1000)):
         if not partial or name in data:
             values[name] = text(data, name, size, required=False)
     return values
@@ -152,13 +153,13 @@ def create(ctx, values):
             INSERT INTO "clinics_counter" AS k (clinic_id, name, value) VALUES (%s, 'patient_file', 1)
             ON CONFLICT (clinic_id, name) DO UPDATE SET value = k.value + 1 RETURNING value)
         INSERT INTO "patients_patient" (clinic_id, file_no, full_name, name_norm, phone, phone_norm, phone_owner,
-            guardian_relation, sex, birth_date, birth_date_estimated, address, notes, allergies, chronic_conditions,
+            guardian_relation, sex, birth_date, birth_date_estimated, address, notes, allergies, chronic_conditions, medications,
             created_at, created_by_id, updated_at)
-        SELECT %s, n.value, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s FROM n
+        SELECT %s, n.value, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s FROM n
         RETURNING id, file_no""", [
         ctx.clinic_id, ctx.clinic_id, values["full_name"], values["name_norm"], values["phone"], values["phone_norm"],
         values["phone_owner"], values["guardian_relation"], values["sex"], values["birth_date"], values["birth_date_estimated"], values["address"], values["notes"],
-        values["allergies"], values["chronic_conditions"], now, ctx.user_id, now])
+        values["allergies"], values["chronic_conditions"], values["medications"], now, ctx.user_id, now])
     record_change(ctx, "patient.create", "patient", row[0], patient_id=row[0], file_no=row[1])
     return {"id": row[0], "file_no": row[1], **values}
 

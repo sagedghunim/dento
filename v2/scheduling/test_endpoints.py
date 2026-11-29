@@ -236,11 +236,11 @@ class EndpointMatrixTests(M1TestCase):
                 after = AuditAccess.objects.filter(clinic_id=self.a.id).count()
             self.assertEqual(after - before, 1 if access else 0, name)
             if not access:
-                for field in ("allergies", "chronic_conditions", "birth_date", "address"):
+                for field in ("allergies", "chronic_conditions", "medications", "birth_date", "address"):
                     self.assertNotIn(f'"{field}"', r.content.decode(), (name, field))
         for name, (method, path, body, _, _) in mutating(self, objects(self, self.a)).items():
             r = call(self.owner, method, path, body)
-            for field in ("allergies", "chronic_conditions", "birth_date", "address"):
+            for field in ("allergies", "chronic_conditions", "medications", "birth_date", "address"):
                 self.assertNotIn(f'"{field}"', r.content.decode(), (name, field))
 
     def test_t1_another_clinics_ids_in_paths_and_bodies_are_404_and_write_nothing(self):

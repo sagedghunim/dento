@@ -13,7 +13,10 @@
       <label class="field">{% translate "Address" %}<input name="address" maxlength="200" dir="auto" autocomplete="off"></label>
     </div>
     <label class="field" data-medical>{% translate "Allergies" %}<textarea name="allergies" maxlength="1000" dir="auto"></textarea></label>
-    <label class="field" data-medical>{% translate "Chronic conditions" %}<textarea name="chronic_conditions" maxlength="1000" dir="auto"></textarea></label>
+    <div class="medical-split" data-medical role="group" aria-label="{% translate "Chronic conditions" %} · {% translate "Medicines" %}">
+      <label class="field">{% translate "Chronic conditions" %}<textarea name="chronic_conditions" maxlength="1000" dir="auto"></textarea></label>
+      <label class="field">{% translate "Medicines" %}<textarea name="medications" maxlength="1000" dir="auto"></textarea></label>
+    </div>
     <label class="field" data-medical>{% translate "Notes" %}<textarea name="notes" maxlength="2000" dir="auto"></textarea></label>
   </div>
   <footer class="dialog-foot">

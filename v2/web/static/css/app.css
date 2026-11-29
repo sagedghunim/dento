@@ -967,12 +967,16 @@ progress.fin-bar::-moz-progress-bar { background: var(--teal); border-radius: 99
 .flag-chronic { background: var(--amber-tint); border-color: var(--amber); color: var(--ink); }
 .flag-chronic strong { color: var(--amber); }
 /* The patient's medical file on the visit screen (Saged, 2026-11-23): three fields, a filled allergy in red. */
-.medical-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.medical-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+/* One box in two halves: chronic conditions, then the medicines he takes (Saged, 2026-11-29). */
+.medical-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.medical-split textarea { width: 100%; }
 .medical-grid textarea { width: 100%; min-height: 64px; resize: vertical; }
 .medical-card .field.flag-allergy, .medical-card .field.flag-chronic { background: none; border: 0; padding: 0; }
 .medical-card .flag-allergy textarea { border-color: var(--red); background: var(--red-tint); }
 .medical-card .flag-chronic textarea { border-color: var(--amber); background: var(--amber-tint); }
 @media (max-width: 760px) { .medical-grid { grid-template-columns: 1fr; } }
+@media (max-width: 420px) { .medical-split { grid-template-columns: 1fr; } }
 .last-visit { margin-block-start: 12px; overflow-wrap: anywhere; }
 .last-note { display: block; color: var(--muted); font-size: .9rem; white-space: pre-line; margin-block-start: 2px; }
 .notes-box {
@@ -1127,13 +1131,12 @@ progress.fin-bar::-moz-progress-bar { background: var(--teal); border-radius: 99
 .just-out { margin-block-end: 16px; border-inline-start: 4px solid var(--amber); }
 .recipe-list li > span { min-width: 0; }
 .recipe-steps { display: grid; gap: 8px; margin-block-end: 10px; }
-.recipe-step { display: grid; grid-template-columns: minmax(0, 1fr) 96px 44px; gap: 8px; align-items: end; }
+.recipe-step { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 6px 8px; align-items: end; }
+.recipe-step-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .recipe-step input { width: 100%; min-width: 0; }
 /* A step's visit fee and the procedure done in it (Saged, 2026-11-16): a second row under its name and days. */
 .recipe-step { padding-block-end: 10px; border-block-end: 1px solid var(--line, #e5e7eb); }
-.recipe-step .recipe-more { grid-column: 1 / -1; display: grid; gap: 6px; }
-.recipe-step .recipe-more .group { margin: 0; }
-.recipe-step select { width: 100%; min-width: 0; }
+.recipe-step .combo-list { max-height: min(240px, 36vh); }
 @media (max-width: 700px) {
   .fu-row { grid-template-columns: minmax(0, 1fr); }
   .fu-row .appt-actions .btn { flex: 1 1 0; }

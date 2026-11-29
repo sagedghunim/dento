@@ -21,11 +21,15 @@
     <button type="button" class="icon-btn" data-close aria-label="{% translate "Close" %}"><svg class="icon"><use href="#i-x"/></svg></button>
   </header>
   <div class="dialog-body tight">
-    <label class="field" data-recipe-pick hidden>{% translate "After which procedure?" %}
-      <select name="recipe_procedure"></select>
-    </label>
+    {# Saged, 2026-11-29: pick the procedure first (a list that filters as you type), then its sessions; each one's
+       days count from the session before it. No visit fee and no empty session box. #}
+    <div class="field combo" data-recipe-pick hidden>
+      <label for="recipe-procedure">{% translate "Procedure" %}</label>
+      <input id="recipe-procedure" name="recipe_procedure" dir="auto" autocomplete="off" maxlength="80" placeholder="{% translate "Type part of its name" %}">
+      <ul class="combo-list" id="recipe-procedure-list" hidden></ul>
+    </div>
     <ol class="recipe-steps" data-recipe-steps></ol>
-    <button type="button" class="btn ghost" data-recipe-add>{% translate "Add a session" %}</button>
+    <button type="button" class="btn ghost" data-recipe-add hidden><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>{% translate "Add another session" %}</button>
   </div>
   <footer class="dialog-foot">
     <p class="form-error" data-error role="alert"></p>
