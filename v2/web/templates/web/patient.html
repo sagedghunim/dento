@@ -55,13 +55,14 @@
       </dl>
     </section>
     {% if perms.chart %}
-    <section class="card" aria-labelledby="plans-title">
+    <section class="card" aria-labelledby="plans-title" data-plans-card>
       <h2 id="plans-title">{% translate "Treatment plans" %}</h2>
       {% for plan in plans %}
       <div class="plan-block">
-        <p><strong><bdi dir="auto">{% if plan.title %}{{ plan.title }}{% else %}{% translate "Plan" %}{% endif %}</bdi></strong> <span class="muted">· {{ plan.created_at|shortday }}{% if plan.open_count %} · {% translate "Steps left:" %} {{ plan.open_count|digits }}{% else %} · {% translate "All steps done" %}{% endif %}</span></p>
+        <p>{% if plan.colour is not None %}<button type="button" class="plan-tag plan-c{{ plan.colour }}" data-plan-filter="{{ plan.id }}" aria-pressed="false"><bdi dir="auto">{{ plan.name }}</bdi></button>{% else %}<strong><bdi dir="auto">{{ plan.name }}</bdi></strong>{% endif %} <span class="muted">· {{ plan.created_at|shortday }}{% if plan.open_count %} · {% translate "Steps left:" %} {{ plan.open_count|digits }}{% else %} · {% translate "All steps done" %}{% endif %}</span></p>
+        {% if perms.money and plan.estimated_total %}<p class="plan-money">{% translate "Plan total" %} <span class="num">{{ plan.estimated_total|money }}</span> · {% translate "Done so far" %} <span class="num">{{ plan.done_total|money }}</span> · {% translate "Still left" %} <span class="num">{{ plan.left_total|money }}</span></p>{% endif %}
         <ol class="plan-steps">
-          {% for i in plan.items %}{% if i.status != "dropped" %}<li class="{% if i.status == 'done' %}done{% endif %}">{% if i.status == "done" %}<svg class="icon step-done" aria-hidden="true"><use href="#i-check"/></svg>{% endif %}<bdi dir="auto">{{ i.name_ar }}</bdi>{% if i.tooth %} · {% translate "Tooth" %} {{ i.tooth|digits }}{% endif %} <span class="{% if i.status == 'done' %}pill green{% else %}muted{% endif %}">{% if i.status == "done" %}{% translate "Done in a visit" %}{% elif i.status == "in_progress" %}{% translate "In progress" %}{% else %}{% translate "Not yet" %}{% endif %}</span>{% if perms.money and i.price is not None %} <span class="num muted">{{ i.price|money }}</span>{% endif %}</li>{% endif %}{% endfor %}
+          {% for i in plan.items %}{% if i.status != "dropped" %}<li class="{% if i.status == 'done' %}done{% endif %}">{% if i.status == "done" %}<svg class="icon step-done" aria-hidden="true"><use href="#i-check"/></svg>{% endif %}<bdi dir="auto">{{ i.name_ar }}</bdi>{% if i.tooth %} · {% translate "Tooth" %} {{ i.tooth|digits }}{% endif %} <span class="{% if i.status == 'done' %}pill green{% else %}muted{% endif %}">{% if i.status == "done" %}{% translate "Done in a visit" %}{% elif i.status == "in_progress" %}{% translate "In progress" %}{% else %}{% translate "Not yet" %}{% endif %}</span>{% if perms.money and i.price %} <span class="num muted">{{ i.price|money }}</span>{% endif %}</li>{% endif %}{% endfor %}
         </ol>
       </div>
       {% empty %}<p class="empty-note">{% translate "No treatment plan yet." %}</p>{% endfor %}
@@ -77,10 +78,10 @@
     <section class="card" aria-labelledby="payments-title">
       <h2 id="payments-title">{% translate "Payments" %}</h2>
       {# Paid over a bill and not given back yet: to the drawer, which asks once and gives it back (Saged, 2026-11-22). #}
-      {% for c in credits %}<p class="notice credit-note">{% translate "Paid over the bill:" %} <strong>{{ c.credit|money }}</strong> · {% translate "Bill" %} {{ c.number|num }}{% if c.changed %} · <bdi dir="auto">{{ c.changed }}</bdi>{% endif %} <a class="btn" href="/finances?tab=register&amp;give_back={{ c.id }}">{% translate "Give the money back from the drawer" %}</a></p>{% endfor %}
+      {% for c in credits %}<p class="notice credit-note">{% if c.on %}{% blocktranslate with paid=c.paid|money total=c.kept|money over=c.credit|money on=c.on %}Paid {{ paid }} on <bdi dir="auto">{{ on }}</bdi> ({{ total }}), {{ over }} over{% endblocktranslate %}{% else %}{% blocktranslate with paid=c.paid|money total=c.kept|money over=c.credit|money number=c.number|num %}Paid {{ paid }} on bill {{ number }} ({{ total }}), {{ over }} over{% endblocktranslate %}{% endif %} <a class="btn" href="/finances?tab=register&amp;give_back={{ c.id }}">{% translate "Give the money back from the drawer" %}</a></p>{% endfor %}
       <div class="table-scroll">
         <table class="table">
-          <thead><tr><th>{% translate "When" %}</th><th>{% translate "Method" %}</th><th class="num">{% translate "Amount" %}</th></tr></thead>
+          <thead><tr><th>{% translate "When" %}</th><th>{% translate "Method" %}</th><th>{% translate "Paid on" %}</th><th class="num">{% translate "Amount" %}</th></tr></thead>
           <tbody data-rows="payments">{% include "web/_payment_rows.html" with items=payments.items %}</tbody>
         </table>
       </div>
@@ -99,7 +100,9 @@
   <dl class="account-sums">
     <div><dt>{% translate "Total" %}</dt><dd class="num">{{ statement.total|money }}</dd></div>
     <div><dt>{% translate "Paid" %}</dt><dd class="num">{{ statement.paid|money }}</dd></div>
-    <div class="{% if statement.left > 0 %}owes{% endif %}"><dt>{% translate "Remaining" %}</dt><dd class="num">{% if statement.left > 0 %}{{ statement.left|money }}{% else %}{{ 0|money }}{% endif %}</dd></div>
+    {# Paid over: "ليه عندنا X", never "الباقي 0" (Saged, 2026-11-28). #}
+    {% if statement.holds %}<div class="holds"><dt>{% translate "We hold for him" %}</dt><dd class="num">{{ statement.holds|money }}</dd></div>
+    {% else %}<div class="{% if statement.left > 0 %}owes{% endif %}"><dt>{% translate "Remaining" %}</dt><dd class="num">{{ statement.left|money }}</dd></div>{% endif %}
   </dl>
 </section>
 {% endif %}

@@ -66,8 +66,8 @@ msgstr "قراءة ملاحظات الزيارات والروشتات"
 msgid "Write visit notes and prescriptions"
 msgstr "كتابة ملاحظات الزيارات والروشتات"
 
-msgid "Take payments and add list-price lines"
-msgstr "تحصيل المدفوعات وإضافة بنود بسعر القائمة"
+msgid "Take payments and add services to the bill at their usual price"
+msgstr "ياخد فلوس من المريض ويضيف خدمات على فاتورته بسعرها العادي"
 
 msgid "Refund payments and void invoices"
 msgstr "رد المدفوعات وإلغاء الفواتير"
@@ -90,8 +90,8 @@ msgstr "إضافة المصروفات وإلغاؤها"
 msgid "Handle online consultation requests"
 msgstr "متابعة طلبات الاستشارة أونلاين"
 
-msgid "Change the clinic profile, services, prices, schedules and medicines"
-msgstr "تعديل بيانات العيادة والخدمات والأسعار والمواعيد والأدوية"
+msgid "Change the clinic profile, services, prices and schedules"
+msgstr "تعديل بيانات العيادة والخدمات والأسعار والمواعيد"
 
 msgid "Manage members and permissions"
 msgstr "إدارة الفريق والصلاحيات"
@@ -1798,8 +1798,8 @@ msgstr "أداء العيادة والفريق ومؤشرات المرضى"
 msgid "Settings"
 msgstr "الإعدادات"
 
-msgid "The clinic profile, services, prices, schedules and medicines"
-msgstr "بيانات العيادة والخدمات والأسعار والمواعيد والأدوية"
+msgid "The clinic profile, services, prices and schedules"
+msgstr "بيانات العيادة والخدمات والأسعار والمواعيد"
 
 msgid "Team"
 msgstr "الفريق"
@@ -3069,9 +3069,6 @@ msgstr ""
 msgid "Call"
 msgstr "اتصال"
 
-msgid "Owed from before:"
-msgstr "باقي من قبل:"
-
 msgid "With the assistant"
 msgstr "مع المساعد"
 
@@ -4188,9 +4185,6 @@ msgstr "مدفوع زيادة عن الفاتورة، اترجّع"
 msgid "Pick a service"
 msgstr "اختار الخدمة"
 
-msgid "Paid over the bill:"
-msgstr "ليه مردود:"
-
 msgid "Give the money back from the drawer"
 msgstr "رد المبلغ من الخزنة"
 
@@ -4470,9 +4464,6 @@ msgstr "اتدفع قسط: {amount}"
 msgid "Installment"
 msgstr "قسط"
 
-msgid "The bill"
-msgstr "الفاتورة"
-
 msgid "Done in a visit"
 msgstr "اتعمل"
 
@@ -4564,12 +4555,6 @@ msgstr "خليها {most}"
 
 msgid "From the patient's credit"
 msgstr "من رصيد المريض"
-
-msgid "Moved as credit to another bill"
-msgstr "اتحوّل رصيد لفاتورة تانية"
-
-msgid "Credit:"
-msgstr "رصيد:"
 
 #, python-format
 msgid "Credit used on bill %(number)s"
@@ -5980,3 +5965,42 @@ msgstr "الأقساط دي اتدفعت كلها."
 
 msgid "After the installment before by"
 msgstr "بعد اللي قبله بـ"
+
+#, python-format
+msgid "He owes %(amount)s"
+msgstr "عليه %(amount)s"
+
+#, python-format
+msgid "We hold %(amount)s for him"
+msgstr "ليه عندنا %(amount)s"
+
+msgid "We hold for him"
+msgstr "ليه عندنا"
+
+#, python-format
+msgid "Paid %(paid)s on <bdi dir=\"auto\">%(on)s</bdi> (%(total)s), %(over)s over"
+msgstr "دفع %(paid)s على <bdi dir=\"auto\">%(on)s</bdi> (%(total)s)، الزيادة %(over)s"
+
+#, python-format
+msgid "Paid %(paid)s on bill %(number)s (%(total)s), %(over)s over"
+msgstr "دفع %(paid)s على الفاتورة %(number)s (%(total)s)، الزيادة %(over)s"
+
+#, python-format
+msgid "%(amount)s taken from his credit"
+msgstr "اتخصم %(amount)s من رصيده"
+
+msgid "Paid on"
+msgstr "على"
+
+#, python-format
+msgid "Visit of %(day)s"
+msgstr "زيارة %(day)s"
+
+msgid "Plan total"
+msgstr "إجمالي الخطة"
+
+msgid "Done so far"
+msgstr "اتعمل منها"
+
+msgid "Still left"
+msgstr "فاضل"

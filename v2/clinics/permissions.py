@@ -21,7 +21,7 @@ CODES = {
     # A doctor has nothing to do with money unless the owner opens it (Saged, 2026-11-16).
     "money.view": _("See prices, bills and what patients paid or owe"),
     "discounts.suggest": _("Suggest one of the clinic's discounts on the visit"),
-    "billing.collect": _("Take payments and add list-price lines"),
+    "billing.collect": _("Take payments and add services to the bill at their usual price"),
     "billing.discount": _("Give discounts"),
     "billing.refund": _("Refund payments and void invoices"),
     "cash.collect": _("Take cash into the register"),
@@ -38,7 +38,7 @@ CODES = {
     "patients.export": _("Export patient lists"),
     "reports.view": _("See clinic and staff performance and patient insights"),
     "consults.manage": _("Handle online consultation requests"),
-    "settings.manage": _("Change the clinic profile, services, prices, schedules and medicines"),
+    "settings.manage": _("Change the clinic profile, services, prices and schedules"),
     "team.manage": _("Manage members and permissions"),
     "audit.view": _("Read the change and access logs"),
 }
@@ -150,7 +150,7 @@ GROUPS = (
     ("stock", _("Inventory"), _("Stock use, items, purchases and counts"),
      ("inventory.use", "inventory.manage", "inventory.order")),
     ("reports", _("Reports"), _("Clinic and staff performance and patient insights"), ("reports.view",)),
-    ("settings", _("Settings"), _("The clinic profile, services, prices, schedules and medicines"),
+    ("settings", _("Settings"), _("The clinic profile, services, prices and schedules"),
      ("settings.manage", "settings.medicines")),
     ("team", _("Team"), _("Members, permissions and the logs"), ("team.manage", "audit.view")),
 )

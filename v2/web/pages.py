@@ -589,6 +589,8 @@ def patient_page(request, ctx, patient_id):
     _with_bill(ctx, visits["items"])
     chains = _with_plans(ctx, patient.id, visits["items"])
     payments = patient_payments(ctx, patient.id, PAYMENTS_PAGE, None) if ctx.can("money.view") else None
+    if payments is not None:
+        _with_payment_visits(ctx, payments["items"])
     # Money paid over a bill, given back from the drawer (Saged, 2026-11-22): a link to the drawer's question.
     from billing.selectors import patient_credits
 
@@ -597,7 +599,7 @@ def patient_page(request, ctx, patient_id):
     if clinical_view:
         from clinical import selectors as clinical
 
-        plans = clinical.plans(ctx, patient.id)["items"]
+        plans = _plan_cards(clinical.plans(ctx, patient.id)["items"], chains)
         files = clinical.attachments(ctx, patient.id, FILES_PAGE, None)["items"]
     else:
         plans, files = [], []
@@ -667,7 +669,7 @@ def _statement(ctx, patient_id):
                (SELECT coalesce(sum(CASE WHEN kind = 'refund' THEN -amount ELSE amount END), 0) FROM "billing_payment"
                  WHERE clinic_id = %s AND patient_id = %s)""", [ctx.clinic_id, patient_id, ctx.clinic_id, patient_id])
     total, paid = int(total), int(paid)  # sums come back as decimals
-    return {"total": total, "paid": paid, "left": total - paid}
+    return {"total": total, "paid": paid, "left": total - paid, "holds": max(0, paid - total)}
 
 
 def bill_lines(lines):
@@ -706,6 +708,64 @@ def _with_bill(ctx, items):
             for line in lines:
                 line["amount"] = None
         v["bill"] = {"lines": lines, "discount": discounts.get(v["invoice"]["id"], 0)}
+    return items
+
+
+def _known_labels():
+    """English follow-up labels saved from an English screen, shown in Arabic on an Arabic one (Saged, 2026-11-28: no
+    English names in the plans): the catalogue's recipes and the visit screen's fixed "Follow-up visit"."""
+    from django.utils.translation import get_language
+
+    if (get_language() or "ar").startswith("en"):
+        return {}
+    from clinics.catalogue.dental import FOLLOW_UPS
+
+    known = {en: ar for steps in FOLLOW_UPS.values() for _days, ar, en in steps}
+    known["Follow-up visit"] = _("Follow-up visit")
+    return known
+
+
+def _plan_cards(plans, chains):
+    """The treatment plans card as the same plans the visits' tags show (Saged, 2026-11-28: one kind of plan): the
+    tag's name and colour, and the plan's money as total / done so far / left. A step at 0 shows no price."""
+    from clinical.chains import default_name
+
+    by_id = {c["id"]: c for c in chains}
+    known = _known_labels()
+    for plan in plans:
+        for item in plan["items"]:
+            item["name_ar"] = known.get(item["name_ar"], item["name_ar"])
+        chain = by_id.get(plan["id"])
+        first = next((i["name_ar"] for i in plan["items"] if i["status"] != "dropped"), "")
+        plan["name"] = chain["name"] if chain else (plan["title"] or default_name(None, first))
+        plan["colour"] = chain["colour"] if chain else None
+        if plan.get("estimated_total") is not None:
+            plan["left_total"] = plan["estimated_total"] - (plan.get("done_total") or 0)
+    return plans
+
+
+def _with_payment_visits(ctx, items):
+    """Each payment's visit for the payments table's "على" column (Saged, 2026-11-28): its day and what was done, one
+    statement for the page. Credit moved from one bill to another shows once, on the bill it went to ("اتخصم 240 من
+    رصيده على زيارة كذا"): the leaving side (a refund paid as credit) is marked `hidden`."""
+    ids = sorted({p["invoice_id"] for p in items if p.get("invoice_id")})
+    found = {}
+    if ids:
+        from core import sql
+
+        for invoice_id, day, lines in sql.rows(ctx, """
+                SELECT i.id, a.day, ARRAY(
+                       SELECT coalesce(nullif(l.description, ''), s.name, '') FROM "billing_invoice_line" l
+                         LEFT JOIN "clinics_service" s ON s.clinic_id = l.clinic_id AND s.id = l.service_id
+                        WHERE l.clinic_id = i.clinic_id AND l.invoice_id = i.id AND l.amount <> 0
+                        ORDER BY l.id LIMIT 3)
+                  FROM "billing_invoice" i
+                  LEFT JOIN "scheduling_appointment" a ON a.clinic_id = i.clinic_id AND a.id = i.appointment_id
+                 WHERE i.clinic_id = %s AND i.id = ANY(%s::bigint[])""", [ctx.clinic_id, ids]):
+            found[invoice_id] = {"day": day, "label": "، ".join(name for name in lines or [] if name)}
+    for p in items:
+        p["on"] = found.get(p.get("invoice_id"))
+        p["hidden"] = p["kind"] == "refund" and p["method"] == "credit"
     return items
 
 
@@ -769,6 +829,7 @@ def _more(request, ctx, patient_id, kind):
         template = "web/_visit_rows.html"
     else:
         found = patient_payments(ctx, patient.id, PAYMENTS_PAGE, paging.time_cursor(request))
+        _with_payment_visits(ctx, found["items"])
         template = "web/_payment_rows.html"
     response = HttpResponse(render_to_string(template, {
         "items": found["items"], "names": _doctor_names(ctx), "perms": _perms(ctx), "patient": {"id": patient.id},

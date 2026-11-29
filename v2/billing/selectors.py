@@ -183,7 +183,11 @@ def patient_credits(ctx, patient_id):
     """What the clinic holds for a patient (Saged, 2026-11-22): open bills paid over their total, each given back
     from the drawer with POST /invoices/{id}/give-back. Oldest first; a handful at most."""
     rows = sql.dicts(ctx, """
-        SELECT i.id, i.number, i.paid - greatest(i.total, i.deposit) AS credit, i.appointment_id,
+        SELECT i.id, i.number, i.paid - greatest(i.total, i.deposit) AS credit, i.appointment_id, i.paid, greatest(i.total, i.deposit) AS kept,
+               ARRAY(SELECT coalesce(nullif(l.description, ''), s2.name, '') FROM "billing_invoice_line" l
+                       LEFT JOIN "clinics_service" s2 ON s2.clinic_id = l.clinic_id AND s2.id = l.service_id
+                      WHERE l.clinic_id = i.clinic_id AND l.invoice_id = i.id AND l.amount <> 0
+                      ORDER BY l.id LIMIT 5) AS lines,
                CASE WHEN a.service_removed THEN s.name END AS booked,
                CASE WHEN a.service_removed THEN ARRAY(
                    SELECT p.name_ar FROM "clinical_visit_procedure" v
@@ -198,6 +202,8 @@ def patient_credits(ctx, patient_id):
     for r in rows:
         booked, done = r.pop("booked"), r.pop("done")
         r["changed"] = "، ".join(done or []) if booked else ""  # what the doctor did (Saged, 2026-11-27)
+        # "دفع 3,000 على أشعة بانوراما (350)، الزيادة 2,650" (Saged, 2026-11-28): what he paid it on.
+        r["on"] = "، ".join(name for name in r.pop("lines") or [] if name) or r["changed"]
     return rows
 
 

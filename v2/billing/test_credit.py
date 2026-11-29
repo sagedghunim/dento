@@ -172,12 +172,26 @@ class CreditTests(M1TestCase):
         self.assertEqual(r.json()["payment"]["method"], "cash")
         self.assert_summaries_match()
 
+    def test_the_file_shows_what_we_hold_and_one_line_per_credit_move(self):
+        first = self.with_credit(5000)
+        patient = first["patient"]["id"]
+        page = self.desk.get(f"/patients/{patient}").content.decode()
+        self.assertIn('class="holds"', page)  # the box says "ليه عندنا", never "الباقي 0"
+        self.assertIn("الزيادة", page)  # "دفع X على ... (Y)، الزيادة Z"
+        self.assertNotIn("ليه مردود", page)
+        doctor = self.a.membership("doctor").id
+        self.book(patient_id=patient, doctor_id=doctor, starts_at=self.slot_iso(self.a, self.day, "10:20"),
+                  confirm_other_doctor=True, payment={"amount": self.fee - 5000, "method": "cash"})
+        page = self.desk.get(f"/patients/{patient}").content.decode()
+        self.assertEqual(page.count("من رصيده"), 1)  # one line, not a refund plus a payment
+        self.assertNotIn('class="holds"', page)
+
     def test_the_screens_show_the_credit_and_the_box(self):
         self.with_credit(5000)
         found = self.desk.get("/patients/search?pick=1&q=Mohamed",
                               headers={"X-Membership": str(self.desk.membership_id)}).content.decode()
         self.assertIn('data-credit="5000"', found)
-        self.assertIn("رصيد:", found)
+        self.assertIn("ليه عندنا", found)
         today = self.desk.get("/today").content.decode()
         self.assertIn("data-money-line", today)
         self.assertIn("data-keep-most", today)

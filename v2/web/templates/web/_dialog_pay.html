@@ -35,9 +35,15 @@
       <h3 id="pay-lines-title">{% translate "Items" %}</h3>
       <ul class="lines" data-lines></ul>
       <div class="form-row">
-        <label class="field">{% translate "Add a service" %}
-          <select name="line_service">{% for s in config.services %}{% if s.kind != "follow_up" %}<option value="{{ s.id }}" data-section="{{ s.section_id|default_if_none:'' }}">{{ s.name }}</option>{% endif %}{% endfor %}</select>
-        </label>
+        {# A pick list that filters as you type, not a select of ~140 services (Saged, 2026-11-28); pay.js fills it. #}
+        <div class="field">
+          <label for="pay-service">{% translate "Add a service" %}</label>
+          <div class="combo">
+            <input id="pay-service" name="line_service_name" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pay-service-list" aria-autocomplete="list">
+            <ul id="pay-service-list" class="combo-list" role="listbox" hidden></ul>
+          </div>
+          <input type="hidden" name="line_service">
+        </div>
         <label class="field">{% translate "Quantity" %}<input name="qty" value="1" dir="ltr" inputmode="numeric" maxlength="4" autocomplete="off"></label>
         <button type="button" class="btn ghost" data-run="add-line"><svg class="icon"><use href="#i-plus"/></svg>{% translate "Add" %}</button>
       </div>

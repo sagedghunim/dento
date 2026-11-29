@@ -1021,6 +1021,7 @@ progress.fin-bar::-moz-progress-bar { background: var(--teal); border-radius: 99
   max-height: 280px; overflow-y: auto; overscroll-behavior: contain; background: var(--surface);
   border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, .18); }
 .combo-list[hidden] { display: none; }
+.dialog-body .combo-list { max-height: min(280px, 40vh); }
 .combo-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px;
   padding-inline: 12px; border-radius: 8px; cursor: pointer; font-weight: 600; }
 .combo-list li:hover, .combo-list li.active { background: var(--teal-tint); }
@@ -1148,6 +1149,8 @@ progress.fin-bar::-moz-progress-bar { background: var(--teal); border-radius: 99
 .visit-detail dt { color: var(--muted, #667); min-width: 4.5em; }
 .visit-detail dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; flex: 1; min-width: 12em; }
 .plan-block + .plan-block { margin-block-start: 12px; }
+.plan-money { margin: 4px 0 0; color: var(--muted); }
+.plan-money .num { color: var(--text, inherit); font-weight: 700; }
 .plan-steps { margin: 6px 0 0; padding-inline-start: 1.4em; display: grid; gap: 4px; }
 /* A finished step gets a tick, never a line through it: that reads as "cancelled" (Saged, 2026-11-22). */
 .plan-steps .step-done { color: var(--teal-dark); width: 1em; height: 1em; vertical-align: -0.15em; margin-inline-end: 4px; }
@@ -1162,6 +1165,7 @@ progress.fin-bar::-moz-progress-bar { background: var(--teal); border-radius: 99
 .account-sums dt { color: var(--muted); font-size: .875rem; }
 .account-sums dd { margin: 4px 0 0; font-size: 1.35rem; font-weight: 700; }
 .account-sums .owes dd { color: var(--amber, #d98c00); }
+.account-sums .holds dd { color: var(--teal-dark); }
 .visit-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 0; }
 .visit-card { padding: 14px 0; border-block-end: 1px solid var(--line); }
 .visit-card:last-child { border-block-end: 0; }

@@ -1,7 +1,9 @@
-{% load i18n hamada %}{% for p in items %}
+{% load i18n hamada %}{% for p in items %}{% if not p.hidden %}
 <tr>
   <td><span class="nowrap">{{ p.day|shortday }}</span> · {{ p.received_at|clock }}</td>
-  <td>{% if p.method == "credit" %}<span class="pill grey">{% if p.kind == "refund" %}{% translate "Moved as credit to another bill" %}{% else %}{% translate "From the patient's credit" %}{% endif %}</span>{% elif p.kind == "refund" %}<span class="pill grey"><svg class="icon"><use href="#i-undo"/></svg>{% translate "Given back to the patient" %}</span>{% else %}{% for code, label in methods %}{% if code == p.method %}{{ label }}{% endif %}{% endfor %}{% endif %}</td>
-  <td class="num">{% if p.kind == "refund" %}−{% endif %}{{ p.amount|money }}{% if p.refunded %}<div class="muted">{% translate "refunded" %} {{ p.refunded|money }}</div>{% endif %}</td>
+  {# Credit moved between bills: one line, "اتخصم 240 من رصيده" on the visit it went to (Saged, 2026-11-28). #}
+  <td>{% if p.method == "credit" %}<span class="pill grey">{% blocktranslate with amount=p.amount|money %}{{ amount }} taken from his credit{% endblocktranslate %}</span>{% elif p.kind == "refund" %}<span class="pill grey"><svg class="icon"><use href="#i-undo"/></svg>{% translate "Given back to the patient" %}</span>{% else %}{% for code, label in methods %}{% if code == p.method %}{{ label }}{% endif %}{% endfor %}{% endif %}</td>
+  <td>{% if p.on %}{% if p.on.day %}<span class="nowrap">{% blocktranslate with day=p.on.day|shortday %}Visit of {{ day }}{% endblocktranslate %}</span>{% if p.on.label %} · {% endif %}{% endif %}<bdi dir="auto">{{ p.on.label }}</bdi>{% else %}—{% endif %}</td>
+  <td class="num">{% if p.method == "credit" %}—{% else %}{% if p.kind == "refund" %}−{% endif %}{{ p.amount|money }}{% endif %}</td>
 </tr>
-{% endfor %}
+{% endif %}{% endfor %}

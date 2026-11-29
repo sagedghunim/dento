@@ -285,11 +285,20 @@ if (onlyBar) {
   let only = "";
   function apply() {
     for (const row of list.querySelectorAll("[data-visit]")) row.hidden = Boolean(only) && row.dataset.plan !== only;
-    for (const tag of visitsCard.querySelectorAll("[data-plan-filter]")) tag.setAttribute("aria-pressed", String(tag.dataset.planFilter === only));
+    for (const tag of document.querySelectorAll("[data-plan-filter]")) tag.setAttribute("aria-pressed", String(tag.dataset.planFilter === only));
     onlyBar.hidden = !only;
     if (only) onlyBar.querySelector("[data-plan-only-name]").textContent = (names[only] || {}).name || "";
     if (renameForm && !only) renameForm.hidden = true;
   }
+  // The treatment plans card shows the same plans (Saged, 2026-11-28: one kind): its tag shows that plan's visits.
+  const plansCard = document.querySelector("[data-plans-card]");
+  if (plansCard) plansCard.addEventListener("click", (event) => {
+    const tag = event.target.closest("[data-plan-filter]");
+    if (!tag) return;
+    only = only === tag.dataset.planFilter ? "" : tag.dataset.planFilter;
+    apply();
+    if (only) visitsCard.scrollIntoView({ block: "start" });
+  });
   visitsCard.addEventListener("click", (event) => {
     const tag = event.target.closest("[data-plan-filter]");
     if (tag) { only = only === tag.dataset.planFilter ? "" : tag.dataset.planFilter; apply(); return; }

@@ -10,8 +10,9 @@ class WillPayTests(M2TestCase):
         patient = visit["patient"]["id"]
         page = self.owner.get(f"/patients/{patient}").content.decode()
         rows = page.split('data-rows="visits"')[1].split("</ol>")[0]
-        self.assertIn("data-will-pay", rows)
-        self.assertIn("هيدفع", rows)
+        # Not finished yet: no price and no bill button, only a deposit if paid (Saged, 2026-11-28, point 6).
+        self.assertNotIn("data-will-pay", rows)
+        self.assertNotIn('data-act="pay"', rows)
         self.assertNotIn(">باقي", rows)
         self.assertEqual(self.act(visit["id"], "call", "waiting", client=self.desk).status_code, 200)
         self.assertEqual(self.act(visit["id"], "finish", "in_room", client=self.desk).status_code, 200)

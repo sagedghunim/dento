@@ -26,6 +26,76 @@ export function initPay({ onChanged } = {}) {
   let types = [];      // the clinic's active discount types: {id, name, kind, value, allowed}
   let suggested = null;  // {id, name}: the type the doctor suggested for this visit
   const discountSection = dialog.querySelector("[data-discount-section]");
+
+  // "إضافة خدمة": a pick list that filters as you type (Saged, 2026-11-28); a tap opens it, arrows and Enter pick.
+  const serviceInput = field("line_service_name");
+  const serviceList = dialog.querySelector("#pay-service-list");
+  const plain = (text) => (text || "").toLocaleLowerCase().replace(/[ً-ْـ]/g, "")
+    .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه");
+  const pickable = config.services.filter((s) => s.kind !== "follow_up");
+  let shownServices = [];
+  let activeService = -1;
+  function clearService() { serviceInput.value = ""; field("line_service").value = ""; }
+  function closeServices() {
+    serviceList.hidden = true;
+    serviceInput.setAttribute("aria-expanded", "false");
+    serviceInput.removeAttribute("aria-activedescendant");
+    activeService = -1;
+  }
+  function chooseService(s) {
+    serviceInput.value = s.name;
+    field("line_service").value = String(s.id);
+    closeServices();
+  }
+  function openServices() {
+    const typed = plain(serviceInput.value.trim());
+    shownServices = pickable.filter((s) => !typed || plain(s.name).includes(typed));
+    activeService = -1;
+    serviceList.replaceChildren(...shownServices.map((s, i) => {
+      const li = el("li");
+      li.id = `pay-service-${i}`;
+      li.setAttribute("role", "option");
+      const name = el("bdi", null, s.name);
+      name.dir = "auto";
+      li.append(name);
+      li.addEventListener("mousedown", (event) => event.preventDefault());
+      li.addEventListener("click", () => chooseService(s));
+      return li;
+    }));
+    serviceList.hidden = !shownServices.length;
+    serviceInput.setAttribute("aria-expanded", shownServices.length ? "true" : "false");
+  }
+  // inside the dialog's scrolling body the list must be in sight, not cut at its edge
+  serviceInput.addEventListener("focus", () => { openServices(); if (!serviceList.hidden) serviceList.scrollIntoView({ block: "nearest" }); });
+  serviceInput.addEventListener("click", () => { if (serviceList.hidden) openServices(); });
+  serviceInput.addEventListener("input", () => { field("line_service").value = ""; openServices(); });
+  serviceInput.addEventListener("blur", () => {
+    // a typed name that is exactly one service counts as picked
+    const typed = plain(serviceInput.value.trim());
+    const exact = typed && pickable.find((s) => plain(s.name) === typed);
+    if (exact && !field("line_service").value) field("line_service").value = String(exact.id);
+    closeServices();
+  });
+  serviceList.addEventListener("mousedown", (event) => event.preventDefault());  // its scrollbar keeps it open
+  serviceInput.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (serviceList.hidden) { openServices(); return; }
+      if (!shownServices.length) return;
+      activeService = (activeService + (event.key === "ArrowDown" ? 1 : -1) + shownServices.length) % shownServices.length;
+      [...serviceList.children].forEach((li, i) => li.classList.toggle("active", i === activeService));
+      const li = serviceList.children[activeService];
+      serviceInput.setAttribute("aria-activedescendant", li.id);
+      li.scrollIntoView({ block: "nearest" });
+    } else if (event.key === "Enter") {
+      event.preventDefault();  // never submits the payment
+      if (activeService >= 0 && !serviceList.hidden) chooseService(shownServices[activeService]);
+    } else if (event.key === "Escape" && !serviceList.hidden) {
+      event.preventDefault();  // closes the list, not the dialog
+      event.stopPropagation();
+      closeServices();
+    }
+  });
   const typeChips = dialog.querySelector("[data-discount-types]");
   const suggestedNote = dialog.querySelector("[data-suggested]");
   wireClose(dialog);
@@ -220,12 +290,13 @@ export function initPay({ onChanged } = {}) {
       }
     } else if (name === "add-line") {
       const serviceId = Number(field("line_service").value);
+      if (!serviceId) { submitter.say(t("pick_service")); field("line_service_name").focus(); return; }
       const qty = parseWhole(field("qty").value);
       if (!qty) { submitter.say(t("bad_qty")); return; }
       if (!(await ensureInvoice())) { afterUnknown(); return; }
       const kind = services[serviceId] && services[serviceId].kind === "procedure" ? "procedure" : "service";
       result = await submitter.run("POST", `/api/v1/invoices/${invoice.id}/lines`, { kind, service_id: serviceId, qty }, `${t("bill")} · ${visit.name}`);
-      if (result && isOk(result)) { invoice = result.data.invoice; delete field("amount").dataset.touched; render(); }
+      if (result && isOk(result)) { invoice = result.data.invoice; delete field("amount").dataset.touched; clearService(); render(); }
     } else if (name === "remove-line") {
       result = await submitter.run("DELETE", `/api/v1/invoices/${invoice.id}/lines/${button.dataset.line}`, {}, `${t("bill")} · ${visit.name}`);
       if (result && result.status === 202) toast(t("sent_for_permission"));  // stays until the owner approves
@@ -310,6 +381,7 @@ export function initPay({ onChanged } = {}) {
     types = [];
     suggested = null;
     form.reset();
+    clearService();
     submitter.reset();
     unknownState(false);
     form.querySelectorAll("[data-touched]").forEach((f) => { delete f.dataset.touched; });
