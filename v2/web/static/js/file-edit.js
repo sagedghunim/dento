@@ -3,7 +3,7 @@
 // again (the permission, the edit window, the reason) and logs it for the owner.
 import { errorMessage, fetchText, isOk, save } from "./api.js";
 import { openDialog, parseFragment, wireClose } from "./dialogs.js";
-import { parsePiastres } from "./numbers.js";
+import { amountInput, parsePiastres } from "./numbers.js";
 import { toast } from "./shell.js";
 import { t } from "./strings.js";
 
@@ -29,9 +29,16 @@ if (dialog && opener) {
     if (result.status === 401) window.dispatchEvent(new CustomEvent("hamada:signed-out"));
     if (!result.text) { body.replaceChildren(parseFragment(`<p class="form-error">${t("failed")}</p>`)); return; }
     body.replaceChildren(parseFragment(result.text));
+    // Each payment's box starts with what was recorded, ready to change (Saged, 2026-11-30: "يظهر رقم 300").
+    body.querySelectorAll("[data-edit-payment]").forEach((row) => {
+      row.querySelector("input").value = amountInput(Number(row.dataset.amount));
+    });
     const first = body.querySelector("[data-edit-reason], button");
     if (first) first.focus();
   });
+
+  // Back from «بيانات المريض»: the same choices, the reason already typed kept.
+  window.addEventListener("hamada:back-to-edit", () => openDialog(dialog, opener));
 
   const say = (text) => { const box = body.querySelector("[data-edit-choice-error]"); if (box) box.textContent = text; };
   function reason() {

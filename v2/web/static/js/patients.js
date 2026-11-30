@@ -2,7 +2,7 @@
 // booking for this patient and taking a payment on a visit.
 import { errorMessage, fetchText, isOk, membership } from "./api.js";
 import { initBook, patientFrom } from "./book.js";
-import { Submitter, openDialog, parseFragment, receiptUrl, wireClose } from "./dialogs.js";
+import { Submitter, closeDialog, openDialog, parseFragment, receiptUrl, wireClose } from "./dialogs.js";
 import { localDigits } from "./numbers.js";
 import { initNewPatient } from "./newpatient.js";
 import { initPay } from "./pay.js";
@@ -77,6 +77,9 @@ if (patientDialog) {
     np.reset();
     patientDialog.querySelector("[data-title-new]").hidden = edit;
     patientDialog.querySelector("[data-title-edit]").hidden = !edit;
+    // Opened from the «تعديل» choices: an arrow back to them (Saged, 2026-11-30).
+    const back = patientDialog.querySelector("[data-back-to-edit]");
+    if (back) back.hidden = !(opener && opener.closest("#file-edit-dialog"));
     if (edit && current) {
       for (const name of TEXT) field(name).value = current[name] || "";
       np.fill(current);
@@ -90,6 +93,11 @@ if (patientDialog) {
 
   // A suggested file (a name or a number already on file) opens that file instead of adding a new one.
   patientDialog.addEventListener("click", (event) => {
+    if (event.target.closest("[data-back-to-edit]")) {
+      // Through closeDialog: never while a save runs or its outcome is unknown (review).
+      if (closeDialog(patientDialog)) window.dispatchEvent(new CustomEvent("hamada:back-to-edit"));
+      return;
+    }
     const pick = event.target.closest("[data-pick-patient]");
     if (pick) { event.preventDefault(); window.location.href = `/patients/${pick.dataset.id}`; }
   });

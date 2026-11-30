@@ -2,6 +2,8 @@
 <dialog class="sheet" id="patient-dialog" aria-labelledby="patient-title"{% if not perms.write_medical %} data-medical-locked{% endif %}>
 <form id="patient-form" novalidate>
   <header class="dialog-head">
+    {# Opened from the file's «تعديل»: back to its choices (Saged, 2026-11-30). #}
+    <button type="button" class="btn ghost back-btn" data-back-to-edit hidden><svg class="icon" aria-hidden="true"><use href="#i-chev"/></svg>{% translate "Back" %}</button>
     <h2 id="patient-title" data-title-new>{% translate "New patient" %}</h2>
     <h2 data-title-edit hidden>{% translate "Edit the patient's file" %}</h2>
     <button type="button" class="icon-btn" data-close aria-label="{% translate "Close" %}"><svg class="icon"><use href="#i-x"/></svg></button>
