@@ -143,7 +143,8 @@ def _editable(actor, target):
 
 def groups_payload():
     return [{"key": key, "label": str(label), "description": str(description),
-             "codes": [{"code": code, "label": str(perms.CODES[code]), "owner_only": code in perms.OWNER_ONLY}
+             "codes": [{"code": code, "label": str(perms.CODES[code]), "owner_only": code in perms.OWNER_ONLY,
+                        **({"sub": perms.SUB_CODES[code]} if code in perms.SUB_CODES else {})}
                        for code in codes]}
             for key, label, description, codes in perms.GROUPS]
 

@@ -131,7 +131,8 @@ function initTeam() {
       label.append(el("span", "matrix-title", group.label), el("small", null, group.description));
       th.append(label);
       row.append(th);
-      const codes = group.codes.map((c) => c.code);
+      // The small see-the-edits switches don't count in the group's own (Saged, 2026-11-30): they stay off by default.
+      const codes = group.codes.filter((c) => !c.sub).map((c) => c.code);
       for (const m of columns) {
         const state = m.groups[group.key] === "partial" ? "some" : m.groups[group.key];
         const td = el("td");
@@ -143,7 +144,7 @@ function initTeam() {
       tbody.append(row);
       if (!open.has(group.key)) continue;
       for (const code of group.codes) {
-        const sub = el("tr", "matrix-code");
+        const sub = el("tr", code.sub ? "matrix-code matrix-sub" : "matrix-code");
         const name = el("th");
         name.scope = "row";
         name.append(el("span", null, code.label));

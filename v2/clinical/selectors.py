@@ -409,7 +409,7 @@ def timeline(ctx, patient_id, size, cursor):
     where, params = _before(cursor, RANKS["payment"], "received_at", "id")
     payments = sql.dicts(ctx, f"""
         SELECT id, received_at AS at, kind, method, amount, invoice_id FROM "billing_payment"
-         WHERE clinic_id = %s AND patient_id = %s{where} ORDER BY received_at DESC, id DESC LIMIT %s""",
+         WHERE clinic_id = %s AND patient_id = %s AND amount > 0{where} ORDER BY received_at DESC, id DESC LIMIT %s""",
                          [ctx.clinic_id, patient_id, *params, size + 1]) if visibility.sees(ctx) else []
     where, params = _before(cursor, RANKS["prescription"], "created_at", "id")
     prescriptions = sql.dicts(ctx, f"""

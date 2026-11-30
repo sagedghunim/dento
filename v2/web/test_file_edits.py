@@ -88,7 +88,8 @@ class FileEditTests(M2TestCase):
         self.assertEqual((change.details["reason"], change.details["before"], change.details["after"]),
                          ("اتكتب غلط", {"amount": 50000}, {"amount": 40000}))
         # The file marks it, and the owner is told with the reason.
-        self.assertIn("data-edited", self.desk.get(f"/patients/{self.patient}").content.decode())
+        self.assertNotIn("data-edit-trail", self.desk.get(f"/patients/{self.patient}").content.decode())  # clean
+        self.assertIn("data-edit-trail", self.owner.get(f"/patients/{self.patient}").content.decode())
         alerts = self.owner.get("/alerts").content.decode()
         self.assertIn("غيّر مبلغ دفعة", alerts)
         self.assertIn("اتكتب غلط", alerts)
@@ -166,7 +167,11 @@ class FileEditTests(M2TestCase):
         note = f"/api/v1/appointments/{self.visit['id']}/note"
         r = put(self.doc, note, {"complaint": "ألم", "diagnosis": "تسوس", "notes": ""}, 0, reason="اتكتب غلط")
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertIn("data-edited", self.doc.get(f"/patients/{self.patient}").content.decode())
+        # Round 2 (Saged, 2026-11-30): the doctor reads his file clean; the owner sees the change, with its reason.
+        self.assertNotIn("data-edit-trail", self.doc.get(f"/patients/{self.patient}").content.decode())
+        owner_file = self.owner.get(f"/patients/{self.patient}").content.decode()
+        self.assertIn("data-edit-trail", owner_file)
+        self.assertIn("اتكتب غلط", owner_file)
         self.age(10)
         self.assertEqual(self.doc.get(url + "?reason=x").status_code, 302)  # too old for the doctor
         self.assertEqual(self.owner.get(url + "?reason=x").status_code, 200)  # the owner, any time
@@ -244,3 +249,119 @@ class FileEditTests(M2TestCase):
         with self.tx():
             bill = Invoice.objects.get(clinic_id=self.a.id, appointment_id=booked["id"])
         self.assertEqual((self.payment_row(payment).amount, bill.paid), (15000, 15000))
+
+    # --- round 2 (Saged, 2026-11-30): 0 = «ما اتدفعتش», the shortage taken from pay and the installment plan follow
+    # the fix, and only those the owner lets see the edits see them in the file ---
+
+    def test_a_payment_set_to_zero_leaves_him_owing_it_and_the_staff_file_is_clean(self):
+        self.finish()
+        payment = self.pay(30000)
+        before = self.paid()
+        self.assertEqual(self.edit_pay(payment, 0, 30000, reason="ما دفعش").status_code, 200)
+        self.assertEqual(self.payment_row(payment).amount, 0)
+        self.assertEqual(self.paid(), before - 30000)
+        r = self.edit_pay(payment, -1, 0)
+        self.assertEqual(r.status_code, 400)
+        # The desk (no see-the-edits switch) doesn't see it at all; the owner sees it crossed out, «ما اتدفعتش».
+        desk_file = self.desk.get(f"/patients/{self.patient}").content.decode()
+        self.assertNotIn("data-not-paid", desk_file)
+        self.assertNotIn("data-edit-trail", desk_file)
+        listed = call(self.desk, "GET", f"/api/v1/patients/{self.patient}/payments").json()["items"]
+        self.assertNotIn(payment, [p["id"] for p in listed])  # nor in the API's list (review, 2026-11-30)
+        owner_file = self.owner.get(f"/patients/{self.patient}").content.decode()
+        self.assertIn("data-not-paid", owner_file)
+        self.assertIn("ما اتدفعتش", owner_file)
+        self.assertIn("ما دفعش", owner_file)
+        # The owner gives the desk the small switch: now she sees it too, without editing anything more.
+        self.set_codes("assistant", granted=["billing.edit_details"])
+        self.assertIn("data-not-paid", self.desk.get(f"/patients/{self.patient}").content.decode())
+        # And it can be put back: he did pay after all.
+        self.assertEqual(self.edit_pay(payment, 30000, 0).status_code, 200)
+        self.assertEqual(self.paid(), before)
+
+    def test_a_payment_with_a_refund_waiting_cannot_be_fixed(self):
+        from finance.models import CashRequest
+
+        self.finish()
+        payment = self.pay(30000)
+        with self.tx():
+            CashRequest.objects.create(clinic_id=self.a.id, kind="refund", amount=10000, data={"payment_id": payment},
+                                       requested_by_id=self.desk.membership_id)
+        r = self.edit_pay(payment, 0, 30000)
+        self.assertEqual(r.status_code, 409, r.content)
+        self.assertEqual(self.payment_row(payment).amount, 30000)
+
+    def test_the_see_details_switch_works_without_the_edit_one(self):
+        self.finish()
+        payment = self.pay(30000)
+        self.assertEqual(self.edit_pay(payment, 20000, 30000).status_code, 200)
+        self.set_codes("assistant", granted=["billing.edit_details"], revoked=["billing.edit"])
+        self.assertIn("data-edit-trail", self.desk.get(f"/patients/{self.patient}").content.decode())
+        self.assertEqual(self.edit_pay(payment, 25000, 20000).status_code, 403)
+
+    def test_a_group_switch_leaves_the_see_details_switch_off(self):
+        from clinics.permissions import group_state, wanted_codes
+
+        codes = wanted_codes(set(), groups={"prices": True, "visit": True})
+        self.assertIn("billing.edit", codes)
+        self.assertNotIn("billing.edit_details", codes)
+        self.assertNotIn("visits.edit_details", codes)
+        self.assertEqual(group_state(codes, "prices"), "on")
+        codes = wanted_codes(codes | {"billing.edit_details"}, groups={"prices": False})
+        self.assertNotIn("billing.edit_details", codes)
+
+    def close_short(self, payment, counted):
+        shift_id = self.payment_row(payment).shift_id
+        with self.tx():  # closed by hand, short
+            Shift.objects.filter(clinic_id=self.a.id, id=shift_id).update(
+                status="closed", closed_at=dt.datetime.now(dt.UTC), closed_by_id=self.desk.membership_id,
+                expected=50000, counted=counted, difference=counted - 50000, auto_closed=False)
+        return shift_id
+
+    def deduction(self, shift_id):
+        from finance.models import Deduction
+
+        with self.tx():
+            return Deduction.objects.filter(clinic_id=self.a.id, shift_id=shift_id).order_by("-id").first()
+
+    def test_a_fix_that_shrinks_the_shortage_cuts_the_deduction(self):
+        self.finish()
+        payment = self.pay(50000)
+        shift_id = self.close_short(payment, 30000)  # 200 short
+        r = call(self.owner, "POST", f"/api/v1/register/shifts/{shift_id}/deduct", {"amount": 20000})
+        self.assertEqual(r.status_code, 201, r.content)
+        # Really 400 was taken: 100 short now, the deduction comes down to 100 and she sees it again.
+        self.assertEqual(self.edit_pay(payment, 40000, 50000).status_code, 200)
+        cut = self.deduction(shift_id)
+        self.assertEqual((cut.amount, cut.voided_at, cut.seen_at), (10000, None, None))
+        # Really 300: nothing short, the deduction goes.
+        self.assertEqual(self.edit_pay(payment, 30000, 40000).status_code, 200)
+        self.assertIsNotNone(self.deduction(shift_id).voided_at)
+        # Bigger again: shorter, but a voided deduction stays voided (the owner decides).
+        self.assertEqual(self.edit_pay(payment, 50000, 30000).status_code, 200)
+        self.assertIsNotNone(self.deduction(shift_id).voided_at)
+
+    def test_a_plan_closed_as_paid_opens_again_when_a_fix_leaves_it_short(self):
+        from billing.models import InstallmentPlan
+
+        self.finish()
+        url = f"/api/v1/patients/{self.patient}/installments"
+        owed = call(self.desk, "GET", f"/api/v1/appointments/{self.visit['id']}").json()["appointment"]["due"]
+        day = dt.date.today() + dt.timedelta(days=7)
+        r = call(self.desk, "POST", url, {"parts": [{"due_on": day.isoformat(), "amount": owed}]})
+        self.assertEqual(r.status_code, 201, r.content)
+        paid = call(self.desk, "POST", url + "/payments", {"amount": owed, "method": "cash"})
+        self.assertEqual(paid.status_code, 201, paid.content)
+        payment = paid.json()["payments"][0]
+        with self.tx():
+            plan = InstallmentPlan.objects.get(clinic_id=self.a.id, patient_id=self.patient)
+        self.assertEqual(plan.status, "done")
+        self.assertEqual(self.edit_pay(payment, owed - 10000, owed).status_code, 200)
+        with self.tx():
+            plan = InstallmentPlan.objects.get(clinic_id=self.a.id, id=plan.id)
+        self.assertEqual((plan.status, plan.ended_at), ("active", None))
+        # Put right again: covered, done again.
+        self.assertEqual(self.edit_pay(payment, owed, owed - 10000).status_code, 200)
+        with self.tx():
+            plan = InstallmentPlan.objects.get(clinic_id=self.a.id, id=plan.id)
+        self.assertEqual(plan.status, "done")

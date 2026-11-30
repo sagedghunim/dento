@@ -8,7 +8,6 @@
     </div>
     <div class="visit-side">
       {% include "web/_status_pill.html" with status=v.status %}
-      {% if v.id in edited.visits or v.invoice and v.invoice.id in edited.bills %}<span class="pill grey" data-edited>{% translate "Edited" %}</span>{% endif %}{# «اتعدّل» (Saged, 2026-11-30) #}
       {% if v.status == "booked" or v.status == "waiting" %}
       {# Booked or waiting: no price, no "0 ج.م", no bill button; only the deposit he paid, if any (Saged, 2026-11-28). #}
       {% if perms.money and v.invoice and v.invoice.paid > 0 %}<span class="pill green" data-deposit-paid>{% translate "Deposit" %} {{ v.invoice.paid|money }}</span>{% endif %}
@@ -29,5 +28,8 @@
   {% if perms.money and v.bill %}<dl class="visit-detail visit-bill">
     <div><dt>{% translate "Items" %}</dt><dd>{% for line in v.bill.lines %}<span class="nowrap"><bdi dir="auto">{{ line.label }}</bdi>{% if line.qty > 1 %} · {{ line.qty|digits }} × {{ line.unit_price|money }}{% endif %} · <span class="num">{{ line.amount|money }}</span></span>{% if not forloop.last %}، {% endif %}{% endfor %}{% if v.bill.discount %}، <span class="nowrap">{% translate "Discount" %} −<span class="num">{{ v.bill.discount|money }}</span></span>{% endif %}</dd></div>
   </dl>{% endif %}
+  {# What was changed through «تعديل», only for who may see it (Saged, 2026-11-30); everyone else reads it clean. #}
+  {% if v.id in edited.visits %}{% include "web/_edit_trail.html" with entries=edited.visits|get_item:v.id %}{% endif %}
+  {% if v.invoice and v.invoice.id in edited.bills %}{% translate "Discount" as discount_label %}{% include "web/_edit_trail.html" with entries=edited.bills|get_item:v.invoice.id label=discount_label %}{% endif %}
 </li>
 {% endfor %}

@@ -6017,9 +6017,6 @@ msgstr "مدفوعة يوم %(day)s"
 msgid "Reason: %(reason)s"
 msgstr "السبب: %(reason)s"
 
-msgid "Edited"
-msgstr "اتعدّل"
-
 msgid "Write the reason for the change."
 msgstr "اكتب سبب التعديل."
 
@@ -6107,3 +6104,18 @@ msgstr "خامات الكشف ده اتغيّرت في نفس الوقت. حدّ
 msgid ""
 "This visit can't be opened for editing now: it is too old or not finished."
 msgstr "الكشف ده مش متاح للتعديل دلوقتي: قديم أو لسه ما خلصش."
+
+msgid "See the details of visit edits"
+msgstr "يشوف تفاصيل تعديلات الكشف"
+
+msgid "See the details of account edits"
+msgstr "يشوف تفاصيل تعديلات الحسابات"
+
+msgid "Not paid"
+msgstr "ما اتدفعتش"
+
+msgid "Edited %(day)s · %(time)s"
+msgstr "اتعدّل %(day)s · %(time)s"
+
+msgid "A refund of this payment is waiting for the owner's OK: settle it first."
+msgstr "فيه استرجاع للدفعة دي مستني موافقة صاحب الحساب: خلّصه الأول."

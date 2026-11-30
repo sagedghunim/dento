@@ -73,7 +73,8 @@ def invoice(ctx, invoice_id):
         line["removable"] = i["status"] == "open" and may_remove_line(ctx, line, i["service_id"], today)
         line["created_at"] = local_iso(ctx.clinic, line["created_at"])
     payments = sql.dicts(ctx, "SELECT id, invoice_id, kind, method, amount, refunded, refund_of_id, doctor_id, received_at, "
-                              'day, note, is_deposit FROM "billing_payment" WHERE clinic_id = %s AND invoice_id = %s ORDER BY id',
+                              'day, note, is_deposit FROM "billing_payment" WHERE clinic_id = %s AND invoice_id = %s '
+                              "AND amount > 0 ORDER BY id",  # 0: «ما اتدفعتش», not shown (Saged, 2026-11-30)
                          [ctx.clinic_id, invoice_id])
     clinic = ctx.clinic
     body = summary(i)
@@ -106,10 +107,11 @@ def receipt(ctx, invoice_id):
     return data
 
 
-def patient_payments(ctx, patient_id, size, after):
-    """A patient's payments and refunds, newest first (index (clinic_id, patient_id, received_at DESC, id DESC))."""
+def patient_payments(ctx, patient_id, size, after, zeros=False):
+    """A patient's payments and refunds, newest first (index (clinic_id, patient_id, received_at DESC, id DESC)).
+    A payment fixed to 0 («ما اتدفعتش») only with `zeros`, for those who see the edits (review, 2026-11-30)."""
     params = [ctx.clinic_id, patient_id]
-    where = "WHERE clinic_id = %s AND patient_id = %s"
+    where = "WHERE clinic_id = %s AND patient_id = %s" + ("" if zeros else " AND amount > 0")
     if after:
         where += " AND (received_at, id) < (%s, %s)"
         params += [after[0], after[1]]

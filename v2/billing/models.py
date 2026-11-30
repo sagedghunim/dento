@@ -201,7 +201,9 @@ class Payment(models.Model):
             models.UniqueConstraint(fields=["clinic", "id"], name="payment_clinic_id_uniq"),
             models.CheckConstraint(condition=Q(kind__in=["payment", "refund"]), name="payment_kind_valid"),
             models.CheckConstraint(condition=Q(method__in=STORED_METHODS), name="payment_method_valid"),
-            models.CheckConstraint(condition=Q(amount__gt=0), name="payment_amount_positive"),
+            # 0 only on a payment fixed through «تعديل» to «ما اتدفعتش» (Saged, 2026-11-30): he paid nothing.
+            models.CheckConstraint(condition=Q(amount__gt=0) | Q(amount=0, kind="payment"),
+                                   name="payment_amount_valid"),
             models.CheckConstraint(condition=Q(refunded__gte=0, refunded__lte=F("amount")), name="payment_refunded_valid"),
             models.CheckConstraint(condition=Q(kind="payment") | Q(refunded=0), name="payment_only_payments_refunded"),
             models.CheckConstraint(

@@ -1,0 +1,8 @@
+{% load i18n hamada %}{# What was changed through «تعديل», for the owner and whoever he lets see it (Saged, 2026-11-30): what, from → to, who, when, why. #}
+<ul class="edit-trail" data-edit-trail>{% for e in entries %}
+  <li><span class="nowrap">{% blocktranslate with day=e.at|shortday time=e.at|clock %}Edited {{ day }} · {{ time }}{% endblocktranslate %}</span>{% if e.who %} · <bdi dir="auto">{{ e.who }}</bdi>{% endif %}
+    {% if e.what %} · {{ e.what }}{% if e.detail %}: <bdi dir="auto">{{ e.detail }}</bdi>{% endif %}{% endif %}
+    {% for label, was, now in e.changes %} · {{ label }}: <bdi dir="auto">{{ was|truncatechars:80 }}</bdi> ← <bdi dir="auto">{{ now|truncatechars:80 }}</bdi>{% endfor %}
+    {% if e.was is not None %} · {% if label %}{{ label }} {% endif %}<span class="num">{{ e.was|money }}</span> ← {% if e.now == 0 and payment %}{% translate "Not paid" %}{% else %}<span class="num">{{ e.now|money }}</span>{% endif %}{% endif %}
+    {% if e.reason %} · {% translate "Reason" %}: <bdi dir="auto">{{ e.reason }}</bdi>{% endif %}</li>{% endfor %}
+</ul>

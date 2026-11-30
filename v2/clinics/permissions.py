@@ -18,6 +18,10 @@ CODES = {
     # The one «تعديل» button of the patient file (Saged, 2026-11-30): a finished visit's own work (notes, procedures,
     # prescription, teeth, plan, stock use), and the money the desk recorded (a payment's amount, a bill's discount).
     "visits.edit": _("Edit a finished visit"),
+    # Who sees, in the patient file, what was changed through «تعديل» (from → to, who, when, why): the owner always,
+    # anyone else only with this small switch under the edit one, off by default (Saged, 2026-11-30); it works
+    # without the edit permission too (see only). Without it the file reads as if recorded so from the start.
+    "visits.edit_details": _("See the details of visit edits"),
     # The price list (Saged, 2026-11-22): the doctor keeps its procedures, the desk its prices.
     "procedures.manage": _("Add, change and take off procedures on the price list"),
     "prices.edit": _("Change the prices on the price list"),
@@ -27,6 +31,7 @@ CODES = {
     "billing.collect": _("Take payments and add services to the bill at their usual price"),
     "billing.discount": _("Give discounts"),
     "billing.edit": _("Edit the accounts: fix a payment's amount or a bill's discount"),
+    "billing.edit_details": _("See the details of account edits"),
     "billing.refund": _("Refund payments and void invoices"),
     "cash.collect": _("Take cash into the register"),
     "cash.shift": _("Open and close the register and record cash in and out"),
@@ -58,7 +63,7 @@ OWNER_ONLY = frozenset({"team.manage", "billing.refund", "finances.view", "finan
 # Codes that handle money: none of them works without money.view (Saged, 2026-11-16). effective_codes drops them for
 # someone without it, and wanted_codes keeps the two together, so "no money anywhere" is one rule in one place.
 MONEY_VIEW = "money.view"
-NEEDS_MONEY = frozenset({"billing.collect", "billing.discount", "billing.edit", "billing.refund", "cash.collect", "cash.shift",
+NEEDS_MONEY = frozenset({"billing.collect", "billing.discount", "billing.edit", "billing.edit_details", "billing.refund", "cash.collect", "cash.shift",
                          "expenses.manage", "packages.manage", "finances.view", "finances.pay"})
 
 TEMPLATES = {
@@ -144,10 +149,10 @@ GROUPS = (
      ("patients.view", "patients.edit", "patients.tags", "patients.export")),
     ("visit", _("The visit"), _("Clinical notes, vital signs, prescriptions, procedures and online consultations"),
      ("clinical.view", "clinical.write", "visits.vitals", "visits.notes", "prescriptions.write", "procedures.record",
-      "procedures.manage", "consults.manage", "visits.edit")),
+      "procedures.manage", "consults.manage", "visits.edit", "visits.edit_details")),
     # A doctor's two money switches (Saged, 2026-11-16), both off in the doctor's template.
     ("prices", _("Sees prices and money"), _("Prices, bills, payments and the cash register"),
-     ("money.view", "billing.collect", "cash.collect", "cash.shift", "billing.edit")),
+     ("money.view", "billing.collect", "cash.collect", "cash.shift", "billing.edit", "billing.edit_details")),
     # The price list's prices alone (Saged, 2026-11-22): a doctor's own services, without any other money.
     ("price_list", _("Sets the prices of their services"),
      _("Changes the prices of their own services on the price list; sees no other money"), ("prices.edit",)),
@@ -163,12 +168,16 @@ GROUPS = (
     ("team", _("Team"), _("Members, permissions and the logs"), ("team.manage", "audit.view")),
 )
 GROUP_CODES = {key: frozenset(codes) for key, _label, _description, codes in GROUPS}
+# The small see-the-edits switches, each shown under its edit switch (Saged, 2026-11-30). A whole group's switch
+# leaves them as they are when it opens (they stay off unless the owner opens each), and closes them with the rest.
+SUB_CODES = {"visits.edit_details": "visits.edit", "billing.edit_details": "billing.edit"}
+MAIN_CODES = {key: codes - set(SUB_CODES) for key, codes in GROUP_CODES.items()}
 
 
 def group_state(codes, group_key):
-    """"on" when the person holds every code of the group, "off" when none, else "partial"."""
-    held = len(GROUP_CODES[group_key] & codes)
-    return "on" if held == len(GROUP_CODES[group_key]) else "off" if held == 0 else "partial"
+    """"on" when the person holds every main code of the group, "off" when none, else "partial"."""
+    held = len(MAIN_CODES[group_key] & codes)
+    return "on" if held == len(MAIN_CODES[group_key]) else "off" if held == 0 else "partial"
 
 
 def wanted_codes(current, groups=None, codes=None):
@@ -182,9 +191,9 @@ def wanted_codes(current, groups=None, codes=None):
     for key, on in (groups or {}).items():
         if key not in GROUP_CODES:
             raise GrantRefused("unknown_group", key)
-        wanted = wanted | GROUP_CODES[key] if on else wanted - GROUP_CODES[key]
+        wanted = wanted | MAIN_CODES[key] if on else wanted - GROUP_CODES[key]
         if on:
-            opened |= GROUP_CODES[key]
+            opened |= MAIN_CODES[key]
     for code, on in (codes or {}).items():
         if code not in ALL:
             raise GrantRefused("unknown_code", code)

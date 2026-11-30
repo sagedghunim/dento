@@ -6,7 +6,7 @@
 - «الحسابات» (billing.edit, with money.view): a payment's amount, a bill's discount.
 
 GET /patients/<id>/edit-choices answers the dialog's body, read when it opens: the file itself costs nothing more.
-`edited` gives the file's «اتعدّل» marks: what changed through «تعديل», from the audit log.
+`edited` gives what changed through «تعديل» (from the audit log) to those who may see it; others read the file clean.
 """
 
 from datetime import timedelta
@@ -113,18 +113,48 @@ def edit_choices(request, ctx, patient_id):
 
 
 def edited(ctx, patient_id):
-    """The file's «اتعدّل» marks: {"visits": {appointment ids}, "payments": {payment ids}, "bills": {invoice ids}}.
-    A visit changed through «تعديل» carries its reason in the log; one statement on the patient's audit rows."""
-    marks = {"visits": set(), "payments": set(), "bills": set()}
-    for action, target_id, appointment in sql.rows(ctx, """
-        SELECT action, target_id, (details->>'appointment')::bigint FROM "audit_change"
+    """What was changed through «تعديل», for those who may see it (round 2, Saged 2026-11-30): the owner always,
+    anyone else with «يشوف تفاصيل تعديلات الكشف» / «... الحسابات». Everyone else reads the file as if it had been
+    recorded so from the start: no mark, and a payment fixed to 0 is not listed at all.
+
+    {"visits": {appointment id: [entry]}, "payments": {payment id: [entry]}, "bills": {invoice id: [entry]},
+     "zero_was": {payment id: the amount first recorded}, read only for a payment now at 0} with entry = {what, detail, was, now, who, at, reason},
+    oldest first. One statement on the patient's audit rows."""
+    import json
+
+    marks = {"visits": {}, "payments": {}, "bills": {}, "zero_was": {}}
+    visits, money = ctx.can("visits.edit_details"), ctx.can("billing.edit_details") and ctx.can("money.view")
+    if not (visits or money):
+        return marks
+    actions = (["payment.edit", "invoice.discount"] if money else [])
+    found = sql.dicts(ctx, """
+        SELECT id, action, target_id, membership_id, details, at FROM "audit_change"
          WHERE clinic_id = %s AND patient_id = %s AND details ? 'reason'
-           AND (details ? 'late' OR action IN ('payment.edit', 'invoice.discount'))""",
-                                                   [ctx.clinic_id, patient_id]):
-        if action == "payment.edit":
-            marks["payments"].add(target_id)
-        elif action == "invoice.discount":
-            marks["bills"].add(target_id)
-        elif appointment is not None:
-            marks["visits"].add(appointment)
+           AND (action = ANY(%s) OR (%s AND details ? 'late'))
+         ORDER BY at, id""", [ctx.clinic_id, patient_id, actions, visits])
+    for r in found:
+        if isinstance(r["details"], str):
+            r["details"] = json.loads(r["details"])
+    from .file_history import describe
+    from .pages import _doctor_names
+
+    names = _doctor_names(ctx)
+    late = [r for r in found if r["action"] not in ("payment.edit", "invoice.discount")]
+    described = dict(zip((r["id"] for r in late), describe(ctx, late)))
+    for r in found:
+        d = r["details"] or {}
+        entry = {"what": "", "detail": "", "was": None, "now": None, "who": names.get(r["membership_id"], ""),
+                 "at": r["at"], "reason": d.get("reason", "")}
+        before, after = d.get("before") or {}, d.get("after") or {}
+        if r["action"] == "payment.edit":
+            entry["was"], entry["now"] = before.get("amount"), after.get("amount")
+            marks["payments"].setdefault(r["target_id"], []).append(entry)
+            marks["zero_was"].setdefault(r["target_id"], entry["was"])  # what was first recorded
+        elif r["action"] == "invoice.discount":
+            entry["was"], entry["now"] = before.get("discount", 0), after.get("discount", 0)
+            marks["bills"].setdefault(r["target_id"], []).append(entry)
+        elif d.get("appointment") is not None:
+            item = described.get(r["id"], {})
+            entry.update(what=item.get("what", ""), detail=item.get("detail", ""), changes=item.get("changes", []))
+            marks["visits"].setdefault(d["appointment"], []).append(entry)
     return marks

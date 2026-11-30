@@ -590,7 +590,7 @@ def patient_page(request, ctx, patient_id):
     _with_notes(ctx, visits["items"])
     _with_bill(ctx, visits["items"])
     chains = _with_plans(ctx, patient.id, visits["items"])
-    payments = patient_payments(ctx, patient.id, PAYMENTS_PAGE, None) if ctx.can("money.view") else None
+    payments = patient_payments(ctx, patient.id, PAYMENTS_PAGE, None, ctx.can("billing.edit_details")) if ctx.can("money.view") else None
     if payments is not None:
         _with_payment_visits(ctx, payments["items"])
     # Money paid over a bill, given back from the drawer (Saged, 2026-11-22): a link to the drawer's question.
@@ -838,7 +838,7 @@ def _more(request, ctx, patient_id, kind):
         _with_plans(ctx, patient.id, found["items"])
         template = "web/_visit_rows.html"
     else:
-        found = patient_payments(ctx, patient.id, PAYMENTS_PAGE, paging.time_cursor(request))
+        found = patient_payments(ctx, patient.id, PAYMENTS_PAGE, paging.time_cursor(request), ctx.can("billing.edit_details"))
         _with_payment_visits(ctx, found["items"])
         template = "web/_payment_rows.html"
     response = HttpResponse(render_to_string(template, {

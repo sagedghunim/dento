@@ -275,7 +275,7 @@ def items(ctx, group=None):
     payments = {r[0]: r[1:] for r in sql.rows(ctx, """
         SELECT y.id, y.patient_id, p.full_name, y.invoice_id, i.number, i.total, y.method, y.note, y.amount,
                (SELECT max(z.received_at) FROM "billing_payment" z WHERE z.clinic_id = y.clinic_id
-                   AND z.invoice_id = y.invoice_id AND z.kind = 'payment')
+                   AND z.invoice_id = y.invoice_id AND z.kind = 'payment' AND z.amount > 0)
           FROM "billing_payment" y
           JOIN "patients_patient" p ON p.clinic_id = y.clinic_id AND p.id = y.patient_id
           JOIN "billing_invoice" i ON i.clinic_id = y.clinic_id AND i.id = y.invoice_id

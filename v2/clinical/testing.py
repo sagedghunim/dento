@@ -101,7 +101,7 @@ class M2TestCase(M1TestCase):
 
     def sees_money(self, role="doctor", also=(), fixture=None):
         """The owner's "Sees prices and money" switch (Saged, 2026-11-16): a doctor has no money without it."""
-        from clinics.permissions import GROUP_CODES
+        from clinics.permissions import MAIN_CODES as GROUP_CODES  # the group switch: not its small see-the-edits one
 
         self.set_codes(role, granted=sorted(GROUP_CODES["prices"] | set(also)), fixture=fixture)
 

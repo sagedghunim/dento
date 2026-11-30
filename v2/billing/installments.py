@@ -152,7 +152,7 @@ def broken(states, today):
     return any(p["due_on"] > day and 0 < p["paid"] < p["amount"] for p in states)
 
 
-def close_if_paid(ctx, plan_id):
+def close_if_paid(ctx, plan_id, reason=None):
     """A running plan paid in full is done (Saged, 2026-11-23), so a new one can start. True when it is closed."""
     total = sql.row(ctx, 'SELECT total FROM "billing_installment_plan" WHERE clinic_id = %s AND id = %s '
                          "AND status = 'active'", [ctx.clinic_id, plan_id])
@@ -160,7 +160,8 @@ def close_if_paid(ctx, plan_id):
         return False
     sql.run(ctx, 'UPDATE "billing_installment_plan" SET status = %s, ended_at = %s WHERE clinic_id = %s AND id = %s '
                  "AND status = 'active'", ["done", timezone.now(), ctx.clinic_id, plan_id])
-    record_change(ctx, "installment_plan.done", "installment_plan", plan_id)
+    record_change(ctx, "installment_plan.done", "installment_plan", plan_id,
+                  **({"reason": reason, "edit": True} if reason else {}))  # closed by a «تعديل» fix
     return True
 
 

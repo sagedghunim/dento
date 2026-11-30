@@ -31,6 +31,9 @@ class AuditChange(models.Model):
             models.Index("clinic_id", "target_type", "target_id", models.F("at").desc(), models.F("id").desc(), name="audit_change_target"),
             models.Index("clinic_id", "patient_id", models.F("at").desc(), models.F("id").desc(), name="audit_change_patient",
                          condition=models.Q(patient_id__isnull=False)),
+            # The file's «تعديل» trail (web.file_edits.edited): only rows with a reason (review, 2026-11-30).
+            models.Index(fields=["clinic_id", "patient_id", "at", "id"], name="audit_change_edits",
+                         condition=models.Q(patient_id__isnull=False, details__has_key="reason")),
         ]
 
 

@@ -18,7 +18,7 @@ def _replay_amount(ctx, stored):
 def payment_amount_view(request, ctx, data, payment_id):
     """PUT {amount, expected, reason}: the amount the patient really paid (piastres in, as every amount)."""
     payment_id = validate.path_id(payment_id, services.not_found("payment"))
-    amount = parse_money(data.get("amount"), "amount", low=1)
+    amount = parse_money(data.get("amount"), "amount", low=0)  # 0: «ما اتدفعتش» (Saged, 2026-11-30)
     expected = parse_money(data.get("expected"), "expected")
     edits.edit_payment(ctx, payment_id, amount, expected, data.get("reason"))
     return Result(_replay_amount(ctx, {"target_id": payment_id}), target_type="payment", target_id=payment_id)

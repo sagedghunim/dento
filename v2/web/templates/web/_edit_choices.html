@@ -29,15 +29,16 @@
 <section class="edit-group" aria-labelledby="edit-pay-title">
   <h3 id="edit-pay-title">{% translate "Payments" %}</h3>
   {% if payments %}
-  <ul class="edit-rows">
+  <ul class="edit-rows" data-not-paid-text="{% translate "Not paid" %}">
     {% for p in payments %}<li data-edit-payment="{{ p.id }}" data-amount="{{ p.amount }}">
-      <span><strong class="nowrap">{{ p.day|shortday }}</strong> · <span class="num">{{ p.amount|money }}</span> · {{ method_names|get_item:p.method|default:p.method }}</span>
+      <span><strong class="nowrap">{{ p.day|shortday }}</strong> · <span data-amount-text>{% if p.amount %}<span class="num">{{ p.amount|money }}</span>{% else %}{% translate "Not paid" %}{% endif %}</span> · {{ method_names|get_item:p.method|default:p.method }}</span>
       <span class="edit-inline">
         <label class="visually-hidden" for="edit-pay-{{ p.id }}">{% translate "The amount really paid" %}</label>
         <input id="edit-pay-{{ p.id }}" class="money-input" dir="ltr" inputmode="decimal" autocomplete="off" maxlength="12"
           placeholder="{% translate "The amount really paid" %}">
         <button type="button" class="btn ghost" data-save-payment>{% translate "Save" %}</button>
       </span>
+      <span class="edit-saved" data-edit-saved role="status"></span>
     </li>{% endfor %}
   </ul>
   {% else %}<p class="muted">{% translate "No payment to edit in this period." %}</p>{% endif %}
@@ -59,6 +60,7 @@
         </select>
         <button type="button" class="btn ghost" data-save-bill>{% translate "Save" %}</button>
       </span>
+      <span class="edit-saved" data-edit-saved role="status"></span>
     </li>{% endfor %}
   </ul>
   {% else %}<p class="muted">{% translate "No bill to edit in this period." %}</p>{% endif %}
