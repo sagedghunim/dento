@@ -49,9 +49,9 @@
 <section class="edit-group" aria-labelledby="edit-bill-title">
   <h3 id="edit-bill-title">{% translate "Discount" %}</h3>
   {% if bills %}
-  <ul class="edit-rows">
+  <ul class="edit-rows" data-bill-word="{% translate "Bill" %}" data-discount-word="{% translate "Discount" %}">
     {% for b in bills %}<li data-edit-bill="{{ b.id }}" data-discount="{{ b.discount }}">
-      <span><strong class="nowrap">{{ b.day|shortday }}</strong> · {% translate "Bill" %} <span class="num">{{ b.total|money }}</span>{% if b.discount %} · {% translate "Discount" %} <span class="num">{{ b.discount|money }}</span>{% if b.type_name %} (<bdi dir="auto">{{ b.type_name }}</bdi>){% endif %}{% endif %}</span>
+      <span><strong class="nowrap">{{ b.day|shortday }}</strong> · <span data-bill-text>{% translate "Bill" %} <span class="num">{{ b.total|money }}</span>{% if b.discount %} · {% translate "Discount" %} <span class="num">{{ b.discount|money }}</span>{% if b.type_name %} (<bdi dir="auto">{{ b.type_name }}</bdi>){% endif %}{% endif %}</span></span>
       <span class="edit-inline">
         <label class="visually-hidden" for="edit-bill-{{ b.id }}">{% translate "Discount" %}</label>
         <select id="edit-bill-{{ b.id }}">

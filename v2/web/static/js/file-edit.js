@@ -119,7 +119,26 @@ if (dialog && opener) {
       if (!why) return;
       run(billButton, "PUT", `/api/v1/invoices/${row.dataset.editBill}/edit-discount`,
           { type_id: value ? Number(value) : null, expected_discount: Number(row.dataset.discount), reason: why },
-          (result) => { row.dataset.discount = String(result.data.invoice.discount); });
+          (result) => {
+            const bill = result.data.invoice;
+            row.dataset.discount = String(bill.discount);
+            // The row says the new total and discount at once (Saged, 2026-12-01: it looked as if nothing applied).
+            const text = row.querySelector("[data-bill-text]");
+            if (!text) return;
+            const words = row.closest("ul").dataset;
+            const num = (piastres) => { const s = document.createElement("span"); s.className = "num"; s.textContent = moneyText(piastres); return s; };
+            const parts = [`${words.billWord} `, num(bill.total)];
+            if (bill.discount) {
+              parts.push(` · ${words.discountWord} `, num(bill.discount));
+              if (bill.discount_type && bill.discount_type.name) {
+                const name = document.createElement("bdi");
+                name.dir = "auto";
+                name.textContent = bill.discount_type.name;
+                parts.push(" (", name, ")");
+              }
+            }
+            text.replaceChildren(...parts);
+          });
     }
   });
 }

@@ -186,6 +186,8 @@ class FileEditTests(M2TestCase):
         desk = call(self.desk, "GET", url).content.decode()
         self.assertIn("data-save-payment", desk)
         self.assertIn("data-save-bill", desk)
+        self.assertIn("data-bill-text", desk)  # file-edit.js rewrites it after a discount save (Saged, 2026-12-01)
+        self.assertIn("data-discount-word", desk)
         self.assertNotIn("data-edit-visit", desk)
         self.assertEqual(call(self.desk, "GET", "/patients/999999/edit-choices").status_code, 404)
 
