@@ -40,13 +40,17 @@ function tick() {
   const s = String(total % 60).padStart(2, "0");
   timer.textContent = localDigits(h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`);
 }
-tick();
-setInterval(tick, 1000);
+// A finished visit opened from the file's «تعديل» (Saged, 2026-11-30): no timer, no going to Today.
+const editing = Boolean(data.edit);
+if (!editing) {
+  tick();
+  setInterval(tick, 1000);
+}
 
 // The desk may finish this visit for the doctor (Saged, 2026-11-24): every 20 s the visit screen looks, and a visit
 // no longer in the room goes to Today, where "Back to the visit" waits for five minutes.
 setInterval(async () => {
-  if (document.hidden || leaving) return;
+  if (document.hidden || leaving || editing) return;
   const result = await get(`/api/v1/appointments/${id}`);
   const status = isOk(result) && result.data.appointment ? result.data.appointment.status : null;
   if (!status || status === "in_room") return;
@@ -144,9 +148,36 @@ box.addEventListener("input", () => {
   keepDraft();
   if (!state.classList.contains("bad")) say("");
   clearTimeout(timerId);
-  timerId = setTimeout(flush, 1200);
+  // Editing a finished visit: every save is a logged change the owner hears of, so it waits for the blur or
+  // "Done editing" (review, 2026-11-30) instead of a save every pause.
+  if (!editing) timerId = setTimeout(flush, 1200);
 });
 box.addEventListener("blur", () => { if (box.value !== saved) flush(); });
+
+// «خلصت التعديل»: the notes and the stock card saved, then back to the file. Anything refused stays on screen.
+const editDone = document.querySelector("[data-edit-done]");
+if (editDone) {
+  const editError = document.querySelector("[data-edit-error]");
+  editDone.addEventListener("click", async (event) => {
+    event.preventDefault();
+    if (editDone.getAttribute("aria-disabled") === "true") return;
+    editDone.setAttribute("aria-disabled", "true");
+    editError.textContent = "";
+    try {
+      if (!(await flushMedical())) { editError.textContent = t("medical_unsaved"); return; }
+      if (box.value !== saved && !(await flush())) { editError.textContent = t("edit_not_saved"); return; }
+      const card = document.querySelector("[data-use-card]");
+      if (card && card.saveEdit) {
+        const message = await card.saveEdit();
+        if (message) { editError.textContent = message; return; }
+      }
+      leaving = true;
+      window.location.assign(editDone.getAttribute("href"));
+    } finally {
+      editDone.removeAttribute("aria-disabled");
+    }
+  });
+}
 // The chart's findings, written into the notes and saved (Saged, 2026-11-24): the doctor needn't type them.
 let charted = Boolean(data.charted);
 window.addEventListener("hamada:teeth-noted", (event) => {
@@ -230,6 +261,9 @@ if (medical) {
 window.addEventListener("beforeunload", (event) => {
   if (leaving) return;
   keepDraft();
+  // Editing: warn only when something typed is not saved yet (the notes, or a stock list that differs).
+  const card = document.querySelector("[data-use-card]");
+  if (editing && box.value === saved && !(card && card.editChanged && card.editChanged())) return;
   event.preventDefault();
   event.returnValue = "";
 });
@@ -395,7 +429,8 @@ procList.addEventListener("click", async (event) => {
   li.removeKey = null;
   if (!isOk(result) && result.status !== 404) { say(errorMessage(result, t("failed"))); return; }
   li.remove();  // a 404 is a record already gone (another tab, or an answer lost before)
-  window.dispatchEvent(new CustomEvent("hamada:use-drop", { detail: { record: Number(li.dataset.record) } }));
+  window.dispatchEvent(new CustomEvent("hamada:use-drop", { detail: { record: Number(li.dataset.record),
+    procedure_id: Number(li.dataset.procedure) || undefined, qty: Number(li.dataset.qty) || 1 } }));
   if (isOk(result)) {
     if (result.data.invoice && procTotal) procTotal.textContent = moneyText(result.data.invoice.total);
     showBooked(result.data);

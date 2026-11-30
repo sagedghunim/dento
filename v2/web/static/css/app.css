@@ -1406,3 +1406,16 @@ button.chip-btn[aria-pressed="true"] { background: var(--teal-tint); border-colo
 .plan-rename input { flex: 1 1 200px; }
 /* The procedure's price shows by the Collect box beside the old debt (Saged, 2026-11-28): the foot's fee line hides then. */
 dialog:has([data-collect-fields]:not([hidden]) [data-money-line]:not([hidden])) [data-fee] { display: none; }
+
+/* The file's «تعديل» (Saged, 2026-11-30): the edit band on a finished visit, and the dialog's rows. */
+.edit-band { border-inline-start: 4px solid var(--amber); background: var(--amber-tint); }
+.edit-band h2 { margin: 0 0 .25rem; }
+.edit-band .btn { margin-top: .5rem; }
+.file-edit-body { display: grid; gap: .75rem; }
+.file-edit-body .edit-details { justify-self: start; }
+.edit-group h3 { margin: .25rem 0 .5rem; font-size: 1rem; }
+.edit-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; max-height: 40vh; overflow-y: auto; }
+.edit-rows li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem;
+  padding: .5rem; border: 1px solid var(--line); border-radius: 8px; }
+.edit-inline { display: flex; gap: .5rem; align-items: center; }
+.edit-inline input { width: 8rem; }

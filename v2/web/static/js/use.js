@@ -3,6 +3,7 @@
 // and every letter filters them. Nothing is sent from here: "Done with this visit" (room.js) reads the lines through
 // card.useLines() and the finish takes them off the stock in its own transaction. Until then the list is kept in this
 // tab, so a reload loses nothing. Stock only: never the bill.
+import { errorMessage, isOk, save } from "./api.js";
 import { localDigits, parseWhole } from "./numbers.js";
 import { t } from "./strings.js";
 import { hit } from "./combo.js";
@@ -19,7 +20,12 @@ if (stock && card) {
   const usedEl = card.querySelector("[data-used]");
   const items = new Map(stock.items.map((i) => [i.id, i]));
   const recipes = stock.recipes || {};
-  const draftKey = `hamada.uses.${data.appointment_id}`;
+  // A finished visit opened from the file's «تعديل» (Saged, 2026-11-30): the list starts as what the visit took,
+  // the doctor changes it, and "Done editing" sends the whole list (PUT appointments/{id}/stock-use).
+  const editing = Boolean(data.edit);
+  const draftKey = `hamada.uses.${editing ? "edit." : ""}${data.appointment_id}`;
+  // Items the visit took that this card can't show (another section's, or no longer used): sent back unchanged.
+  const unseen = editing ? stock.used.filter((u) => !items.has(u.item_id)) : [];
   let counted = new Set();   // the records whose materials are already in the list
 
   const plain = (text) => (text || "").toLocaleLowerCase().replace(/[ً-ْـ]/g, "")
@@ -101,6 +107,8 @@ if (stock && card) {
       if (items.has(itemId)) { setQty(itemId, 1); rowOf(itemId).querySelector("input").value = qty; }
     }
     counted = new Set(draft.counted);
+  } else if (editing) {
+    for (const u of stock.used) setQty(u.item_id, u.qty);
   }
   stock.pending.forEach(addRecord);
   keep();
@@ -113,7 +121,8 @@ if (stock && card) {
   window.addEventListener("hamada:use-drop", (event) => {
     // A procedure taken off: what it brought in goes down again (to nothing when nobody changed it).
     const id = event.detail.record;
-    if (!counted.has(id)) return;
+    // Editing: a procedure taken at the finish brought its materials into the list too, so they go down as well.
+    if (!counted.has(id) && !(editing && event.detail.procedure_id)) return;
     counted.delete(id);
     const record = stock.pending.find((r) => r.id === id) || event.detail;
     const lines = recipes[record.procedure_id];
@@ -142,6 +151,38 @@ if (stock && card) {
     return { lines, records: [...counted] };  // a procedure recorded since (another tab): its recipe as it is
   };
   card.clearUses = () => { try { sessionStorage.removeItem(draftKey); } catch (e) { /* none */ } };
+  // "Done editing" (room.js): the whole list sent when it differs from what the visit took. Returns an error's
+  // words, or "" when saved or nothing changed.
+  if (editing) {
+    const sorted = (list) => list.map((l) => [l.item_id, l.qty]).sort((x, y) => x[0] - y[0]);
+    const editLines = () => {
+      const read = card.useLines();
+      return read.error ? read : { lines: [...read.lines, ...unseen.map((u) => ({ item_id: u.item_id, qty: u.qty }))] };
+    };
+    // Something differs from what the visit took (read by the leave warning).
+    card.editChanged = () => {
+      const read = editLines();
+      return Boolean(read.error) || JSON.stringify(sorted(read.lines)) !== JSON.stringify(sorted(stock.used));
+    };
+    card.saveEdit = async () => {
+      const read = editLines();
+      if (read.error) return read.error;
+      const lines = read.lines;
+      if (JSON.stringify(sorted(lines)) === JSON.stringify(sorted(stock.used)) && !stock.pending.length) {
+        card.clearUses();
+        return "";
+      }
+      // `expected`: the list this card started from; an older request resent later is refused, never applied.
+      const expected = stock.used.map((u) => ({ item_id: u.item_id, qty: u.qty }));
+      const result = await save("PUT", `/api/v1/appointments/${data.appointment_id}/stock-use`, { lines, expected },
+                                { label: t("use_title") });
+      if (!isOk(result)) return errorMessage(result, t("edit_not_saved"));
+      if (result.data && result.data.used) stock.used = result.data.used;  // a second "Done" compares with this
+      stock.pending = [];
+      card.clearUses();
+      return "";
+    };
+  }
 
   // --- the list under the field ---
   let shown = [];
@@ -230,5 +271,5 @@ if (stock && card) {
     li.append(name, el("span", "num", `${localDigits(u.qty)} ${u.unit}`));
     return li;
   }));
-  usedBox.hidden = !stock.used.length;
+  usedBox.hidden = editing || !stock.used.length;  // editing: what it took is the list itself
 }

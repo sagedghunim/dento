@@ -615,3 +615,86 @@ def finish_visit(ctx, appointment, uses, deltas, records=None):
     taken, _ids = take(ctx, lines, "use", patient_id=appointment["patient_id"], appointment_id=appointment["id"],
                        deltas=deltas)
     return taken
+
+
+def edit_visit_uses(ctx, appointment_id, lines, expected=None):
+    """PUT appointments/{id}/stock-use {lines}: a finished visit's stock use, fixed from the file's «تعديل» (Saged,
+    2026-11-30). `lines` is {item_id: qty} as the doctor left the card: the whole list of what the visit used.
+
+    Against what the visit took (net of returns): more of an item is taken as at the finish (never refused for short
+    stock: the patient was treated), less comes back in a `return` movement at the cost it left at. An item missing
+    from the list is taken back in full; an item no longer in use stays as it is unless the list holds it. Recorded
+    procedures are marked taken: the list already holds what they brought. Lock order: appointment -> items.
+    Returns {item_id: change} (+ taken, - returned).
+    """
+    from clinical.services import _appointment, check_edit, log_file
+
+    appointment = _appointment(ctx, appointment_id)
+    status = sql.row(ctx, 'SELECT status FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s '
+                          "FOR NO KEY UPDATE", [ctx.clinic_id, appointment_id])[0]
+    appointment["status"] = status
+    if status != "done":
+        raise ApiError("visit_closed", _("This visit isn't finished: its stock comes off at the finish."), 409)
+    check_edit(ctx, appointment)
+    before = {u["item_id"]: u["qty"] for u in visit_uses(ctx, appointment_id)}
+    if expected is not None and expected != before:
+        raise ApiError("stale", _("This visit's stock changed meanwhile. Reload and try again."), 409)
+    active = {r[0] for r in sql.rows(ctx, 'SELECT id FROM "inventory_item" WHERE clinic_id = %s '
+                                          "AND id = ANY(%s::bigint[]) AND is_active",
+                                     [ctx.clinic_id, sorted(set(before) | set(lines))])}
+    for item_id in lines:
+        if item_id not in active and lines[item_id] != before.get(item_id, 0):
+            raise ApiError("invalid", _("This item isn't used any more."), fields={"item_id": "inactive"})
+    more = {i: q - before.get(i, 0) for i, q in lines.items() if q > before.get(i, 0)}
+    less = {i: q - lines.get(i, 0) for i, q in before.items()
+            if lines.get(i, 0) < q and (i in lines or i in active)}
+    records = {r[0] for r in sql.rows(ctx, 'SELECT id FROM "clinical_visit_procedure" WHERE clinic_id = %s '
+                                           "AND appointment_id = %s", [ctx.clinic_id, appointment_id])}
+    deltas = Deltas()
+    # Items locked once, in id order, before taking or returning (lock order 9).
+    if more or less:
+        sql.rows(ctx, 'SELECT id FROM "inventory_item" WHERE clinic_id = %s AND id = ANY(%s::bigint[]) ORDER BY id '
+                      "FOR NO KEY UPDATE", [ctx.clinic_id, sorted(set(more) | set(less))])
+    full = {"id": appointment_id, "patient_id": appointment["patient_id"]}
+    finish_visit(ctx, full, more, deltas, records)  # also marks the recorded procedures taken
+    if less:
+        _return_uses(ctx, full, less, deltas)
+    deltas.write_clinics(ctx)
+    changes = {**more, **{i: -q for i, q in less.items()}}
+    if changes:
+        log_file(ctx, "visit_use.edit", appointment["patient_id"], appointment, "appointment", appointment_id,
+                 before={str(i): q for i, q in sorted(before.items())},
+                 after={str(i): before.get(i, 0) + c for i, c in sorted(changes.items())})
+    return changes
+
+
+def _return_uses(ctx, appointment, less, deltas):
+    """What a finished visit took and didn't use goes back to stock, at the average cost it left at (as
+    return_materials does for one record). The caller holds the items' locks."""
+    costs = {r[0]: (r[1], r[2]) for r in sql.rows(ctx, """
+        SELECT item_id, sum(-qty * unit_cost), -sum(qty) FROM "inventory_movement"
+         WHERE clinic_id = %s AND appointment_id = %s AND kind = 'use' AND item_id = ANY(%s::bigint[])
+         GROUP BY item_id""", [ctx.clinic_id, appointment["id"], sorted(less)])}
+    crossed, movements = False, []
+    now = timezone.now()
+    for item_id in sorted(less):
+        qty = less[item_id]
+        cost_sum, used = costs.get(item_id, (0, 0))
+        cost = (cost_sum + used // 2) // used if used else 0
+        found = sql.row(ctx, """
+            UPDATE "inventory_item"
+               SET quantity = quantity + %(qty)s,
+                   unit_cost = CASE WHEN quantity <= 0 THEN %(cost)s
+                                    ELSE (quantity * unit_cost + %(qty)s * %(cost)s + (quantity + %(qty)s) / 2)
+                                         / (quantity + %(qty)s) END
+             WHERE clinic_id = %(clinic)s AND id = %(item)s RETURNING quantity, threshold""",
+                        {"qty": qty, "cost": cost, "clinic": ctx.clinic_id, "item": item_id})
+        if found is None:
+            continue
+        balance, threshold = found
+        crossed = crossed or _crossed(balance - qty, balance, threshold)
+        movements.append(_movement(ctx, item_id, "return", qty, balance, cost, patient_id=appointment["patient_id"],
+                                   appointment_id=appointment["id"], reason="visit edit", at=now))
+    _insert_movements(ctx, movements)
+    if crossed:
+        deltas.clinic_day(business_day(ctx.clinic))

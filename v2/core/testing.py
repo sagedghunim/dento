@@ -144,9 +144,14 @@ def enable_totp(user):
     return secret
 
 
-def call(client, method, url, body=None, key=None, membership=None):
-    """An API call as the browser makes it: JSON, X-Membership, and a request key on mutating methods."""
+def call(client, method, url, body=None, key=None, membership=None, reason=None):
+    """An API call as the browser makes it: JSON, X-Membership, a request key on mutating methods, and the edit
+    page's reason (X-Edit-Reason, percent-encoded) when one is given."""
     headers = {}
+    if reason is not None:
+        from urllib.parse import quote
+
+        headers["X-Edit-Reason"] = quote(reason)
     mid = membership if membership is not None else getattr(client, "membership_id", None)
     if mid is not None:
         headers["X-Membership"] = str(mid)

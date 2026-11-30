@@ -46,6 +46,8 @@ def _perms(ctx):
     return {
         "book": may_book(ctx), "queue": ctx.can("appointments.queue"),
         "view_patients": ctx.can("patients.view"), "edit_patients": ctx.can("patients.edit"),
+        # The file's «تعديل» (Saged, 2026-11-30): a finished visit, and the accounts (money.view too).
+        "edit_visits": ctx.can("visits.edit"), "edit_money": ctx.can("billing.edit") and ctx.can("money.view"),
         "collect": ctx.can("billing.collect"), "discount": ctx.can("billing.discount"),
         "refund": ctx.can("billing.refund"), "finances": ctx.can("finances.view"),
         "chart": ctx.can("clinical.view"), "record": ctx.can("procedures.record"),
@@ -610,6 +612,7 @@ def patient_page(request, ctx, patient_id):
         "chains_names": {c["id"]: {"name": c["name"], "title": c["title"]} for c in chains},
         "statement": _statement(ctx, patient.id) if ctx.can("money.view") else None,
         "installments": _installments(ctx, patient.id),
+        "edited": _edited(ctx, patient.id),
         "patient_tags": _patient_tags(ctx, patient.id),
         "method_names": dict(_labels()["methods"]),
         "features": _features(), "dental": teeth.has_chart(ctx), **_dialog_context(ctx, today),
@@ -813,6 +816,13 @@ def _with_plans(ctx, patient_id, items):
     return found
 
 
+def _edited(ctx, patient_id):
+    """The «اتعدّل» marks (Saged, 2026-11-30): what changed through the file's «تعديل»."""
+    from .file_edits import edited
+
+    return edited(ctx, patient_id)
+
+
 def _more(request, ctx, patient_id, kind):
     from billing.selectors import patient_payments
     from scheduling.selectors import patient_visits
@@ -833,7 +843,7 @@ def _more(request, ctx, patient_id, kind):
         template = "web/_payment_rows.html"
     response = HttpResponse(render_to_string(template, {
         "items": found["items"], "names": _doctor_names(ctx), "perms": _perms(ctx), "patient": {"id": patient.id},
-        **_labels()}, request=request))
+        "edited": _edited(ctx, patient.id), **_labels()}, request=request))
     response["X-Next"] = found["next"] or ""
     response["X-Count"] = str(len(found["items"]))
     return response

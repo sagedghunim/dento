@@ -37,6 +37,17 @@
     <label class="check"><input type="checkbox" name="doctors_book"{% if doctors.doctors_book %} checked{% endif %}><span>{% translate "Doctors can book (the desk's own Book window)" %}</span></label>
   </div>
   <p class="muted" role="status" data-doctors-status></p>
+</section>
+{# How far back the file's «تعديل» reaches (Saged, 2026-11-30): the owner picks; the owner edits any time. #}
+<section class="card" data-edit-window aria-labelledby="edit-window-title">
+  <h2 id="edit-window-title">{% translate "Editing a patient file" %}</h2>
+  <label class="field">{% translate "The team can edit a visit or a payment for" %}
+    <select name="edit_days" data-value="{{ doctors.edit_days }}">
+      {% for n in doctors.edit_choices %}<option value="{{ n }}"{% if n == doctors.edit_days %} selected{% endif %}>{% if n == 0 %}{% translate "No limit" %}{% elif n == 1 %}{% translate "The same day only" %}{% elif n == 7 %}{% translate "A week" %}{% else %}{% translate "A month" %}{% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  <p class="card-sub">{% translate "Every edit needs a reason and you are told. You can edit any time." %}</p>
+  <p class="muted" role="status" data-edit-window-status></p>
 </section>{% endif %}
 {# The owner picks which kinds reach them (Saged, 2026-11-24); each switch saves at once. #}
 <details class="card alert-settings" data-alert-settings>

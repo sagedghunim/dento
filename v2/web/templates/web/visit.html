@@ -1,11 +1,22 @@
 {% extends "web/base.html" %}{% load i18n static hamada %}
 {% block title %}{% translate "Visit" %}{% endblock %}
+{% block head %}{% if edit %}<meta name="hamada-edit-reason" content="{{ edit.reason }}">{% endif %}{% endblock %}
 {% block content %}
-<div class="visit" data-visit>
+<div class="visit{% if edit %} visit-editing{% endif %}" data-visit>
+  {% if edit %}
+  {# A finished visit opened again from the file's «تعديل» (Saged, 2026-11-30): what changes, why, and the way back. #}
+  <section class="card edit-band" aria-labelledby="edit-title">
+    <h2 id="edit-title">{% translate "Editing a finished visit" %} · {{ visit.day|longday }}</h2>
+    <p>{% translate "Reason:" %} <bdi dir="auto">{{ edit.reason }}</bdi></p>
+    <p class="card-sub">{% translate "Every change is saved with this reason and the account's owner is told." %}</p>
+    <p class="form-error" data-edit-error role="alert"></p>
+    <a class="btn" href="{{ edit.back }}" data-edit-done>{% translate "Done editing" %}</a>
+  </section>
+  {% endif %}
   <section class="card visit-band" aria-labelledby="visit-patient">
     <div class="band-top">
       <div class="band-who">
-        <p class="muted">{% translate "In the room" %} · {% translate "Turn" %} {{ visit.queue_no|num }}</p>
+        {% if not edit %}<p class="muted">{% translate "In the room" %} · {% translate "Turn" %} {{ visit.queue_no|num }}</p>{% endif %}
         <h1 id="visit-patient"><bdi dir="auto">{{ patient.full_name }}</bdi></h1>
         <p class="band-facts">
           {% if patient.age is not None %}<span>{% translate "Age:" %} {{ patient.age|digits }}</span>{% endif %}
@@ -16,7 +27,7 @@
           {% if visit.is_new %}<span class="pill new">{% translate "New client" %}</span>{% endif %}{# no word for one who came before (Saged, 2026-11-27) #}
         </p>
       </div>
-      <p class="visit-timer"><span class="visually-hidden">{% translate "Time with the doctor" %}</span><span class="timer-num ltr num" data-timer role="timer" aria-live="off">0:00</span></p>
+      {% if not edit %}<p class="visit-timer"><span class="visually-hidden">{% translate "Time with the doctor" %}</span><span class="timer-num ltr num" data-timer role="timer" aria-live="off">0:00</span></p>{% endif %}
     </div>
     <div class="band-links">
       {# No phone here (Saged, 2026-11-19): a tap on it left the visit. The file opens in a new tab, the visit stays. #}
@@ -115,7 +126,7 @@
       {% for e in bill.extras %}<li class="bill-fee" data-booked-extra><span class="proc-what"><bdi dir="auto">{{ e.name }}</bdi>{% if e.qty > 1 %} × {{ e.qty|digits }}{% endif %}</span>{% if perms.money %}<span class="num">{{ e.amount|money }}</span>{% endif %}</li>{% endfor %}
     </ul>
     <ul class="proc-list bill" data-procedures{% if perms.record %} data-removable{% endif %}>
-      {% for p in record.procedures %}<li data-record="{{ p.id }}"><span class="proc-what"><bdi dir="auto">{{ p.name }}</bdi>{% if p.tooth %} · {% translate "Tooth" %} {{ p.tooth|digits }}{% endif %}{% if p.qty > 1 %} × {{ p.qty|digits }}{% endif %}</span>{% if perms.money %}<span class="num">{{ p.amount|money }}</span>{% endif %}{% if perms.record %}<button type="button" class="icon-btn danger-icon" data-remove-record aria-label="{% translate "Remove" %}: {{ p.name }}" title="{% translate "Remove" %}"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>{% endif %}</li>{% endfor %}
+      {% for p in record.procedures %}<li data-record="{{ p.id }}" data-procedure="{{ p.procedure_id }}" data-qty="{{ p.qty }}"><span class="proc-what"><bdi dir="auto">{{ p.name }}</bdi>{% if p.tooth %} · {% translate "Tooth" %} {{ p.tooth|digits }}{% endif %}{% if p.qty > 1 %} × {{ p.qty|digits }}{% endif %}</span>{% if perms.money %}<span class="num">{{ p.amount|money }}</span>{% endif %}{% if perms.record %}<button type="button" class="icon-btn danger-icon" data-remove-record aria-label="{% translate "Remove" %}: {{ p.name }}" title="{% translate "Remove" %}"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>{% endif %}</li>{% endfor %}
     </ul>
     {% if perms.money %}<p class="bill-total"><span>{% translate "Total" %}</span><strong class="num" data-procs-total>{{ bill.total|money }}</strong></p>{% endif %}
     {% if discount_types %}

@@ -4517,7 +4517,9 @@ msgstr "المطلوب كله {amount}"
 msgid "Collect {amount}"
 msgstr "خدي منه {amount}"
 
-msgid "Only {most} is owed, you wrote {typed}: the extra {extra} stays as his credit"
+msgid ""
+"Only {most} is owed, you wrote {typed}: the extra {extra} stays as his "
+"credit"
 msgstr "المطلوب {most} بس، انت كاتب {typed}: الزيادة {extra} تفضل رصيد ليه"
 
 msgid "Keep it {most}"
@@ -5942,7 +5944,9 @@ msgstr "ليه عندنا"
 
 #, python-format
 msgid "Paid %(paid)s on <bdi dir=\"auto\">%(on)s</bdi> (%(total)s), %(over)s over"
-msgstr "دفع %(paid)s على <bdi dir=\"auto\">%(on)s</bdi> (%(total)s)، الزيادة %(over)s"
+msgstr ""
+"دفع %(paid)s على <bdi dir=\"auto\">%(on)s</bdi> (%(total)s)، الزيادة "
+"%(over)s"
 
 #, python-format
 msgid "Paid %(paid)s on bill %(number)s (%(total)s), %(over)s over"
@@ -5992,3 +5996,114 @@ msgstr "زوّد جلسة كمان"
 
 msgid "Credit for later"
 msgstr "رصيد لبعدين"
+
+msgid "Edit a finished visit"
+msgstr "تعديل الكشف"
+
+msgid "Edit the accounts: fix a payment's amount or a bill's discount"
+msgstr "تعديل الحسابات: تصليح مبلغ دفعة أو خصم فاتورة"
+
+msgid "This visit isn't finished: its stock comes off at the finish."
+msgstr "الكشف ده لسه ما خلصش: الخامات بتتخصم لما يخلص."
+
+msgid "Changed a payment's amount"
+msgstr "غيّر مبلغ دفعة"
+
+#, python-format
+msgid "Paid on %(day)s"
+msgstr "مدفوعة يوم %(day)s"
+
+#, python-format
+msgid "Reason: %(reason)s"
+msgstr "السبب: %(reason)s"
+
+msgid "Edited"
+msgstr "اتعدّل"
+
+msgid "Write the reason for the change."
+msgstr "اكتب سبب التعديل."
+
+msgid "Not saved yet. Try again."
+msgstr "لسه ما اتحفظش. جرّب تاني."
+
+msgid "Editing a patient file"
+msgstr "تعديل ملف المريض"
+
+msgid "The team can edit a visit or a payment for"
+msgstr "الفريق يقدر يعدّل كشف أو دفعة لمدة"
+
+msgid "No limit"
+msgstr "من غير حد"
+
+msgid "The same day only"
+msgstr "نفس اليوم بس"
+
+msgid "Every edit needs a reason and you are told. You can edit any time."
+msgstr "كل تعديل لازم له سبب وبيوصلك تنبيه. إنت تقدر تعدّل في أي وقت."
+
+msgid "Editing a finished visit"
+msgstr "بتعدّل كشف خلص"
+
+msgid "Reason:"
+msgstr "السبب:"
+
+msgid ""
+"Every change is saved with this reason and the account's owner is told."
+msgstr "كل تغيير بيتسجّل بالسبب ده وصاحب الحساب بيوصله تنبيه."
+
+msgid "Done editing"
+msgstr "خلصت التعديل"
+
+msgid "This payment can't be changed here."
+msgstr "الدفعة دي ما ينفعش تتعدّل من هنا."
+
+msgid "This payment changed meanwhile. Reload and try again."
+msgstr "الدفعة دي اتغيّرت في نفس الوقت. حدّث الصفحة وجرّب تاني."
+
+msgid ""
+"Part of this payment was already given back: it can't be less than that."
+msgstr "جزء من الدفعة دي اترجع خلاص: ما ينفعش تبقى أقل منه."
+
+msgid "This is too old to change. Ask the account's owner."
+msgstr "ده قديم ومش ممكن يتعدّل. اطلب من صاحب الحساب."
+
+msgid "Patient details"
+msgstr "بيانات المريض"
+
+msgid "Reason for the change"
+msgstr "سبب التعديل"
+
+msgid "Example: written by mistake"
+msgstr "مثلاً: اتكتب غلط"
+
+msgid "Every change is saved with its reason and the account's owner is told."
+msgstr "كل تغيير بيتسجّل بسببه وصاحب الحساب بيوصله تنبيه."
+
+msgid "Open to edit"
+msgstr "افتحه للتعديل"
+
+msgid "No finished visit to edit in this period."
+msgstr "مفيش كشف خلص يتعدّل في المدة دي."
+
+msgid "The amount really paid"
+msgstr "المبلغ اللي اتدفع فعلاً"
+
+msgid "No payment to edit in this period."
+msgstr "مفيش دفعة تتعدّل في المدة دي."
+
+msgid "No discount"
+msgstr "من غير خصم"
+
+msgid "No bill to edit in this period."
+msgstr "مفيش فاتورة تتعدّل في المدة دي."
+
+#, python-format
+msgid "Changes go back to %(day)s."
+msgstr "التعديل متاح من يوم %(day)s."
+
+msgid "This visit's stock changed meanwhile. Reload and try again."
+msgstr "خامات الكشف ده اتغيّرت في نفس الوقت. حدّث الصفحة وجرّب تاني."
+
+msgid ""
+"This visit can't be opened for editing now: it is too old or not finished."
+msgstr "الكشف ده مش متاح للتعديل دلوقتي: قديم أو لسه ما خلصش."

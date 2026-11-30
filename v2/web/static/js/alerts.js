@@ -60,6 +60,24 @@ if (doctors) {
   });
 }
 
+// How far back the file's «تعديل» reaches (Saged, 2026-11-30): saved at once, with the value it replaces.
+const editWindow = document.querySelector("[data-edit-window] select");
+if (editWindow) {
+  const status = document.querySelector("[data-edit-window-status]");
+  editWindow.addEventListener("change", async () => {
+    const before = Number(editWindow.dataset.value);
+    const after = Number(editWindow.value);
+    editWindow.disabled = true;
+    status.textContent = t("saving");
+    const result = await save("PUT", "/api/v1/settings/clinic",
+      { changes: { edit_days: after }, expected: { edit_days: before } }, { label: t("alert_settings") });
+    editWindow.disabled = false;
+    if (isOk(result)) { editWindow.dataset.value = String(after); status.textContent = t("saved"); return; }
+    editWindow.value = String(before);
+    status.textContent = errorMessage(result, t("failed"));
+  });
+}
+
 // Approve or refuse a request; the row goes once it is decided.
 const waiting = document.querySelector("[data-cash-requests]");
 if (waiting) {

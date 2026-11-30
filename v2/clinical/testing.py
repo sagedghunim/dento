@@ -112,11 +112,15 @@ class M2TestCase(M1TestCase):
         return len([q for q in shard.captured_queries if "SAVEPOINT" not in q["sql"]])
 
 
-def put(client, url, body, version):
-    """A PUT with If-Match, as the visit screen sends it (design 5.6)."""
+def put(client, url, body, version, reason=None):
+    """A PUT with If-Match, as the visit screen sends it (design 5.6); a finished visit's edit sends its reason."""
     headers = {"X-Membership": str(client.membership_id), "Idempotency-Key": str(uuid.uuid4())}
     if version is not None:
         headers["If-Match"] = str(version)
+    if reason is not None:
+        from urllib.parse import quote
+
+        headers["X-Edit-Reason"] = quote(reason)
     import json
 
     return client.generic("PUT", url, json.dumps(body), content_type="application/json", headers=headers)

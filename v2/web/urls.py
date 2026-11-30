@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from . import alerts, file_history, finance_pages, price_pages, followup_pages, inventory_pages, overview_pages, pages, rx_pages, team_pages, teeth, visit_pages
+from . import alerts, file_edits, file_history, finance_pages, price_pages, followup_pages, inventory_pages, overview_pages, pages, rx_pages, team_pages, teeth, visit_pages
 
 urlpatterns = [
     path("today", pages.today_page, name="today"),
@@ -15,7 +15,9 @@ urlpatterns = [
     path("patients/<int:patient_id>", pages.patient_page, name="patient"),
     path("patients/<int:patient_id>/visits", pages.patient_visits_more, name="patient-visits"),
     path("patients/<int:patient_id>/payments", pages.patient_payments_more, name="patient-payments"),
+    path("patients/<int:patient_id>/edit-choices", file_edits.edit_choices, name="patient-edit-choices"),
     path("visits/<int:appointment_id>", visit_pages.visit_page, name="visit"),
+    path("visits/<int:appointment_id>/edit", visit_pages.visit_edit_page, name="visit-edit"),
     path("visits/<int:appointment_id>/chart", visit_pages.visit_chart, name="visit-chart"),
     path("visits/<int:appointment_id>/whatsapp", visit_pages.whatsapp_summary, name="visit-whatsapp"),
     path("visits/<int:appointment_id>/teeth", teeth.visit_teeth_page, name="visit-teeth"),

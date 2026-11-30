@@ -46,6 +46,7 @@ EXPECTED = {
     ("POST", "api/v1/inventory/uses"): ("inventory.use",),
     ("GET", "api/v1/inventory/materials/<int:procedure_id>"): ("inventory.use",),
     ("PUT", "api/v1/inventory/materials/<int:procedure_id>"): ("inventory.manage",),
+    ("PUT", "api/v1/appointments/<int:appointment_id>/stock-use"): ("visits.edit",),
     ("GET", "api/v1/inventory/suppliers"): ("inventory.order",),
     ("POST", "api/v1/inventory/suppliers"): ("inventory.manage",),
     ("PATCH", "api/v1/inventory/suppliers/<int:supplier_id>"): ("inventory.manage",),

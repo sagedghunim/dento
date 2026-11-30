@@ -15,6 +15,9 @@ CODES = {
     "prescriptions.write": _("Write prescriptions"),
     "settings.medicines": _("Edit the medicines list and prescription templates"),
     "procedures.record": _("Record procedures, the dental chart and treatment plans"),
+    # The one «تعديل» button of the patient file (Saged, 2026-11-30): a finished visit's own work (notes, procedures,
+    # prescription, teeth, plan, stock use), and the money the desk recorded (a payment's amount, a bill's discount).
+    "visits.edit": _("Edit a finished visit"),
     # The price list (Saged, 2026-11-22): the doctor keeps its procedures, the desk its prices.
     "procedures.manage": _("Add, change and take off procedures on the price list"),
     "prices.edit": _("Change the prices on the price list"),
@@ -23,6 +26,7 @@ CODES = {
     "discounts.suggest": _("Suggest one of the clinic's discounts on the visit"),
     "billing.collect": _("Take payments and add services to the bill at their usual price"),
     "billing.discount": _("Give discounts"),
+    "billing.edit": _("Edit the accounts: fix a payment's amount or a bill's discount"),
     "billing.refund": _("Refund payments and void invoices"),
     "cash.collect": _("Take cash into the register"),
     "cash.shift": _("Open and close the register and record cash in and out"),
@@ -54,7 +58,7 @@ OWNER_ONLY = frozenset({"team.manage", "billing.refund", "finances.view", "finan
 # Codes that handle money: none of them works without money.view (Saged, 2026-11-16). effective_codes drops them for
 # someone without it, and wanted_codes keeps the two together, so "no money anywhere" is one rule in one place.
 MONEY_VIEW = "money.view"
-NEEDS_MONEY = frozenset({"billing.collect", "billing.discount", "billing.refund", "cash.collect", "cash.shift",
+NEEDS_MONEY = frozenset({"billing.collect", "billing.discount", "billing.edit", "billing.refund", "cash.collect", "cash.shift",
                          "expenses.manage", "packages.manage", "finances.view", "finances.pay"})
 
 TEMPLATES = {
@@ -66,6 +70,8 @@ TEMPLATES = {
         # The doctor prices their own services on the price list and sees no other money (Saged, 2026-11-22);
         # the owner switches it off per doctor on Team.
         "procedures.manage", "prices.edit",
+        # «تعديل الكشف» on their own visits (Saged, 2026-11-30).
+        "visits.edit",
     }),
     # The desk reads the patient's file like the doctor (Saged, 2026-11-19): notes, prescriptions, plans and x-rays.
     # The owner can still switch it off per person on Team.
@@ -73,6 +79,8 @@ TEMPLATES = {
         "appointments.book", "appointments.queue", "patients.view", "patients.edit", "billing.collect", "inventory.use",
         "visits.vitals", "cash.collect", "cash.shift", "money.view", "clinical.view", "patients.tags", "prices.edit",
         "inventory.order", "inventory.manage",
+        # «تعديل الحسابات» (Saged, 2026-11-30).
+        "billing.edit",
     }),
 }
 
@@ -136,10 +144,10 @@ GROUPS = (
      ("patients.view", "patients.edit", "patients.tags", "patients.export")),
     ("visit", _("The visit"), _("Clinical notes, vital signs, prescriptions, procedures and online consultations"),
      ("clinical.view", "clinical.write", "visits.vitals", "visits.notes", "prescriptions.write", "procedures.record",
-      "procedures.manage", "consults.manage")),
+      "procedures.manage", "consults.manage", "visits.edit")),
     # A doctor's two money switches (Saged, 2026-11-16), both off in the doctor's template.
     ("prices", _("Sees prices and money"), _("Prices, bills, payments and the cash register"),
-     ("money.view", "billing.collect", "cash.collect", "cash.shift")),
+     ("money.view", "billing.collect", "cash.collect", "cash.shift", "billing.edit")),
     # The price list's prices alone (Saged, 2026-11-22): a doctor's own services, without any other money.
     ("price_list", _("Sets the prices of their services"),
      _("Changes the prices of their own services on the price list; sees no other money"), ("prices.edit",)),

@@ -15,6 +15,7 @@ urlpatterns = [
     path("api/v1/inventory/items/<int:item_id>/count", views.count_view),
     path("api/v1/inventory/items/<int:item_id>/waste", views.waste_view),
     path("api/v1/inventory/uses", views.use_view),
+    path("api/v1/appointments/<int:appointment_id>/stock-use", views.visit_uses_view),  # «تعديل» (2026-11-30)
     path("api/v1/inventory/materials/<int:procedure_id>",
          by_method(GET=views.materials_view, PUT=views.set_materials_view)),
     path("api/v1/inventory/defaults", views.defaults_view),

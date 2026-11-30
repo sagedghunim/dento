@@ -193,3 +193,19 @@ def defaults_view(request, ctx, data):
     """Add the default items (and, for dental, what each procedure uses) that the place doesn't have yet."""
     services.add_defaults(ctx)
     return {"items": services.items(ctx)}
+
+
+@api("PUT", perm="visits.edit")
+def visit_uses_view(request, ctx, data, appointment_id):
+    """PUT {lines: [{item_id, qty}]} (0 to 30 lines; an empty list: the visit used nothing) on a finished visit, from
+    the file's «تعديل» with its reason in X-Edit-Reason (Saged, 2026-11-30). Answers what the visit took after it."""
+    ctx.require("inventory.use")
+    appointment_id = validate.path_id(appointment_id, ApiError("not_found", _("This appointment wasn't found."), 404))
+    lines = _lines(data) if data.get("lines") != [] else {}
+    # {expected: [{item_id, qty}]}: what the card started from; a list built on an older state is refused (stale).
+    expected = None
+    if data.get("expected") is not None:
+        expected = _lines({"lines": data["expected"]}) if data["expected"] != [] else {}
+    services.edit_visit_uses(ctx, appointment_id, lines, expected)
+    return Result({"used": services.visit_uses(ctx, appointment_id)}, target_type="appointment",
+                  target_id=appointment_id)

@@ -1,0 +1,66 @@
+{% load i18n hamada %}{# The file's «تعديل» (Saged, 2026-11-30): the choices this member holds, read when the dialog opens. #}
+{% if details %}
+<button type="button" class="btn ghost edit-details" data-edit-patient>{% translate "Patient details" %}</button>
+{% endif %}
+{% if visits is not None or payments is not None %}
+<label class="field">{% translate "Reason for the change" %}
+  <input name="edit_reason" dir="auto" maxlength="200" autocomplete="off" required
+    placeholder="{% translate "Example: written by mistake" %}" data-edit-reason>
+</label>
+<p class="muted small">{% if since %}{% blocktranslate with day=since|shortday %}Changes go back to {{ day }}.{% endblocktranslate %} {% endif %}{% translate "Every change is saved with its reason and the account's owner is told." %}</p>
+<p class="form-error" data-edit-choice-error role="alert"></p>
+{% endif %}
+
+{% if visits is not None %}
+<section class="edit-group" aria-labelledby="edit-visits-title">
+  <h3 id="edit-visits-title">{% translate "The visit" %}</h3>
+  {% if visits %}
+  <ul class="edit-rows">
+    {% for v in visits %}<li>
+      <span><strong class="nowrap">{{ v.day|shortday }}</strong>{% if v.service %} · <bdi dir="auto">{{ v.service }}</bdi>{% endif %}</span>
+      <button type="button" class="btn ghost" data-edit-visit="{{ v.id }}">{% translate "Open to edit" %}</button>
+    </li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted">{% translate "No finished visit to edit in this period." %}</p>{% endif %}
+</section>
+{% endif %}
+
+{% if payments is not None %}
+<section class="edit-group" aria-labelledby="edit-pay-title">
+  <h3 id="edit-pay-title">{% translate "Payments" %}</h3>
+  {% if payments %}
+  <ul class="edit-rows">
+    {% for p in payments %}<li data-edit-payment="{{ p.id }}" data-amount="{{ p.amount }}">
+      <span><strong class="nowrap">{{ p.day|shortday }}</strong> · <span class="num">{{ p.amount|money }}</span> · {{ method_names|get_item:p.method|default:p.method }}</span>
+      <span class="edit-inline">
+        <label class="visually-hidden" for="edit-pay-{{ p.id }}">{% translate "The amount really paid" %}</label>
+        <input id="edit-pay-{{ p.id }}" class="money-input" dir="ltr" inputmode="decimal" autocomplete="off" maxlength="12"
+          placeholder="{% translate "The amount really paid" %}">
+        <button type="button" class="btn ghost" data-save-payment>{% translate "Save" %}</button>
+      </span>
+    </li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted">{% translate "No payment to edit in this period." %}</p>{% endif %}
+</section>
+{% endif %}
+
+{% if bills is not None %}
+<section class="edit-group" aria-labelledby="edit-bill-title">
+  <h3 id="edit-bill-title">{% translate "Discount" %}</h3>
+  {% if bills %}
+  <ul class="edit-rows">
+    {% for b in bills %}<li data-edit-bill="{{ b.id }}" data-discount="{{ b.discount }}">
+      <span><strong class="nowrap">{{ b.day|shortday }}</strong> · {% translate "Bill" %} <span class="num">{{ b.total|money }}</span>{% if b.discount %} · {% translate "Discount" %} <span class="num">{{ b.discount|money }}</span>{% if b.type_name %} (<bdi dir="auto">{{ b.type_name }}</bdi>){% endif %}{% endif %}</span>
+      <span class="edit-inline">
+        <label class="visually-hidden" for="edit-bill-{{ b.id }}">{% translate "Discount" %}</label>
+        <select id="edit-bill-{{ b.id }}">
+          <option value="">{% translate "No discount" %}</option>
+          {% for d in discount_types %}<option value="{{ d.id }}"{% if d.id == b.type_id %} selected{% endif %}>{{ d.name }}</option>{% endfor %}
+        </select>
+        <button type="button" class="btn ghost" data-save-bill>{% translate "Save" %}</button>
+      </span>
+    </li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted">{% translate "No bill to edit in this period." %}</p>{% endif %}
+</section>
+{% endif %}

@@ -20,6 +20,8 @@ class Ctx:
     request_id: str = ""
     ip: str | None = None
     alias: str = ""
+    # The reason the patient file's «تعديل» sends with each change to a finished visit (core.edits).
+    edit_reason: str = ""
 
     @property
     def clinic_id(self):

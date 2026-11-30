@@ -123,6 +123,8 @@ def log_file(ctx, action, patient_id, appointment=None, target_type="", target_i
         details["outside"] = True
     if status == "done":
         details["late"] = True
+        if ctx.edit_reason:  # changed through the file's «تعديل» (Saged, 2026-11-30)
+            details["reason"] = ctx.edit_reason
     if appointment is not None:
         details.setdefault("appointment", appointment["id"])
     record_change(ctx, action, target_type, target_id, patient_id=patient_id, **details)
@@ -136,6 +138,19 @@ def _open_visit(appointment):
     """Clinical records go on a visit that took place or is taking place, never on a cancelled one."""
     if appointment["status"] in ("cancelled", "no_show"):
         raise ApiError("visit_closed", _("This visit was cancelled or missed."), 409, fields={"status": appointment["status"]})
+
+
+def check_edit(ctx, appointment):
+    """A finished visit changes only through the patient file's «تعديل» (Saged, 2026-11-30): visits.edit (a doctor's
+    own visits: the scope check), inside the clinic's edit window, with the reason. A visit still on changes freely."""
+    if appointment["status"] == "done":
+        from core import edits
+
+        edits.check(ctx, "visits.edit", appointment["day"], ctx.edit_reason)
+        # Own visits only for everyone but the owner (review, 2026-11-30): the scope check limits the doctor role
+        # alone, and visits.edit can be switched on for another member.
+        if (ctx.membership is None or ctx.membership.role != "owner") and appointment.get("doctor_id") != ctx.membership_id:
+            raise not_found("appointment")
 
 
 # --- Copying a specialty into a section (design E4) ------------------------------------------------------------
@@ -465,6 +480,7 @@ def create_prescription(ctx, patient_id, appointment_id, section_id, notes, line
         if appointment["patient_id"] != patient["id"]:
             raise not_found("appointment")
         _open_visit(appointment)
+        check_edit(ctx, appointment)
         section_id, doctor_id = appointment["section_id"], appointment["doctor_id"]
     elif section_id is None:
         raise ApiError("invalid", _("Pick the section."), fields={"section_id": "required"})
@@ -517,6 +533,7 @@ def save_note(ctx, appointment_id, version, values):
     """
     appointment = _appointment(ctx, appointment_id)
     _open_visit(appointment)
+    check_edit(ctx, appointment)
     current = sql.row(ctx, 'SELECT id, complaint, diagnosis, notes, version, updated_at FROM "clinical_visit_note" '
                            "WHERE clinic_id = %s AND appointment_id = %s FOR NO KEY UPDATE", [ctx.clinic_id, appointment_id])
     now = timezone.now()
@@ -627,6 +644,7 @@ def save_vitals(ctx, appointment_id, version, values):
     """PUT appointments/{id}/vitals with If-Match (0 for none yet): absolute values, conditional on the version."""
     appointment = _appointment(ctx, appointment_id)
     _open_visit(appointment)
+    check_edit(ctx, appointment)
     now = timezone.now()
     names = list(VITALS)
     if version == 0:
@@ -908,6 +926,7 @@ def set_tooth(ctx, patient_id, tooth, condition, surfaces, note, appointment_id=
         appointment = _appointment(ctx, appointment_id)
         if appointment["patient_id"] != patient["id"]:
             raise not_found("appointment")
+        check_edit(ctx, appointment)
     current = sql.row(ctx, 'SELECT id, tooth, condition, surfaces, note, updated_at FROM "clinical_tooth" '
                            "WHERE clinic_id = %s AND patient_id = %s AND tooth = %s FOR NO KEY UPDATE",
                       [ctx.clinic_id, patient["id"], tooth])
@@ -1001,6 +1020,7 @@ def record_procedure(ctx, appointment_id, request):
     status = appointment["status"]
     if status in ("booked", "cancelled", "no_show"):
         raise ApiError("visit_closed", _("Record procedures on a visit that has arrived."), 409, fields={"status": status})
+    check_edit(ctx, appointment)
     # "Consultation only" ticked: nothing else goes on the visit until it is unticked (Saged, 2026-11-28). The row is
     # locked above, so set_consult_only (which takes the same lock) can't tick it meanwhile.
     if sql.row(ctx, 'SELECT 1 FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s AND consult_only',
@@ -1174,7 +1194,8 @@ def _undo_tooth(ctx, record):
 def remove_procedure(ctx, appointment_id, record_id):
     """DELETE appointments/{id}/procedures/{record_id}: undo a procedure recorded by mistake, whole and exact.
 
-    Only while the visit is on (arrived, not finished). The invoice line goes under the bill's rules
+    While the visit is on (arrived, not finished), or on a finished one through the file's «تعديل» (Saged,
+    2026-11-30: paid, the money stays his credit; not paid, the line and its debt go together). The invoice line goes under the bill's rules
     (billing.drop_line: refused when more was paid than the new total and the deposit held, or a typed discount
     exceeds what is left; a used package session comes back), its materials return to stock, a plan item returns
     to the status it had, the tooth to its state before, and the doctor-day counts one procedure fewer. Audited.
@@ -1186,9 +1207,10 @@ def remove_procedure(ctx, appointment_id, record_id):
     version).
     """
     appointment = billing.lock_appointment(ctx, appointment_id)  # another place's or section's visit is 404
-    if appointment["status"] not in VISIT_ON:
+    if appointment["status"] not in VISIT_ON + ("done",):
         raise ApiError("visit_closed", _("Procedures can be removed only while the visit is on."), 409,
                        fields={"status": appointment["status"]})
+    check_edit(ctx, appointment)
     found = sql.row(ctx, f'SELECT {", ".join(RECORD_FIELDS)} FROM "clinical_visit_procedure" '
                          "WHERE clinic_id = %s AND appointment_id = %s AND id = %s FOR UPDATE",
                     [ctx.clinic_id, appointment_id, record_id])
@@ -1223,7 +1245,7 @@ def remove_procedure(ctx, appointment_id, record_id):
     before["created_at"] = record["created_at"].isoformat()
     # Taken off after the visit had been finished with it on (the doctor went back in): the owner hears of it
     # (Saged, 2026-11-25); one taken off while the visit was still on is just a fix and says nothing.
-    after_finish = sql.row(ctx, 'SELECT 1 FROM "audit_change" WHERE clinic_id = %s AND target_type = %s AND target_id = %s '
+    after_finish = appointment["status"] == "done" or sql.row(ctx, 'SELECT 1 FROM "audit_change" WHERE clinic_id = %s AND target_type = %s AND target_id = %s '
                                 "AND action = 'appointment.reopen' AND at > %s LIMIT 1",
                            [ctx.clinic_id, "appointment", appointment_id, record["created_at"]]) is not None
     # The answer's replay reads `appointment` and `restored` back from this row (clinical.views._replay_removed).

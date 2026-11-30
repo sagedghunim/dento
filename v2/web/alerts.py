@@ -25,7 +25,7 @@ from core.api import Result, api, page
 from core.days import local_iso
 from core.errors import ApiError
 
-from .format import money_plain
+from .format import day as fmt_day, money_plain
 from .http import clinic_page
 
 # The kinds the owner can turn off, by group, in the settings' order (Saged, 2026-11-25: grouped, so it reads
@@ -41,6 +41,7 @@ KINDS = (
     ("line", ("invoice.line_remove",), "Removed a line from a bill", "bills"),
     ("procedure", ("visit_procedure.remove",), "Removed a procedure after the visit ended", "bills"),
     ("discount", ("invoice.discount",), "Gave a discount", "bills"),
+    ("payment_edit", ("payment.edit",), "Changed a payment's amount", "bills"),  # «تعديل» (Saged, 2026-11-30)
     ("changed", ("appointment.service_over",), "The visit changed and money is owed back", "bills"),
     ("price", ("procedure.price",), "Changed a price", "bills"),
     ("late", (), "A file changed after its visit ended", "files"),
@@ -110,7 +111,7 @@ def _fold_discounts(rows, payments):
 def _labels():
     # Written out so the string catalogue finds them (core.i18n reads the gettext calls).
     return {"procedure": _("Removed a procedure after the visit ended"), "line": _("Removed a line from a bill"),
-            "discount": _("Gave a discount"), "changed": _("The visit changed and money is owed back"), "refund": _("Refunded money to a patient"),
+            "discount": _("Gave a discount"), "payment_edit": _("Changed a payment's amount"), "changed": _("The visit changed and money is owed back"), "refund": _("Refunded money to a patient"),
             "register": _("The register was short or over"), "cash_in": _("Money put into the drawer"), "cash": _("Money taken out of the drawer"),
             "auto_close": _("The register closed by itself without a count"),
             "price": _("Changed a price"), "expense": _("Voided an expense"),
@@ -331,6 +332,13 @@ def items(ctx, group=None):
             item["detail"], item["amount"] = text["detail"], text["amount"]
             item["patient_id"] = r["patient_id"]
             item["patient"] = late_names.get(r["patient_id"])
+        elif action == "payment.edit":
+            # A payment's amount fixed from the file's «تعديل» (Saged, 2026-11-30): that day's report changed.
+            item["what"] = _("Changed a payment's amount")
+            item["amount"], item["before_amount"] = after.get("amount"), before.get("amount")
+            item["patient_id"], item["patient"] = r["patient_id"], late_names.get(r["patient_id"])
+            if d.get("day"):
+                item["detail"] = _("Paid on %(day)s") % {"day": fmt_day(d["day"])}
         elif action == "visit_procedure.remove":
             item["what"] = _("Removed a procedure after the visit ended")
             item["detail"] = procedures.get(before.get("procedure_id"), "") + (f" · {before['tooth']}" if before.get("tooth") else "")
@@ -431,6 +439,9 @@ def items(ctx, group=None):
                                                     after.get("reason") or "") if x)
         if item["patient_id"] is None and r["patient_id"]:  # every alert about a patient shows their file
             item["patient_id"], item["patient"] = r["patient_id"], late_names.get(r["patient_id"])
+        if d.get("reason") and (d.get("late") or d.get("edit") or action == "payment.edit"):
+            # Changed from the file's «تعديل»: the reason written for it (Saged, 2026-11-30).
+            item.setdefault("lines", []).append(_("Reason: %(reason)s") % {"reason": d["reason"]})
         out.append(item)
     return out
 
@@ -494,7 +505,8 @@ def _doctor_switches(ctx):
     from clinics import settings as clinic_settings
 
     values = clinic_settings.effective(ctx.clinic.settings)
-    return {"doctors_prices": values["doctors_prices"], "doctors_book": values["doctors_book"]}
+    return {"doctors_prices": values["doctors_prices"], "doctors_book": values["doctors_book"],
+            "edit_days": values["edit_days"], "edit_choices": clinic_settings.EDIT_DAYS}
 
 
 @api("PUT", key=False)

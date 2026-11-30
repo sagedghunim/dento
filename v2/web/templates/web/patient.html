@@ -18,7 +18,9 @@
     {% if perms.book %}<button type="button" class="btn" data-book-patient data-id="{{ patient.id }}" data-name="{{ patient.full_name }}" data-file="{{ patient.file_no }}" data-phone="{{ patient.phone }}"><svg class="icon"><use href="#i-plus"/></svg>{% translate "Book" %}</button>{% endif %}
     {% if dental %}<a class="btn ghost" href="/patients/{{ patient.id }}/teeth">{% translate "Dental chart" %}</a>{% endif %}
     {% if ctx.membership.is_owner %}<a class="btn ghost" href="/patients/{{ patient.id }}/history">{% translate "File history" %}</a>{% endif %}
-    {% if perms.edit_patients %}<button type="button" class="btn ghost" data-edit-patient>{% translate "Edit" %}</button>{% endif %}
+    {# One «تعديل» for every change the member holds (Saged, 2026-11-30); the details alone open their own dialog. #}
+    {% if perms.edit_visits or perms.edit_money %}<button type="button" class="btn ghost" data-file-edit data-patient="{{ patient.id }}">{% translate "Edit" %}</button>
+    {% elif perms.edit_patients %}<button type="button" class="btn ghost" data-edit-patient>{% translate "Edit" %}</button>{% endif %}
   </div>
 </div>
 
@@ -232,6 +234,15 @@
 {{ patient|json_script:"patient-data" }}
 {% include "web/_dialogs.html" %}
 {% if perms.edit_patients %}{% include "web/_dialog_patient.html" %}{% endif %}
+{% if perms.edit_visits or perms.edit_money %}
+<dialog class="sheet" id="file-edit-dialog" aria-labelledby="file-edit-title">
+  <header class="dialog-head">
+    <h2 id="file-edit-title">{% translate "Edit" %}</h2>
+    <button type="button" class="icon-btn" data-close aria-label="{% translate "Close" %}"><svg class="icon"><use href="#i-x"/></svg></button>
+  </header>
+  <div class="dialog-body file-edit-body"></div>
+</dialog>
+{% endif %}
 {{ config|json_script:"clinic-config" }}
 {% endblock %}
-{% block scripts %}<script type="module" src="{% static 'js/patients.js' %}"></script>{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'js/patients.js' %}"></script>{% if perms.edit_visits or perms.edit_money %}<script type="module" src="{% static 'js/file-edit.js' %}"></script>{% endif %}{% endblock %}

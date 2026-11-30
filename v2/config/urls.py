@@ -43,6 +43,7 @@ urlpatterns = [
     path("", include("billing.package_urls")),
     path("", include("billing.discount_urls")),
     path("", include("billing.installment_urls")),
+    path("", include("billing.edit_urls")),
     path("", include("patients.tag_urls")),
     path("", include("patients.delete_urls")),
     path("", include("inventory.urls")),

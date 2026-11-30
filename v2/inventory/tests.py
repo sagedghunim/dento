@@ -142,7 +142,7 @@ class StockTests(M2TestCase):
                  {"status": "in_room", "uses": [{"item_id": composite["id"], "qty": 1}], "records": [seen]})
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(self.quantities(composite), [7])  # 1 from the card + 2 by the unseen one's recipe
-        r = call(self.doc, "POST", url, {"procedure_id": filling["id"], "tooth": 13})
+        r = call(self.doc, "POST", url, {"procedure_id": filling["id"], "tooth": 13}, reason="نسيته")
         self.assertEqual(r.status_code, 201, r.content)  # a late record on the finished visit comes off at once
         self.assertEqual(self.quantities(composite), [5])
 

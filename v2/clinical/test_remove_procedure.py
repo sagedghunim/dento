@@ -38,9 +38,9 @@ class RemoveProcedureCase(M2TestCase):
         self.assertEqual(r.status_code, 201, r.content)
         return r.json()["procedure"]
 
-    def remove(self, record_id, client=None, visit_id=None, key=None):
+    def remove(self, record_id, client=None, visit_id=None, key=None, reason=None):
         url = f"/api/v1/appointments/{visit_id or self.visit['id']}/procedures/{record_id}"
-        return call(client or self.doc, "DELETE", url, key=key)
+        return call(client or self.doc, "DELETE", url, key=key, reason=reason)
 
     def rows(self, model, **where):
         with clinic_transaction(self.a.id, self.a.shard):
@@ -195,15 +195,58 @@ class RemoveProcedureTests(RemoveProcedureCase):
         r = self.remove(record["id"])
         self.assertEqual((r.status_code, r.json()["error"]["code"]), (409, "discount_exceeds"))
 
-    def test_only_while_the_visit_is_on(self):
+    def test_a_finished_visit_needs_a_reason_and_a_booked_one_is_refused(self):
+        """Saged, 2026-11-30: a finished visit is changed from the file's «تعديل», always with its reason."""
         record = self.record(self.filling, tooth=36)
         self.assertEqual(self.act(self.visit["id"], "finish", "in_room").status_code, 200)
         r = self.remove(record["id"])
-        self.assertEqual((r.status_code, r.json()["error"]["code"]), (409, "visit_closed"))
+        self.assertEqual((r.status_code, r.json()["error"]["code"]), (400, "reason_needed"))
         self.assertEqual(len(self.rows(VisitProcedure, id=record["id"])), 1)
+        r = self.remove(record["id"], reason="اتسجلت غلط")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(len(self.rows(VisitProcedure, id=record["id"])), 0)
+        change = self.rows(AuditChange, action="visit_procedure.remove", target_id=record["id"])[-1]
+        self.assertEqual((change["details"]["late"], change["details"]["reason"]), (True, "اتسجلت غلط"))
         booked = self.booked()
         r = self.remove(record["id"], visit_id=booked["id"])
         self.assertEqual((r.status_code, r.json()["error"]["code"]), (409, "visit_closed"))
+
+    def test_removed_from_a_finished_paid_visit_the_money_is_his_credit(self):
+        """Saged, 2026-11-30: paid → the money becomes his credit; the payment itself is not touched."""
+        self.sees_money()
+        record = self.record(self.filling, tooth=36)
+        total = self.fee + self.filling["price"]
+        r = call(self.desk, "POST", f"/api/v1/appointments/{self.visit['id']}/payments", {"amount": total, "method": "cash"})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(self.act(self.visit["id"], "finish", "in_room").status_code, 200)
+        r = self.remove(record["id"], reason="مااتعملتش")
+        self.assertEqual(r.status_code, 200, r.content)
+        bill = self.bill()
+        self.assertEqual((bill["total"], bill["paid"], bill["due"], bill["credit"]),
+                         (self.fee, total, 0, self.filling["price"]))
+
+    def test_removed_from_a_finished_unpaid_visit_the_line_and_its_debt_go(self):
+        """Saged, 2026-11-30: not paid → the line and what he owed for it go together."""
+        self.sees_money()
+        record = self.record(self.filling, tooth=36)
+        self.assertEqual(self.act(self.visit["id"], "finish", "in_room").status_code, 200)
+        self.assertEqual(self.bill()["due"], self.fee + self.filling["price"])
+        r = self.remove(record["id"], reason="مااتعملتش")
+        self.assertEqual(r.status_code, 200, r.content)
+        bill = self.bill()
+        self.assertEqual((bill["total"], bill["paid"], bill["due"], bill["credit"]), (self.fee, 0, self.fee, 0))
+        self.assertEqual(len(self.rows(VisitProcedure, id=record["id"])), 0)
+
+    def test_another_doctor_cannot_edit_a_finished_visit_that_is_not_his(self):
+        """Own visits only (review B1): the owner may, another member holding «تعديل الكشف» may not."""
+        record = self.record(self.filling, tooth=36)
+        self.assertEqual(self.act(self.visit["id"], "finish", "in_room").status_code, 200)
+        self.set_codes("assistant", granted=["visits.edit", "procedures.record"])
+        r = self.remove(record["id"], client=self.desk, reason="غلط")
+        self.assertIn(r.status_code, (403, 404), r.content)
+        self.assertEqual(len(self.rows(VisitProcedure, id=record["id"])), 1)
+        r = self.remove(record["id"], client=self.owner, reason="غلط")
+        self.assertEqual(r.status_code, 200, r.content)
 
     def test_needs_procedures_record_and_a_doctor_without_money_sees_no_amount(self):
         record = self.record(self.filling, tooth=36)

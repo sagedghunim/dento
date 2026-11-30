@@ -38,12 +38,16 @@ DEFAULTS = {
     # (with booking on, a doctor books with the desk's own Book dialog).
     "doctors_prices": True,
     "doctors_book": True,
+    # How long after a visit or a payment the «تعديل» button may still change it (Saged, 2026-11-30): in days, the
+    # visit's or payment's own business day counting as the first; 0 has no limit. The owner edits at any time.
+    "edit_days": 7,
 }
 # Money policies only the account's owner sets (Saged, 2026-11-19), even for someone with settings.manage.
 OWNER_ONLY = {"booking_deposit", "booking_deposit_amount", "booking_deposit_percent", "deposit_back_no_show",
               "consultation_free_with_procedure",
               "approvals",
-              "orders_auto_send", "order_message", "doctors_prices", "doctors_book"}
+              "orders_auto_send", "order_message", "doctors_prices", "doctors_book", "edit_days"}
+EDIT_DAYS = (1, 7, 30, 0)  # the same day, a week, a month, no limit
 MAX_DEPOSIT = 100_000_00  # EGP 100,000
 ORDER_MESSAGE_MAX = 1000
 # Every action someone does that can wait (Saged, 2026-11-25: "بإذن" on everything). Not here: money put into the
@@ -68,6 +72,7 @@ _RULES = {
     "orders_auto_send": lambda v: isinstance(v, bool),
     "doctors_prices": lambda v: isinstance(v, bool),
     "doctors_book": lambda v: isinstance(v, bool),
+    "edit_days": lambda v: isinstance(v, int) and not isinstance(v, bool) and v in EDIT_DAYS,
     "order_message": lambda v: isinstance(v, str) and len(v) <= ORDER_MESSAGE_MAX,
     "approvals": lambda v: isinstance(v, list) and len(set(v)) == len(v) and all(k in APPROVAL_KINDS for k in v),
 }

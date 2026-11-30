@@ -30,6 +30,8 @@ class FileHistoryTests(M2TestCase):
         self.assertEqual(self.act(visit["id"], "finish", "in_room").status_code, 200)
         # Back at the file later: the doctor fixes the diagnosis after the visit ended.
         r = put(self.doc, note, {"complaint": "ألم", "diagnosis": "تسوس عميق", "notes": ""}, 1)
+        self.assertEqual(r.status_code, 400, r.content)  # «تعديل» needs its reason (Saged, 2026-11-30)
+        r = put(self.doc, note, {"complaint": "ألم", "diagnosis": "تسوس عميق", "notes": ""}, 1, reason="اتكتب غلط")
         self.assertEqual(r.status_code, 200, r.content)
 
         html = self.history(visit["patient"]["id"])

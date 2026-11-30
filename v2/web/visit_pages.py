@@ -7,6 +7,7 @@ Opening Today or the home page while a visit is open comes back here (`open_visi
 action again; hiding a button protects nothing.
 """
 
+from datetime import date
 from urllib.parse import quote
 
 from django.http import HttpResponse, HttpResponseRedirect
@@ -133,16 +134,52 @@ def _procedures(ctx, section_id):
 @page(perm=NOTE_CODE)
 @clinic_page
 def visit_page(request, ctx, appointment_id):
+    return _visit_screen(request, ctx, appointment_id)
+
+
+@require_GET
+@ensure_csrf_cookie
+@page(perm="visits.edit")
+@clinic_page
+def visit_edit_page(request, ctx, appointment_id):
+    """/visits/<id>/edit?reason=…: a finished visit opened again from the file's «تعديل» (Saged, 2026-11-30), the
+    same screen without the timer and the finish. The owner opens any visit, anyone else his own; inside the
+    clinic's edit window (the owner any time); the reason goes with every change (X-Edit-Reason) and into the log."""
+    from core import edits
+
+    reason = edits.header_reason(request) or (request.GET.get("reason") or "").strip()[:edits.REASON_MAX]
+    return _visit_screen(request, ctx, appointment_id, edit=reason)
+
+
+def _edit_visit(ctx, appointment_id):
+    """The finished visit to open for «تعديل», or None (404): the owner's any visit, anyone else's own."""
+    from scheduling.selectors import appointment
+
+    try:
+        visit = appointment(ctx, appointment_id)
+    except ApiError:
+        return None
+    owner = ctx.membership is not None and ctx.membership.role == "owner"
+    return visit if owner or visit["doctor_id"] == ctx.membership_id else None
+
+
+def _visit_screen(request, ctx, appointment_id, edit=None):
     from clinical import followups
     from clinical.selectors import visit_record
     from patients import selectors as patients
 
     from .pages import _dialog_context, _perms
 
-    visit = _own_visit(ctx, appointment_id)
+    visit = _edit_visit(ctx, appointment_id) if edit is not None else _own_visit(ctx, appointment_id)
     if visit is None:
         return render(request, "web/not_found.html", {"ctx": ctx}, status=404)
-    if visit["status"] != "in_room":
+    if edit is not None:
+        from core import edits
+
+        back = f"/patients/{visit['patient']['id']}"
+        if visit["status"] != "done" or not edit or not edits.window_open(ctx, date.fromisoformat(visit["day"])):
+            return redirect(back + "?edit=closed")  # not finished, no reason, or too old: the file says so (review F4)
+    elif visit["status"] != "in_room":
         return redirect("/")  # finished, or sent back: Today shows where it is
     today = business_day(ctx.clinic)
     patient_id = visit["patient"]["id"]
@@ -153,7 +190,7 @@ def visit_page(request, ctx, appointment_id):
     patient = patients.file_payload(patients.get(ctx, patient_id), today)
     perms = _perms(ctx)
     perms["prescribe"] = ctx.can("prescriptions.write")
-    perms["finish"] = ctx.can("appointments.queue")
+    perms["finish"] = ctx.can("appointments.queue") and edit is None
     # The file's chronic conditions, allergies and notes, written from the visit (Saged, 2026-11-23): the same fields
     # and rule as the file (patients.edit with clinical.write); the desk still fills them when it opens a new file.
     perms["medical"] = ctx.can("patients.edit") and ctx.can("clinical.write")
@@ -208,6 +245,12 @@ def visit_page(request, ctx, appointment_id):
     # the procedures recorded whose materials haven't come off yet, and what this visit already took. What the card
     # holds comes off the stock at "Done with this visit". Stock only: no prices, never the bill.
     perms["stock"] = ctx.can("inventory.use")
+    if edit is not None:
+        # «تعديل» (Saged, 2026-11-30): the doctor's own decisions only. Money is the desk's «الحسابات», booking is
+        # the desk's: the small bill and the Book window stay out of this screen.
+        bill = None
+        perms["book"] = False
+        config["edit"] = {"reason": edit, "back": f"/patients/{patient_id}", "day": visit["day"]}
     if perms["stock"]:
         from inventory import services as stock
 
@@ -222,7 +265,8 @@ def visit_page(request, ctx, appointment_id):
             "used": stock.visit_uses(ctx, visit["id"]),
         }
     return render(request, "web/visit.html", {
-        "ctx": ctx, "nav_active": "today", "visit": visit, "patient": patient, "perms": perms,
+        "ctx": ctx, "nav_active": "patients" if edit is not None else "today", "visit": visit, "patient": patient,
+        "perms": perms, "edit": config.get("edit"),
         "last": _last_visit(ctx, patient_id, visit["id"]), "record": record, "config": config, "top": top, "bill": bill,
         "plan_offer": plan_offer,
         "dental": perms["chart"] and teeth.is_dental(ctx, visit["section_id"]),

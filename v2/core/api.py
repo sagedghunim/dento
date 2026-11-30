@@ -27,6 +27,7 @@ from django.utils.translation import gettext as _
 from psycopg import errors as pg_errors
 
 from core.context import Ctx
+from core.edits import header_reason
 from core.errors import ApiError
 from core.routing import clinic_transaction
 
@@ -190,7 +191,7 @@ def build_ctx(request, user, alias, clinic_id, membership_id):
         clinic=clinic, membership=membership, user_id=user.id, actor="member",
         codes=effective_codes(membership.role, membership.granted, membership.revoked, clinic.settings),
         mfa_verified=bool(request.session.get(SESSION_MFA)), request_id=getattr(request, "request_id", ""),
-        ip=client_ip(request), alias=alias,
+        ip=client_ip(request), alias=alias, edit_reason=header_reason(request),
     )
 
 
