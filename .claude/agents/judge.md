@@ -22,3 +22,8 @@ How you judge:
 - End with a verdict: APPROVE, or REVISE with a numbered list of blocking problems.
 
 Follow the project's CLAUDE.md.
+
+## Token budget
+- Work from the brief and the diff. Open other files only to check a specific claim; grep first and read only the needed lines.
+- Run only the test modules for the changed code, never the full suite.
+- When reviewing, reply in under 250 words.

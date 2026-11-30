@@ -54,12 +54,24 @@ python manage.py runserver
 8. Read access to patient data is not logged; only sensitive changes are.
 9. This holds health data. Get a qualified review of Egypt's data protection rules before real patients.
 
+## Project memory (three files; read this before anything else)
+- `HANDOFF.md`: the state right now and the next step. Read it first every session, treat it as current truth, start on **Next step**. It is REPLACED at each handoff; keep it under ~350 words.
+- `docs/DECISIONS.md`: APPEND-ONLY log of every change, rule and decision Saged made or accepted. No word limit, never delete or reword a line. Do NOT read it whole: before touching an area, grep it (`grep -i "<area or file>" docs/DECISIONS.md`). A line there is the truth: never revert or "fix" what a line explains; if it looks wrong, ask Saged first.
+- `docs/BACKLOG.md`: everything Saged asked for that is not done yet, with his full words and examples. An item leaves only when it is done (then it becomes a DONE line in DECISIONS.md). Read only the item you are working on.
+- Any rule or detail Saged explains goes into DECISIONS.md (or BACKLOG.md if not built yet) in the same turn, not only at handoff.
 
-## Session handoff (automatic, never wait to be asked)
-- At the start of every session, read `HANDOFF.md` first, treat it as the current truth, don't ask the user to re-explain, and start on its **Next step**.
-- When the session gets long (many turns, big files or many tool calls), a task is finished, or the user says handoff / wrap up / new chat: rewrite `HANDOFF.md` at the project root (replace it, never add a second one), then say in one line that it's saved and to start a fresh session (`/clear` or a new chat).
+## Handoff (automatic, never wait to be asked)
+- When the session gets long, a task is finished, or Saged says handoff / wrap up / new chat (or runs `/handoff`):
+  1. Append to `docs/DECISIONS.md` one line per change, fix, rename, rule or decision from this session that is not there yet: `YYYY-MM-DD | area | what | why | files`. Include small details (renamed fields, changed defaults, removed buttons, exact wording he chose).
+  2. Update `docs/BACKLOG.md`: add new requests with his words; remove finished items.
+  3. Replace `HANDOFF.md`: **Project** (one line), **State now**, **Next step**, **Open questions** (titles only, details live in BACKLOG). Under ~350 words, English, "unknown" instead of guessing, no secrets.
+  4. Say in one line that it is saved and to run `/clear`.
 - Build it from this session only; no extra searches or file reads.
-- Sections, exactly: **Project** (one line + stack), **State now** (works / half-done / broken), **Decisions** (choice + reason, one line each), **Key paths** (files, commands, env names), **Next step** (one concrete action), **Open questions**.
-- Under ~800 words, bullet fragments, English, no history of how we got here. Write "unknown" instead of guessing. Never include passwords, keys or tokens.
-- Every open item keeps Saged's full details (what exactly he wants, his examples and wording), never a bare title, so he never has to explain it again.
-- Any rule or detail Saged explains goes into memory the same turn, not only into the handoff.
+
+## Token rules
+- Don't scan the repo. Grep/glob first, then open only the lines you need.
+- Big docs: read only the needed section (`docs/v2/design.md` is the index of `docs/v2/design/`).
+- Reviewers/subagents get a short brief + the diff, reply in under 250 words, and run only the test modules for the changed code. The full suite runs once, at the end, in the main session.
+- Small diffs; edit, don't rewrite whole files.
+- Before deploying or editing CRLF files, read `docs/OPS.md` (deploy script, test command, line endings).
+- Tester lists: `TASKS-INSTINCT.md`, `TASKS-INSTINCT-2.md` (read only when working on those items).

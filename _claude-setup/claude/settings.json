@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./v2/.venv/**)",
+      "Read(./.venv/**)",
+      "Read(./**/__pycache__/**)",
+      "Read(./staticfiles/**)",
+      "Read(./v2/staticfiles/**)",
+      "Read(./**/*.mo)",
+      "Read(./docs/archive/**)"
+    ]
+  }
+}

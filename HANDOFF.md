@@ -1,19 +1,24 @@
 # HANDOFF
 
-**Project:** Dento (Hamada v2): Django 6.1 + PostgreSQL multi-clinic platform in `v2/`, Arabic RTL; live at dento-jet.vercel.app.
+**Project:** Dento (Hamada v2): Django 6.1 + PostgreSQL multi-clinic dental platform. Live at dento-jet.vercel.app (deploy with deploy5.sh, see docs/OPS.md).
 
-## State now (2026-11-29)
-- **Installments rework (BACKLOG 6 + 7's answer): LIVE 2026-11-29 (f9d3e0e, deployed, full suite 951 OK); Saged has not tried it yet.**
-  - The desk sets each plan: down payment today with a tiny % toggle, «هتقسط على كام مرة», rows pre-filled left ÷ count (decimals, last row takes the leftover piastre, must add up), each row its own gap. Owner defaults removed.
-  - The just-out card «خد منه» asks only what he owes now; he may pay more, up to all he owes. Bills outside the plan are paid first.
-  - No automatic re-split. A half-paid coming part marks the plan "broken". The just-out card and the Today due list then show «جدول الأقساط من جديد», which links to the patient file (new PUT reschedule).
-  - Details: DECISIONS.md, 2026-11-29 lines.
-- Deploy: Saged allows it any time, never ask (memory deploy-always-allowed). deploy5.sh ran fine without an allow line.
-- Lesson: reviewers must NOT run tests while a test run is going; one reviewer dropped the test databases mid-run.
+## State now (2026-11-30)
+- «تعديل» round 2 is DONE, committed (dc4092a), pushed and deployed; Saged has not tried it yet.
+  - Save keeps the dialog open and shows «تم الحفظ ✓» on the row; the file reloads when the dialog closes.
+  - A payment fix that leaves a closed drawer less short cuts the shortage deduction, or voids it when nothing is short.
+  - A plan closed as paid opens again when a fix leaves it short.
+  - A payment fixed to 0 = «ما اتدفعتش»: he owes it again; staff never see the row.
+  - Staff read the file clean. The owner sees an edit trail under each row (who, when, from → to, reason). Others need the new sub-switches «يشوف تفاصيل تعديلات الكشف / الحسابات» (default off, separate from editing).
+  - Full panel: chief judge APPROVE. Migrations: billing 0015 (check NOT VALID), audit 0004 (partial index, concurrent).
+- Full suite: 986 tests. The «Edited» string was removed after the run; one scheduling test (TodayTests recent order) failed once and passes alone, an ordering tie that is unrelated.
+- Not committed (not this task): .claude/agents, CLAUDE.md, docs/BACKLOG.md, docs/DECISIONS.md, docs/OPS.md, docs/archive, _claude-setup.
 
 ## Next step
-1. Check the dialog on 127.0.0.1:8002 in Brave (new plan, %, rows, reschedule, the card's collect); also at 390px.
-2. Then BACKLOG item 1 (Patients page finances).
+1. Ask Saged to try «تعديل» round 2 on dento-jet (desk SARA, owner HAMADA).
+2. «خصم العيلة» on bill 1225 (patient علي ماهر حسام, 28 Nov): ask Saged before reading live data, then check the bill's discount on Neon.
+3. Then remind him of BACKLOG item 5's list (B: stopped midway + wa.me, then A: plan on WhatsApp).
 
-## Open questions (details in BACKLOG "From the installments review")
-- due() speed cap; plan↔bills by created_at.
+## Open questions
+- «خصم العيلة» bill 1225 (BACKLOG)
+- Timeline showing a 0 payment to the owner? (BACKLOG, round 2 deferred c)
+- TodayTests recent-order tie: make the test order stable (unknown cause beyond the tie)

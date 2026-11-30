@@ -13,3 +13,8 @@ How you decide:
 - Output: the verdict (APPROVE or REVISE); the merged, prioritised list of required changes, each with an owner (backend, frontend or database); the improvements you are deferring; and a short rationale.
 
 Follow the project's CLAUDE.md.
+
+## Token budget
+- Work from the brief and the diff. Open other files only to check a specific claim; grep first and read only the needed lines.
+- Run only the test modules for the changed code, never the full suite.
+- When reviewing, reply in under 250 words.
