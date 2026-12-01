@@ -149,8 +149,8 @@ def create_supplier(ctx, values, kind="supplier", item_ids=None):
     return get_supplier(ctx, supplier["id"])
 
 
-def update_supplier(ctx, supplier_id, values, item_ids=None):
-    if not values and item_ids is None:
+def update_supplier(ctx, supplier_id, values, item_ids=None, backup_item_ids=None):
+    if not values and item_ids is None and backup_item_ids is None:
         raise ApiError("invalid", _("Send the changes."), fields={"changes": "required"})
     if "phone" in values:
         values["phone"] = phone_digits(values["phone"])
@@ -164,20 +164,26 @@ def update_supplier(ctx, supplier_id, values, item_ids=None):
                                  "RETURNING id", [*columns.values(), ctx.clinic_id, supplier_id])
         record_change(ctx, "supplier.edit", "supplier", supplier_id, before={k: before[k] for k in values}, after=values)
     if item_ids is not None:
-        link_items(ctx, supplier_id, item_ids)
+        link_items(ctx, supplier_id, item_ids, old_main_backup=backup_item_ids is not None)
+    if backup_item_ids is not None:
+        link_backups(ctx, supplier_id, backup_item_ids)
     return get_supplier(ctx, supplier_id)
 
 
-def supplier_items(ctx, supplier_id):
-    """The ids of the active items ordered from this supplier, by name."""
-    return [r[0] for r in sql.rows(ctx, 'SELECT id FROM "inventory_item" WHERE clinic_id = %s AND supplier_id = %s '
+def supplier_items(ctx, supplier_id, backup=False):
+    """The ids of the active items ordered from this supplier (or, with `backup`, that it is the backup for), by
+    name."""
+    column = "backup_supplier_id" if backup else "supplier_id"
+    return [r[0] for r in sql.rows(ctx, f'SELECT id FROM "inventory_item" WHERE clinic_id = %s AND {column} = %s '
                                         "AND is_active ORDER BY name, id", [ctx.clinic_id, supplier_id])]
 
 
-def link_items(ctx, supplier_id, item_ids):
+def link_items(ctx, supplier_id, item_ids, old_main_backup=False):
     """The supplier's items become exactly `item_ids` (Saged, 2026-11-25: tick boxes in the supplier's dialog). A
     ticked item moves here from any other supplier, and stops having this one as its backup; an unticked item that
-    was here has no supplier until one is chosen. Only active items of this place; the supplier must be active."""
+    was here has no supplier until one is chosen. Only active items of this place; the supplier must be active.
+    `old_main_backup` (the supplier's items screen, «خليه الأساسي», Saged 2026-12-01): a moved item's old supplier,
+    when still active, becomes its backup."""
     wanted = sorted(set(item_ids))
     supplier = sql.row(ctx, 'SELECT is_active, kind FROM "inventory_supplier" WHERE clinic_id = %s AND id = %s '
                        "FOR NO KEY UPDATE", [ctx.clinic_id, supplier_id])
@@ -222,9 +228,13 @@ def link_items(ctx, supplier_id, item_ids):
     moved = [r[0] for r in sql.rows(ctx, """
         UPDATE "inventory_item"
            SET supplier_id = %s, need_qty = 0,
-               backup_supplier_id = CASE WHEN backup_supplier_id = %s THEN NULL ELSE backup_supplier_id END
+               backup_supplier_id = CASE
+                   WHEN %s AND EXISTS (SELECT 1 FROM "inventory_supplier" s
+                                        WHERE s.clinic_id = "inventory_item".clinic_id
+                                          AND s.id = "inventory_item".supplier_id AND s.is_active) THEN supplier_id
+                   WHEN backup_supplier_id = %s THEN NULL ELSE backup_supplier_id END
          WHERE clinic_id = %s AND id = ANY(%s::bigint[]) AND supplier_id IS DISTINCT FROM %s RETURNING id""",
-             [supplier_id, supplier_id, ctx.clinic_id, wanted, supplier_id])]
+             [supplier_id, old_main_backup, supplier_id, ctx.clinic_id, wanted, supplier_id])]
     if moved:
         # A moved item leaves another supplier's draft (not yet sent), so that draft stops asking them for it; a sent
         # order stays as it is, the supplier already has it.
@@ -240,6 +250,56 @@ def link_items(ctx, supplier_id, item_ids):
     for loser_id in sorted(losers):
         record_change(ctx, "supplier.items", "supplier", loser_id, before={"item_ids": losers[loser_id]},
                       after={"item_ids": [i for i in losers[loser_id] if i not in taken]}, to_supplier_id=supplier_id)
+
+
+def link_backups(ctx, supplier_id, item_ids):
+    """The items this supplier is the backup for become exactly `item_ids` (the supplier's items screen, Saged
+    2026-12-01: ticking an item that already has a supplier makes this one its backup). An unticked one has no backup.
+    Never an item this supplier is the main one for. Locks as link_items does: the supplier, then the items by id."""
+    wanted = sorted(set(item_ids))
+    supplier = sql.row(ctx, 'SELECT is_active, kind FROM "inventory_supplier" WHERE clinic_id = %s AND id = %s '
+                       "FOR NO KEY UPDATE", [ctx.clinic_id, supplier_id])
+    if supplier is None or supplier[1] != "supplier":
+        raise _not_found("supplier")
+    if wanted and not supplier[0]:
+        raise ApiError("invalid", _("Items can't be linked to a supplier we no longer order from."),
+                       fields={"backup_item_ids": "inactive"})
+    locked = sql.rows(ctx, """
+        SELECT id, is_active, supplier_id FROM "inventory_item"
+         WHERE clinic_id = %s AND (id = ANY(%s::bigint[]) OR backup_supplier_id = %s) ORDER BY id FOR NO KEY UPDATE""",
+                      [ctx.clinic_id, wanted, supplier_id])
+    found = {r[0]: r[2] for r in locked if r[1]}
+    if set(wanted) - set(found):
+        raise stock.not_found("item")
+    if any(found[i] == supplier_id for i in wanted):
+        raise ApiError("invalid", _("The backup supplier can't be the same as the supplier."),
+                       fields={"backup_item_ids": "same"})
+    before = supplier_items(ctx, supplier_id, backup=True)
+    if set(before) == set(wanted):
+        return
+    sql.run(ctx, """
+        UPDATE "inventory_item" SET backup_supplier_id = NULL
+         WHERE clinic_id = %s AND backup_supplier_id = %s AND is_active AND NOT (id = ANY(%s::bigint[]))""",
+            [ctx.clinic_id, supplier_id, wanted])
+    sql.run(ctx, """
+        UPDATE "inventory_item" SET backup_supplier_id = %s
+         WHERE clinic_id = %s AND id = ANY(%s::bigint[]) AND backup_supplier_id IS DISTINCT FROM %s""",
+            [supplier_id, ctx.clinic_id, wanted, supplier_id])
+    record_change(ctx, "supplier.backups", "supplier", supplier_id, before={"backup_item_ids": before},
+                  after={"backup_item_ids": wanted})
+    # A new backup for an item its main supplier didn't have (on the "needs a supplier" list): what is waiting goes
+    # on this supplier's draft as a backup line, as picking it from the list does. Items are locked before the order.
+    new = sorted(set(wanted) - set(before))
+    waiting = sql.rows(ctx, """
+        UPDATE "inventory_item" i SET need_qty = 0 FROM (
+            SELECT id, need_qty FROM "inventory_item" WHERE clinic_id = %s AND id = ANY(%s::bigint[]) AND need_qty > 0
+        ) w WHERE i.clinic_id = %s AND i.id = w.id RETURNING i.id, w.need_qty""",
+                       [ctx.clinic_id, new, ctx.clinic_id]) if new else []
+    if waiting:
+        order_id = _draft_for(ctx, supplier_id, timezone.now())
+        _add_backup_lines(ctx, order_id, dict(waiting))
+        record_change(ctx, "order.pick", "order", order_id, after={"items": {str(i): q for i, q in waiting}})
+        _auto_send(ctx, [order_id])
 
 
 def check_item_suppliers(ctx, supplier_id, backup_id):

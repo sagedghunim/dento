@@ -62,18 +62,19 @@ def _clock(value):
     raise ApiError("invalid", "visit_time must be HH:MM", fields={"visit_time": "invalid"})
 
 
-def _item_ids(data):
+def _item_ids(data, name="item_ids"):
     """The optional tick boxes: None when not sent (the links stay as they are)."""
-    if "item_ids" not in data:
+    if name not in data:
         return None
-    ids = data["item_ids"]
+    ids = data[name]
     if not isinstance(ids, list) or len(ids) > 2000:
-        raise ApiError("invalid", "item_ids must be a list of ids", fields={"item_ids": "invalid"})
-    return [validate.ident(i, "item_ids") for i in ids]
+        raise ApiError("invalid", f"{name} must be a list of ids", fields={name: "invalid"})
+    return [validate.ident(i, name) for i in ids]
 
 
 def _supplier_answer(ctx, supplier):
-    return {"supplier": supplier, "item_ids": orders.supplier_items(ctx, supplier["id"])}
+    return {"supplier": supplier, "item_ids": orders.supplier_items(ctx, supplier["id"]),
+            "backup_item_ids": orders.supplier_items(ctx, supplier["id"], backup=True)}
 
 
 def _replay_supplier(ctx, stored):
@@ -102,9 +103,12 @@ def create_supplier_view(request, ctx, data):
 
 @api("PATCH", perm="inventory.manage", replay=_replay_supplier)
 def update_supplier_view(request, ctx, data, supplier_id):
-    """PATCH what changed; item_ids, when sent, is the whole list of the supplier's items."""
+    """PATCH what changed; item_ids, when sent, is the whole list of the supplier's items. backup_item_ids (the
+    supplier's items screen, Saged 2026-12-01): the whole list of items this supplier is the backup for; sent with it,
+    an item moved here keeps its old supplier as its backup («خليه الأساسي»)."""
     supplier_id = _supplier_id(supplier_id)
-    supplier = orders.update_supplier(ctx, supplier_id, _supplier_values(data, partial=True), item_ids=_item_ids(data))
+    supplier = orders.update_supplier(ctx, supplier_id, _supplier_values(data, partial=True), item_ids=_item_ids(data),
+                                      backup_item_ids=_item_ids(data, "backup_item_ids"))
     return Result(_supplier_answer(ctx, supplier), target_type="supplier", target_id=supplier_id)
 
 

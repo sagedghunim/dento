@@ -6105,12 +6105,6 @@ msgstr "مفيش أصناف متسجلة مع المورد ده لسه."
 msgid "no supplier"
 msgstr "ملوش مورد"
 
-msgid "No short item is without a supplier. Search to add any item."
-msgstr "مفيش نواقص من غير مورد. دوّر على أي صنف تضيفه."
-
-msgid "Tick the items first."
-msgstr "علّم على الأصناف الأول."
-
 msgid ""
 "{n} items added to {name}. To order them, tap «Order all that's short»."
 msgstr "اتضاف {n} صنف لـ {name}. عشان تطلبهم دوس «اطلب كل الناقص»."
@@ -6126,15 +6120,6 @@ msgstr "رجّعه تاني"
 
 msgid "Items from"
 msgstr "أصناف"
-
-msgid "Add items to"
-msgstr "ضيف أصناف لـ"
-
-msgid "Short items with no supplier come first. Search to add any other item."
-msgstr "النواقص اللي ملهاش مورد في الأول. دوّر بالاسم على أي صنف تاني."
-
-msgid "Add them to this supplier"
-msgstr "ضيفهم للمورد ده"
 
 msgid "{name} didn't have it"
 msgstr "مكانش عند {name}"
@@ -6172,8 +6157,34 @@ msgstr "احفظ الطلب ده الأول أو اقفله، قبل ما تخت
 msgid "Saved. It waits under «Not sent yet»: {name}"
 msgstr "اتحفظ، وهتلاقيه في «لسه ما اتبعتش»: {name}"
 
-msgid "This supplier already has an order not sent yet. It is open now with your items added: check it, then save or send."
-msgstr "المورد ده عنده طلب لسه ما اتبعتش، وفتحناهولك وضفنا عليه أصنافك: راجعه وبعدين احفظ أو ابعت."
+msgid ""
+"This supplier already has an order not sent yet. It is open now with your "
+"items added: check it, then save or send."
+msgstr ""
+"المورد ده عنده طلب لسه ما اتبعتش، وفتحناهولك وضفنا عليه أصنافك: راجعه وبعدين"
+" احفظ أو ابعت."
 
 msgid "Saved. Tap «Send on WhatsApp» to send it."
 msgstr "اتحفظ. دوس «ابعت على واتساب» عشان يتبعت."
+
+msgid "Backup"
+msgstr "احتياطي"
+
+msgid "Make it the main one"
+msgstr "خليه الأساسي"
+
+msgid ""
+"Tick what this supplier brings. An item that already has a supplier gets "
+"this one as its backup."
+msgstr ""
+"علّم على اللي المورد ده بيجيبه. الصنف اللي له مورد أساسي، المورد ده يبقى "
+"الاحتياطي بتاعه."
+
+msgid "main: {name}"
+msgstr "الأساسي: {name}"
+
+msgid "{name} becomes the backup"
+msgstr "{name} هيبقى الاحتياطي"
+
+msgid "Main supplier"
+msgstr "أساسي"

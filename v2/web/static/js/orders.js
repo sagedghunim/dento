@@ -1144,134 +1144,151 @@ if (supplierDialog) {
   });
 }
 
-// --- a supplier's items, and adding items to them (Saged, 2026-12-01) ---
+// --- a supplier's items: one big screen with every item and a tick (Saged, 2026-12-01) ---
+// Ticking an item that has a supplier already makes this one its backup; «خليه الأساسي» makes this one the main
+// supplier and the old one the backup. The list keeps its order while ticking; a search filters it.
 
 const itemsDialog = document.getElementById("supplier-items-dialog");
 let showSupplierItems = () => {};
 if (itemsDialog) {
   const form = itemsDialog.querySelector("form");
   const submitter = new Submitter(itemsDialog);
-  const ownList = itemsDialog.querySelector("[data-own-list]");
-  const addList = itemsDialog.querySelector("[data-add-list]");
+  const list = itemsDialog.querySelector("[data-add-list]");
   const filter = itemsDialog.querySelector("[data-add-filter]");
-  const all = itemsDialog.querySelector("[data-add-all]");
-  const goAdd = itemsDialog.querySelector("[data-go-add]");
-  const addCount = itemsDialog.querySelector("[data-add-count]");
+  const count = itemsDialog.querySelector("[data-add-count]");
   let supplier = null;
-  let ticked = new Set();
+  let can = false;
+  let order = [];        // every item: his first, short first, then by name; fixed while the screen is open
+  let before = new Map();
+  let state = new Map(); // item id -> "main" | "backup"
   wireClose(itemsDialog);
   const byName = (a, b) => a.name.localeCompare(b.name, document.documentElement.lang || "ar");
-  // Short first, then by name.
   const shortFirst = (a, b) => (isShort(b) - isShort(a)) || byName(a, b);
+  const nameOf = (id) => { const s = suppliers.find((x) => x.id === id); return s ? s.name : ""; };
+  const otherMain = (i) => (hasSupplier(i) && i.supplier_id !== supplier.id ? i.supplier_id : null);
 
-  const setMode = (mode) => {
-    itemsDialog.querySelectorAll("[data-mode]").forEach((n) => { n.hidden = n.dataset.mode !== mode; });
-    if (goAdd) goAdd.hidden = mode !== "own" || !perms.manage || !supplier.is_active;
-  };
-
-  function itemLine(i, { note = "" } = {}) {
-    const wrap = el("span");
-    wrap.append(bdi(i.name), " ", el("span", "muted num", t("ord_left_of", { n: localDigits(String(i.quantity)), unit: i.unit })));
-    if (isShort(i)) wrap.append(" ", el("span", "pill red", t("ord_short")));
-    if (note) wrap.append(" ", el("span", "muted", note));
-    return wrap;
+  function row(i) {
+    const li = el("li", "sitem");
+    li.dataset.id = String(i.id);
+    const label = el("label", "check");
+    const box = el("input");
+    box.type = "checkbox";
+    box.value = String(i.id);
+    box.checked = state.has(i.id);
+    box.disabled = !can;
+    const line = el("span");
+    line.append(bdi(i.name), " ", el("span", "muted num", t("ord_left_of", { n: localDigits(String(i.quantity)), unit: i.unit })));
+    if (isShort(i)) line.append(" ", el("span", "pill red", t("ord_short")));
+    const now = state.get(i.id);
+    const other = otherMain(i);
+    if (now === "main") line.append(" ", el("span", "pill green", t("ord_main")));
+    if (now === "backup") line.append(" ", el("span", "pill amber", t("ord_backup")));
+    let note = "";
+    if (now === "main" && other) note = t("ord_becomes_backup", { name: nameOf(other) });
+    else if (now === "backup" && other) note = t("ord_main_is", { name: nameOf(other) });
+    else if (!now && other) note = t(i.need_qty > 0 ? "ord_lacked" : "ord_link_other", { name: nameOf(other) });
+    else if (!now) note = t("ord_no_supplier");
+    if (note) line.append(" ", el("span", "muted", note));
+    label.append(box, line);
+    li.append(label);
+    if (can && now === "backup") li.append(button(t("ord_make_main"), { "data-make-main": String(i.id) }, "btn ghost"));
+    return li;
   }
 
-  function renderOwn() {
-    ownList.replaceChildren();
-    const own = items.filter((i) => i.supplier_id === supplier.id).sort(shortFirst);
-    if (!own.length) { ownList.append(el("li", "empty-note", t("ord_own_none"))); return; }
-    for (const i of own) { const li = el("li"); li.append(itemLine(i)); ownList.append(li); }
+  function counted(shown) {
+    count.textContent = t("ord_add_count", { shown: localDigits(String(shown)), n: localDigits(String(state.size)) });
   }
-
-  // With no search: short items with no supplier. With a search: any item not his, matching it.
-  function renderAdd() {
+  function render() {
     const word = filter.value.trim().toLowerCase();
-    const shown = items.filter((i) => i.supplier_id !== supplier.id
-                                      && (word ? hit(i.name, word) : unserved(i))).sort(shortFirst);
-    addList.replaceChildren();
-    for (const i of shown) {
-      const li = el("li");
-      const label = el("label", "check");
-      const box = el("input");
-      box.type = "checkbox";
-      box.value = String(i.id);
-      box.checked = ticked.has(i.id);
-      const other = hasSupplier(i) ? suppliers.find((x) => x.id === i.supplier_id) : null;
-      const note = !other ? t("ord_no_supplier") : t(i.need_qty > 0 ? "ord_lacked" : "ord_link_other", { name: other.name });
-      label.append(box, itemLine(i, { note }));
-      li.append(label);
-      addList.append(li);
-    }
-    if (!shown.length) addList.append(el("li", "muted", t(word ? "ord_link_none" : "ord_add_none")));
-    markAll();
+    const shown = order.filter((i) => (!word || hit(i.name, word)) && (can || state.has(i.id)));
+    list.replaceChildren(...shown.map(row));
+    if (!shown.length) list.append(el("li", "muted", t(word ? "ord_link_none" : "ord_own_none")));
+    counted(shown.length);
   }
-  const boxes = () => [...addList.querySelectorAll("input[type=checkbox]")];
-  function markAll() {
-    const shown = boxes();
-    const on = shown.filter((b) => b.checked).length;
-    all.closest("label").hidden = shown.length < 2;
-    all.checked = shown.length > 0 && on === shown.length;
-    all.indeterminate = on > 0 && on < shown.length;
-    // Ticks hidden by a search still count, so say how many are ticked in all.
-    addCount.textContent = t("ord_add_count", { shown: localDigits(String(shown.length)), n: localDigits(String(ticked.size)) });
+  // One row changes in place: the list keeps its scroll and the focus stays on that row's tick.
+  function redraw(id) {
+    const old = list.querySelector(`li[data-id="${id}"]`);
+    const i = items.find((x) => x.id === id);
+    if (!old || !i) return;
+    const fresh = row(i);
+    old.replaceWith(fresh);
+    fresh.querySelector("input").focus();
+    counted(list.querySelectorAll("li[data-id]").length);
   }
-  all.addEventListener("change", () => {
-    for (const box of boxes()) { box.checked = all.checked; if (all.checked) ticked.add(Number(box.value)); else ticked.delete(Number(box.value)); }
-    markAll();
-  });
-  addList.addEventListener("change", (event) => {
+  list.addEventListener("change", (event) => {
     const id = Number(event.target.value);
-    if (event.target.checked) ticked.add(id); else ticked.delete(id);
+    const i = items.find((x) => x.id === id);
+    if (!i) return;
+    if (!event.target.checked) state.delete(id);
+    else state.set(id, before.get(id) || (otherMain(i) ? "backup" : "main"));
     submitter.say("");
-    markAll();
+    redraw(id);
   });
-  filter.addEventListener("input", renderAdd);
+  list.addEventListener("click", (event) => {
+    const make = event.target.closest("[data-make-main]");
+    if (!make) return;
+    const id = Number(make.dataset.makeMain);
+    state.set(id, "main");
+    submitter.say("");
+    redraw(id);
+  });
+  filter.addEventListener("input", render);
   filter.addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault(); });
-
-  function startAdd() {
-    setMode("add");
-    filter.value = "";
-    renderAdd();
-    filter.focus();
-  }
-  if (goAdd) goAdd.addEventListener("click", startAdd);
 
   showSupplierItems = (s, opener, mode) => {
     if (submitter.holdsUnknown() && supplier && supplier.id === s.id) { openDialog(itemsDialog, opener); return; }
     supplier = s;
-    ticked = new Set();
+    can = Boolean(perms.manage && s.is_active);
     form.reset();
     submitter.reset();
+    before = new Map();
+    for (const i of items) {
+      if (i.supplier_id === s.id) before.set(i.id, "main");
+      else if (i.backup_supplier_id === s.id) before.set(i.id, "backup");
+    }
+    state = new Map(before);
+    const his = (i) => before.has(i.id);
+    order = [...items].sort((a, b) => (his(b) - his(a)) || shortFirst(a, b));
     itemsDialog.querySelector("[data-name]").textContent = s.name;
-    renderOwn();
-    setMode("own");
+    itemsDialog.querySelectorAll("[data-manage]").forEach((n) => { n.hidden = !can; });
+    render();
     openDialog(itemsDialog, opener);
-    if (mode === "add") startAdd();
+    if (mode === "add" && can) filter.focus();
   };
 
+  const listOf = (kind) => [...state].filter(([, v]) => v === kind).map(([id]) => id);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (itemsDialog.dataset.busy) return;
     let body = null;
     if (!submitter.unknown) {
-      if (!ticked.size) { submitter.say(t("ord_pick_items")); return; }
-      const own = items.filter((i) => i.supplier_id === supplier.id).map((i) => i.id);
-      body = { item_ids: [...new Set([...own, ...ticked])] };
+      const same = state.size === before.size && [...state].every(([id, v]) => before.get(id) === v);
+      if (same) { itemsDialog.close(); return; }
+      body = { item_ids: listOf("main"), backup_item_ids: listOf("backup") };
     }
     const result = await submitter.run("PATCH", `/api/v1/inventory/suppliers/${supplier.id}`, body,
                                        t("ord_supplier_saved", { name: supplier.name }));
     if (!result || !isOk(result)) return;
-    // The answer names his items; without it, keep what was sent (never wipe his list locally).
-    const sent = [...items.filter((i) => i.supplier_id === supplier.id).map((i) => i.id), ...ticked];
-    const now = new Set(Array.isArray(result.data && result.data.item_ids) ? result.data.item_ids : sent);
-    const added = items.filter((i) => now.has(i.id) && i.supplier_id !== supplier.id).length;
+    // The page's copy as the server now has it (what was sent, when the answer doesn't say).
+    const data = result.data || {};
+    const mains = new Set(Array.isArray(data.item_ids) ? data.item_ids : listOf("main"));
+    const backs = new Set(Array.isArray(data.backup_item_ids) ? data.backup_item_ids : listOf("backup"));
+    let added = 0;
     for (const i of items) {
-      if (now.has(i.id)) { if (i.supplier_id !== supplier.id) i.need_qty = 0; i.supplier_id = supplier.id; if (i.backup_supplier_id === supplier.id) i.backup_supplier_id = null; }
-      else if (i.supplier_id === supplier.id) i.supplier_id = null;
+      if (mains.has(i.id) && i.supplier_id !== supplier.id) {
+        added += 1;
+        const old = hasSupplier(i) ? i.supplier_id : null; // the old supplier becomes the backup, as on the server
+        i.need_qty = 0;
+        i.supplier_id = supplier.id;
+        if (old) i.backup_supplier_id = old;
+      } else if (!mains.has(i.id) && i.supplier_id === supplier.id) i.supplier_id = null;
+      // A new backup takes what its main didn't have (on the server it goes on this supplier's draft).
+      if (backs.has(i.id)) { if (i.backup_supplier_id !== supplier.id) i.need_qty = 0; i.backup_supplier_id = supplier.id; }
+      else if (i.backup_supplier_id === supplier.id) i.backup_supplier_id = null;
     }
     itemsDialog.close();
-    toast(t("ord_items_added", { n: localDigits(String(added)), name: supplier.name }));
+    toast(added ? t("ord_items_added", { n: localDigits(String(added)), name: supplier.name })
+                : t("ord_supplier_saved", { name: supplier.name }));
     loadSuppliers();
     window.dispatchEvent(new CustomEvent("hamada:stock-changed"));
   });

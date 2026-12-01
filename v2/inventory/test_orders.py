@@ -304,7 +304,8 @@ class OrderTests(OrderHelpers):
 class SupplierRedesignTests(M2TestCase):
     """Usual visit days, items ticked in the supplier's dialog, the owner's order message (Saged, 2026-11-25)."""
 
-    supplier, item, use, drafts = OrderTests.supplier, OrderTests.item, OrderTests.use, OrderTests.drafts
+    supplier, item, use, drafts, order = (OrderTests.supplier, OrderTests.item, OrderTests.use, OrderTests.drafts,
+                                          OrderTests.order)
 
     def links(self, *items):
         with clinic_transaction(self.a.id, self.a.shard):
@@ -358,6 +359,44 @@ class SupplierRedesignTests(M2TestCase):
         r = call(self.owner, "PATCH", f"/api/v1/inventory/suppliers/{second['id']}", {"item_ids": [c["id"]]})
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(self.links(b, c), {b["id"]: (None, None), c["id"]: (second["id"], None)})
+
+    def test_the_items_screen_sets_backups_and_make_main_keeps_the_old_one_as_backup(self):
+        """Saged, 2026-12-01: ticking an item that has supplier A at supplier B makes B its backup; «خليه الأساسي»
+        makes B the main one and A the backup. An unticked backup has none."""
+        main, other = self.supplier("Main Co"), self.supplier("Other Co")
+        a = self.item("Articaine", quantity=9, supplier=main)
+        c = self.item("C", quantity=9)
+        url = f"/api/v1/inventory/suppliers/{other['id']}"
+        r = call(self.owner, "PATCH", url, {"item_ids": [c["id"]], "backup_item_ids": [a["id"]]})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((r.json()["item_ids"], r.json()["backup_item_ids"]), ([c["id"]], [a["id"]]))
+        self.assertEqual(self.links(a, c), {a["id"]: (main["id"], other["id"]), c["id"]: (other["id"], None)})
+        r = call(self.owner, "PATCH", url, {"item_ids": [a["id"], c["id"]], "backup_item_ids": []})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(self.links(a), {a["id"]: (other["id"], main["id"])})
+        # Back again from Main's screen; then Other unticks it there and it has no backup.
+        r = call(self.owner, "PATCH", f"/api/v1/inventory/suppliers/{main['id']}",
+                 {"item_ids": [a["id"]], "backup_item_ids": []})
+        self.assertEqual(self.links(a), {a["id"]: (main["id"], other["id"])})
+        r = call(self.owner, "PATCH", url, {"item_ids": [c["id"]], "backup_item_ids": []})
+        self.assertEqual(self.links(a), {a["id"]: (main["id"], None)})
+        # Never the backup for its own item.
+        r = call(self.owner, "PATCH", url, {"backup_item_ids": [c["id"]]})
+        self.assertEqual((r.status_code, r.json()["error"]["fields"]), (400, {"backup_item_ids": "same"}))
+
+    def test_a_new_backup_orders_what_the_main_supplier_did_not_have(self):
+        """An item on the "needs a supplier" list (its main didn't have it) ticked at another supplier: that one is
+        its backup and what is waiting goes on its draft, as before this screen when ticking moved it there."""
+        main, other = self.supplier("Main Co"), self.supplier("Other Co")
+        a = self.item("A", quantity=0, threshold=2, supplier=main)
+        with clinic_transaction(self.a.id, self.a.shard):
+            Item.objects.filter(clinic_id=self.a.id, id=a["id"]).update(need_qty=4)
+        r = call(self.owner, "PATCH", f"/api/v1/inventory/suppliers/{other['id']}", {"backup_item_ids": [a["id"]]})
+        self.assertEqual(r.status_code, 200, r.content)
+        with clinic_transaction(self.a.id, self.a.shard):
+            self.assertEqual(Item.objects.get(clinic_id=self.a.id, id=a["id"]).need_qty, 0)
+        drafts = [o for o in self.drafts() if o["supplier_id"] == other["id"]]
+        self.assertEqual([(l["item_id"], l["qty"]) for o in drafts for l in self.order(o["id"])["lines"]], [(a["id"], 4)])
 
     def test_a_new_supplier_takes_its_ticked_items(self):
         a = self.item("A", quantity=9)

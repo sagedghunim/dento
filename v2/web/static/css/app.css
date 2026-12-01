@@ -1371,6 +1371,10 @@ button.chip-btn[aria-pressed="true"] { background: var(--teal-tint); border-colo
 .link-items .check { min-height: 44px; }
 .link-items .muted { font-size: .85rem; }
 .link-all { padding-inline: 8px; }
+/* The supplier's items screen (Saged, 2026-12-01): every item, so the list takes most of the screen. */
+.link-items.tall { max-height: min(60dvh, 34rem); }
+.link-items .sitem { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.link-items .sitem .check { flex: 1 1 16rem; }
 
 /* The visit's procedures (Saged, 2026-11-28): up to 8 chips for the most booked, whole names, then a row a procedure. */
 .quick-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-block-end: 10px; }
