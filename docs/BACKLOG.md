@@ -54,3 +54,31 @@
 ## From the installments review (2026-11-29, chief judge APPROVE; not done)
 - Speed: billing/installments.due() reads all running plans in pages of 200 on each Today load; cap it or store a "next due" day on the plan before big centers.
 - Plans are tied to their bills by created_at, not stored bill ids (design cleanup).
+
+## الثغرات الأمنية والتطوير العالمي (Saged, 2026-12-01). LAST: only after the whole project is finished, and not before Thursday 2026-12-03 ("بعد الخميس الجاي")
+Saged's words: "حطهم كلهم تحت عنوان الثغرات الامنيه او التطوير العالمي... تبقى اخر حاجه، يعني بعد ما نخلص البروجكت خالص نعمل الحوار ده." He agreed to all items below ("كلهم تمام").
+Security scans (open-source; dento-jet data is test data, so scans may run on the live site and break its data, at a reasonable speed for Vercel/Neon limits):
+1. `manage.py check --deploy`.
+2. Libraries with known holes: pip-audit or OSV-Scanner.
+3. Leaked keys or passwords in the code and git history: gitleaks.
+4. Python code scan: Bandit and Semgrep (Django rules) on `v2/`; sort real findings from false alarms.
+5. Live-site attack scan: OWASP ZAP and Nuclei.
+6. Headers and HTTPS: Mozilla Observatory, SSL Labs.
+7. The Django production review (security, data integrity, speed). Any link people post is read first before it runs.
+8. Before real clinics: tested backup restore, uptime alerts, error tracking. Later, one paid scan by a real security firm.
+9. Load test (M5): fill dento-jet with fake doctors step by step to find the real limit. Check the Vercel plan: Hobby is non-commercial; move to Pro before any clinic pays.
+Global growth (from the v2 design review; v2 already has shards, directory, RLS, HA, staged growth):
+10. Currency per clinic; money in that currency's smallest unit (KWD has 3 decimals, JPY 0). Replaces "integer piastres". Cheap now, very costly later.
+11. Send record ids to the browser as strings: the design allows only 32 shards before ids pass JavaScript's safe number. Cheap now.
+12. Data stays in its country: directory maps clinic → country/region → shard (Saudi, EU, Egypt rules). Wait for the lawyer's data-protection review.
+13. Tax and e-invoice per country (Egypt ETA, Saudi ZATCA): the invoice becomes a per-country template. Wait for the lawyer too.
+14. Maintenance window and peak per region, not only Cairo time (clinic moves 04:00–09:00 Cairo today).
+15. Phone numbers stored in international form (+20...), also for WhatsApp in any country.
+16. Written plan from today's Vercel + Neon to the design's own servers (PgBouncer, HA standby, containers), with the exact triggers (law, cost, background jobs).
+
+## Supplier row + order screen rework (Saged, 2026-12-01 late night; "ده اخر تعديل"; plan sent, waits for his OK)
+Saged's words (Egyptian Arabic, voice): "هتشيل لي خالص الايكون بتاع ضيف اصناف والايكون بتاعت اصنافه عشان هما فعلا ملهمش لازمه... في حته التعديل انت بتقدر تضيف وتشيل الحاجات اللي انت عايزها للمورد ده... الحساب سيبك منه دلوقتي... اطلب منه انت مقسمهم لي 2: الناقص عندك وباقي اصناف المورد... الحاجه بتاعت باقي اصناف المورد لو انا عايز اطلب حاجه زياده مش راضي يتفتح... شيل لي حوار 30 صنف ده شيله خالص... سيبها مفتوحه... عايز كاونتر فوق يقول لك انت كده هتطلب من ساجد شوبس... ايكون تحت الرقم بتاعي تلاتة: المكتمل والناقص والكل... ويبقى في ايكون سيرش بار اعرف ادوس عليها تجيب لي الحاجه اللي انا بدور عليها... كاونتر فوق جنبها خالص على الشمال يقول لي انت كده ضفت كام طلب... عايز اعدل اضيف صنف او اقلل صنف من عنده هخش على تعديل. عايز اطلب منه هختار اللي انا هطلبه منه... ايكون تانية: اطلب الناقص... مش هتفتح حاجة، على طول رسالة واتس على الراجل... كأنك دوست على زرار الناقص قام جايب لك الحاجات والاقتراحات وهيطلب الاقتراحات على طول."
+- Supplier row: remove «أصنافه» and «ضيف أصناف (n ناقصين)». Keep «تعديل» (add/remove his items there), «الحساب» (leave as is), «اطلب منه». Add «اطلب الناقص».
+- «اطلب الناقص»: no screen; sends WhatsApp to that supplier at once with his short items at the suggested quantities.
+- «اطلب منه» screen: drop the two sections («الناقص عندك» / «باقي أصناف المورد»); bug: «باقي أصناف المورد» does not open to order extra; remove the "30 صنف" line; everything open. Under the supplier's number: three chips «الناقص» «المكتمل» «الكل» + a search icon that opens a search bar. A counter at the top far left: "هتطلب من SAGED shops · N أصناف".
+- To settle: where the big أساسي/احتياطي tick screen (built 1b2206f) goes once «أصنافه» is removed (into «تعديل»?); «اطلب الناقص» sends with or without a one-line "are you sure"; which chip is open first.
