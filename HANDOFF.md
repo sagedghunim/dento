@@ -1,23 +1,23 @@
-# Handoff (2026-12-01, late night)
+# Handoff (2026-12-01, night)
 
 **Project:** Dento clinic platform v2 (Django 6.1 + PostgreSQL in `v2/`, live at dento-jet.vercel.app).
 
 ## State now
-- **Supplier's items: one big screen is live** (1b2206f, deployed, opened on dento-jet as SARA without saving). «أصنافه» lists EVERY item (his first, short first), search filters the same list, red «ناقص», green «أساسي» / amber «احتياطي», one «حفظ». «ضيف أصناف (n ناقصين)» opens the same screen with the cursor in search.
-- Ticking an item with another active main supplier makes this one its backup («الأساسي: X» + «خليه الأساسي»); «خليه الأساسي» makes it main and X the backup. A new backup for an item its main didn't have puts the waiting quantity on its draft. API: PATCH supplier `backup_item_ids`.
-- «اختار الكل» was removed from this screen (every item is listed; one tap could move all). Tell Saged; put back if he wants.
-- One reviewer (senior-frontend): no bugs; its need_qty point was fixed.
-- Tests: full suite 989 OK (before the need_qty fix); inventory + CatalogueTests 63 OK after it.
-- Laptop copy (8002): restarted (it was serving old code). A test supplier «مورد احتياطي تجربة» exists there, stopped, with no items. Live data untouched.
+- The big «أصنافه» screen (ticks, أساسي/احتياطي, «خليه الأساسي», API `backup_item_ids`) is live (1b2206f). Saged now wants it OUT of the UI but the code kept, so it can come back on request (memory: main-backup-screen-parked).
+- Saged gave the "last change" for suppliers and settled every question. His full words and answers are in `docs/BACKLOG.md` → "Supplier row + order screen rework" (with a SETTLED line). Decisions: 3 lines dated 2026-12-01 in `docs/DECISIONS.md`.
+- Laptop copy (8002) has a stopped test supplier «مورد احتياطي تجربة». Live data untouched.
 
 ## Next step
-Saged tries the new screen and the one-screen new order on dento-jet (e.g. tick Articaine at el waly → it shows «احتياطي»). Then the remind list: inventory phase 2 (full panel), feature shortlist reminders in memory.
+Build the rework (plan already OK'd by Saged, no need to ask again):
+1. Supplier row: remove «أصنافه» (`data-supplier-items`) and «ضيف أصناف» (`data-supplier-add`) buttons (`v2/web/static/js/orders.js` ~lines 885-899). Keep the big-screen JS, template and API. Items are added/removed through «تعديل». «الحساب» unchanged.
+2. New «اطلب الناقص» button: no screen; one-line confirm «هتبعت لـ <name> N أصناف؟» ابعت / لأ; then WhatsApp with his short items at the suggested quantities («اقتراح: اطلب N»).
+3. «اطلب منه» screen (orders.js ~line 275, `[data-order-rows]`, `data-rows="short"/"rest"`; `_order_dialogs.html`): drop the two sections and the "30 صنف" line; everything open (fix: the rest of his items would not open); chips under the supplier's number «الكل» · «الناقص» · «متوفر» (opens on «الكل») + a search icon that opens a search bar; counter at the top far left «هتطلب من <name> · N أصناف».
+4. New strings in `_strings.html` + django.po (polib, compile); CatalogueTests.
+5. One reviewer (senior-frontend), full suite, commit, deploy (script in docs/OPS.md), check live as SARA, open dento-jet in Brave.
 
 ## Open questions
-- Put «اختار الكل» back?
-- An item with main A + backup C ticked at B: C is replaced (one backup only). OK?
-- Show stock in boxes in the order screen (phase 2: «العلبة فيها كام؟»).
-- Side-bar count on «طلبات الشراء» still adds short items with no supplier: keep or drop?
-- Order screen "have" numbers come from page load.
+- «متوفر» as the third chip name (he said «المكتمل»/«الكامل»; confirm with him).
+- Put «اختار الكل» back? (big screen, parked)
+- Side-bar count on «طلبات الشراء» includes short items with no supplier: keep or drop?
 - Supplier phone shows raw (201002345678): format it?
 - Inventory phase 2 (data model) waits for the full panel.
