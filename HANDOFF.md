@@ -9,7 +9,7 @@
 - Live data untouched: SAGEDshops's order (9 items, unsent) left as it was.
 
 ## Next step
-Ask Saged to try the new order screen as the desk. Then run the full test suite once.
+Build **the supplier's items in one big screen** (BACKLOG: "Supplier's items: one big screen"; Saged agreed the plan, chose option 1): every item shown, no drop-down; the supplier's items ticked green with «أساسي»/«احتياطي»; search on top filters the same list; red «ناقص» mark; ticking an item that has a main supplier makes this one its backup; button «خليه الأساسي». Files: `v2/web/static/js/orders.js` (supplier-items dialog ~line 1045), `_order_dialogs.html`. One reviewer. Also: Saged should try the new order screen; run the full suite once.
 
 ## Open questions
 - Show stock in boxes, not pieces, in the order screen (waits for phase 2: «العلبة فيها كام؟»).
