@@ -76,3 +76,11 @@ Global growth (from the v2 design review; v2 already has shards, directory, RLS,
 15. Phone numbers stored in international form (+20...), also for WhatsApp in any country.
 16. Written plan from today's Vercel + Neon to the design's own servers (PgBouncer, HA standby, containers), with the exact triggers (law, cost, background jobs).
 
+
+## Receive button on the supplier row after sending (Saged, 2026-12-01 late; plan sent, waits for his OK)
+Saged's words (voice): "انا عايز بقى زرار تاني بعد ما نأكد الاوردر او نبعت الرسالة الواتس... يجيلي الاستلام... الايكون الاستلام ده بعد ما ندوس على تأكيد الاوردر او اطلب الناقص وتدوس اوكي، وقوم محولنا على الواتساب... زرار الاستلام ده ينور... ولما ينور يبقى في برضو زرار اكس جنبه... لما ندوس على اكس الزرار ده ما ينورش... ده معناه ان احنا دوسنا على اطلب الناقص وتأكيد بالغلط، او مثلا في تراجع في الطلب اللي احنا طلبناه... لما ندوس استلام... نفس البتاع، القايمة بتاعت اطلب منه هي بس دي للاستلام. فالسكرتارية هتدخل هي استلمت ايه... يخش بقى على المخزون، يتعوض في المخزون."
+- After «اطلب منه» → send, or «اطلب الناقص» → ابعت (WhatsApp opens): a «استلام» button lights up on that supplier's row, with an ✕ next to it.
+- ✕ = sent by mistake or the order was taken back: the button goes dark (the order is cancelled).
+- «استلام» opens the same list as «اطلب منه», for receiving: the desk enters what came; that goes into stock.
+- Bug he reports ("خازوق"): after sending, "لقيتك مليت الحاجة... وانا استلمت اصلا لسه": something looks filled before receiving. What exactly he saw: asked him (unknown).
+- Also (later, "سيبك من كده دلوقتي"): a «انسخ الرابط» button for very long WhatsApp orders; "تقريبا لا... مش ازمة".
