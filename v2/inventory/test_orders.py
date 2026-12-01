@@ -500,3 +500,58 @@ class SupplierRedesignTests(M2TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         lines = [l["item_id"] for d in self.drafts() for l in OrderTests.order(self, d["id"])["lines"]]
         self.assertNotIn(low["id"], lines)
+
+
+class OrderShortTests(OrderHelpers):
+    """«اطلب الناقص» on a supplier's row and an order with more than 30 items (Saged, 2026-12-01)."""
+
+    def test_order_short_asks_then_sends_the_short_items_at_the_suggestion(self):
+        supplier = self.supplier()
+        other = self.supplier("Other Co", "01001234568")
+        low = self.item("Low", quantity=3, threshold=5, supplier=supplier, max_qty=20)  # suggestion 17
+        self.item("Plenty", quantity=50, threshold=5, supplier=supplier)
+        self.item("Elsewhere", quantity=0, threshold=5, supplier=other)
+        before = self.drafts()
+        r = call(self.desk, "GET", f"/api/v1/inventory/suppliers/{supplier['id']}/short")
+        self.assertEqual((r.status_code, r.json()), (200, {"count": 1}), r.content)
+        self.assertEqual(self.drafts(), before)  # asking changes nothing
+        r = call(self.desk, "POST", f"/api/v1/inventory/suppliers/{supplier['id']}/order-short")
+        self.assertEqual(r.status_code, 200, r.content)
+        body = r.json()
+        self.assertEqual(body["order"]["status"], "sent")
+        self.assertEqual([(l["item_id"], l["qty"]) for l in body["order"]["lines"]], [(low["id"], 17)])
+        self.assertTrue(body["link"].startswith("https://wa.me/"))
+        self.assertEqual([d["supplier_id"] for d in self.drafts()], [other["id"]])  # the other supplier's waits
+        # Now on a sent order: nothing left to ask for.
+        r = call(self.desk, "GET", f"/api/v1/inventory/suppliers/{supplier['id']}/short")
+        self.assertEqual((r.status_code, r.json()["error"]["fields"]), (400, {"supplier_id": "nothing_short"}))
+        r = call(self.desk, "POST", f"/api/v1/inventory/suppliers/{supplier['id']}/order-short")
+        self.assertEqual(r.status_code, 400, r.content)
+
+    def test_order_short_counts_and_sends_what_is_already_on_the_draft(self):
+        supplier = self.supplier()
+        low = self.item("Low", quantity=3, threshold=2, supplier=supplier)
+        extra = self.item("Extra", quantity=50, threshold=5, supplier=supplier)
+        self.use(low, 1)  # crosses: on the draft
+        draft = self.drafts()[0]
+        r = call(self.desk, "PUT", f"/api/v1/inventory/orders/{draft['id']}",
+                 {"lines": [{"item_id": low["id"], "qty": 9}, {"item_id": extra["id"], "qty": 4}]})
+        self.assertEqual(r.status_code, 200, r.content)
+        r = call(self.desk, "GET", f"/api/v1/inventory/suppliers/{supplier['id']}/short")
+        self.assertEqual(r.json(), {"count": 2})
+        r = call(self.desk, "POST", f"/api/v1/inventory/suppliers/{supplier['id']}/order-short")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(({(l["item_id"], l["qty"]) for l in r.json()["order"]["lines"]}, r.json()["order"]["id"]),
+                         ({(low["id"], 9), (extra["id"], 4)}, draft["id"]))
+
+    def test_a_stopped_or_unknown_supplier_is_refused(self):
+        r = call(self.desk, "GET", "/api/v1/inventory/suppliers/999999/short")
+        self.assertEqual(r.status_code, 404, r.content)
+
+    def test_an_order_takes_more_than_thirty_items(self):
+        supplier = self.supplier()
+        made = [self.item(f"Item {n}", quantity=50, threshold=1, supplier=supplier) for n in range(35)]
+        r = call(self.desk, "POST", "/api/v1/inventory/orders",
+                 {"supplier_id": supplier["id"], "lines": [{"item_id": i["id"], "qty": 2} for i in made]})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(len(r.json()["order"]["lines"]), 35)

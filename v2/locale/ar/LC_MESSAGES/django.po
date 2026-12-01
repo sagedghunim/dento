@@ -6127,12 +6127,6 @@ msgstr "مكانش عند {name}"
 msgid "{shown} shown · {n} ticked"
 msgstr "ظاهر {shown} · اخترت {n}"
 
-msgid "Short now"
-msgstr "الناقص عندك"
-
-msgid "The rest of their items"
-msgstr "باقي أصناف المورد"
-
 msgid "Add another item"
 msgstr "ضيف صنف تاني"
 
@@ -6188,3 +6182,36 @@ msgstr "{name} هيبقى الاحتياطي"
 
 msgid "Main supplier"
 msgstr "أساسي"
+
+msgid "Which items"
+msgstr "أي أصناف"
+
+msgctxt "order chip"
+msgid "Short"
+msgstr "الناقص"
+
+msgid "Type an item's name"
+msgstr "اكتب اسم الصنف"
+
+msgid "No item matches."
+msgstr "مفيش صنف بالاسم ده."
+
+msgctxt "order short"
+msgid "No"
+msgstr "لأ"
+
+msgctxt "order short"
+msgid "Send"
+msgstr "ابعت"
+
+msgid "Order what's short"
+msgstr "اطلب الناقص"
+
+msgid "Send {name} {n} items?"
+msgstr "هتبعت لـ {name} {n} أصناف؟"
+
+msgid "You'll order from {name} · {n} items"
+msgstr "هتطلب من {name} · {n} أصناف"
+
+msgid "Nothing of theirs is short now."
+msgstr "مفيش حاجة ناقصة من أصنافه دلوقتي."

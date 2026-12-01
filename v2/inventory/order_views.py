@@ -10,9 +10,11 @@ from core.numbers import parse_int, parse_money
 from billing import visibility
 
 from . import orders
-from .views import MAX_LINES, MAX_QTY, _lines
+from .views import MAX_QTY, _lines
 
 CLOSED_PAGE = 50  # received or cancelled orders shown at a time
+# One order takes any number of items (Saged, 2026-12-01: no 30-item limit); this only guards the server.
+ORDER_LINES = 500
 
 
 def _supplier_id(value):
@@ -169,7 +171,7 @@ def orders_view(request, ctx, data):
 @api("POST", perm="inventory.order", replay=_replay_order)
 def create_order_view(request, ctx, data):
     """POST {supplier_id, lines: [{item_id, qty}], note?}: an order by hand (into the supplier's draft if one is open)."""
-    order = orders.create_order(ctx, validate.ident(data.get("supplier_id"), "supplier_id"), _lines(data),
+    order = orders.create_order(ctx, validate.ident(data.get("supplier_id"), "supplier_id"), _lines(data, ORDER_LINES),
                                 validate.text(data, "note", 300, required=False))
     return Result({"order": order}, status=201, target_type="order", target_id=order["id"])
 
@@ -190,14 +192,27 @@ def order_view(request, ctx, data, order_id):
 def edit_order_view(request, ctx, data, order_id):
     """PUT {lines: [{item_id, qty}], note?}: a draft's lines as left (absolute; an empty list empties it)."""
     order_id = _order_id(order_id)
-    lines = {} if data.get("lines") == [] else _lines(data)
+    lines = {} if data.get("lines") == [] else _lines(data, ORDER_LINES)
     note = validate.text(data, "note", 300, required=False) if "note" in data else None
     return Result({"order": orders.edit_draft(ctx, order_id, lines, note)}, target_type="order", target_id=order_id)
+
+
+@api("GET", perm="inventory.order")
+def short_count_view(request, ctx, data, supplier_id):
+    """How many items «اطلب الناقص» would send to this supplier, for «هتبعت لـ X N أصناف؟». Changes nothing."""
+    return {"count": orders.order_short(ctx, _supplier_id(supplier_id), check=True)}
 
 
 def _replay_send(ctx, stored):
     order, text, link = orders.send(ctx, stored["target_id"])
     return {"order": order, "text": text, "link": link}
+
+
+@api("POST", perm="inventory.order", replay=_replay_send)
+def order_short_view(request, ctx, data, supplier_id):
+    """«اطلب الناقص»: the supplier's short items go on its draft and the draft is sent (answers as a send does)."""
+    order, text, link = orders.order_short(ctx, _supplier_id(supplier_id))
+    return Result({"order": order, "text": text, "link": link}, target_type="order", target_id=order["id"])
 
 
 @api("POST", perm="inventory.order", replay=_replay_send)
@@ -218,8 +233,8 @@ def _receive_lines(ctx, data):
     """[{item_id, qty, unit_price?}] -> {item_id: (qty, price)}. With money.view a received line needs its price;
     without it the server refuses prices (they'd be guesses)."""
     raw = data.get("lines")
-    if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_LINES:
-        raise ApiError("invalid", f"lines must be a list of 1 to {MAX_LINES} items", fields={"lines": "list"})
+    if not isinstance(raw, list) or not 1 <= len(raw) <= ORDER_LINES:
+        raise ApiError("invalid", f"lines must be a list of 1 to {ORDER_LINES} items", fields={"lines": "list"})
     money = visibility.sees(ctx)
     lines = {}
     for entry in raw:

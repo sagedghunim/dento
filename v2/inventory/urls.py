@@ -23,6 +23,8 @@ urlpatterns = [
     path("api/v1/inventory/suppliers", by_method(GET=ov.suppliers_view, POST=ov.create_supplier_view)),
     path("api/v1/inventory/suppliers/<int:supplier_id>", ov.update_supplier_view),
     path("api/v1/inventory/suppliers/<int:supplier_id>/account", ov.account_view),
+    path("api/v1/inventory/suppliers/<int:supplier_id>/short", ov.short_count_view),  # «اطلب الناقص» (2026-12-01)
+    path("api/v1/inventory/suppliers/<int:supplier_id>/order-short", ov.order_short_view),
     path("api/v1/inventory/suppliers/<int:supplier_id>/bills", ov.bill_view),
     path("api/v1/inventory/suppliers/<int:supplier_id>/payments", ov.payment_view),
     path("api/v1/inventory/vendor-entries/<int:entry_id>/void", ov.void_entry_view),

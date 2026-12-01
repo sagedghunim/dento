@@ -51,6 +51,8 @@ EXPECTED = {
     ("POST", "api/v1/inventory/suppliers"): ("inventory.manage",),
     ("PATCH", "api/v1/inventory/suppliers/<int:supplier_id>"): ("inventory.manage",),
     ("GET", "api/v1/inventory/suppliers/<int:supplier_id>/account"): ("inventory.order", "money.view"),
+    ("GET", "api/v1/inventory/suppliers/<int:supplier_id>/short"): ("inventory.order",),
+    ("POST", "api/v1/inventory/suppliers/<int:supplier_id>/order-short"): ("inventory.order",),
     ("POST", "api/v1/inventory/suppliers/<int:supplier_id>/bills"): ("inventory.order", "money.view"),
     ("POST", "api/v1/inventory/suppliers/<int:supplier_id>/payments"): ("inventory.order", "money.view",
                                                                         "expenses.manage"),

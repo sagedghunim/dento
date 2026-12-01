@@ -11,12 +11,22 @@
       <option value="">{% translate "Pick a supplier" %}</option>
     </select></label>
     <p class="muted" data-order-meta></p>
+    {# One open list (Saged, 2026-12-01): chips «الكل» · «الناقص» · «متوفر», a search, and the count at the far left. #}
     <div data-order-rows hidden>
-      <h3 class="order-group" data-group="short">{% translate "Short now" %}</h3>
-      <ul class="lines order-rows" data-rows="short"></ul>
-      <h3 class="order-group" data-group="rest">{% translate "The rest of their items" %}</h3>
-      <ul class="lines order-rows" data-rows="rest"></ul>
+      <div class="order-tools">
+        <div class="chips" role="group" aria-label="{% translate "Which items" %}">
+          <button type="button" class="chip-btn" data-show="all" aria-pressed="true">{% translate "All" %}</button>
+          <button type="button" class="chip-btn" data-show="short" aria-pressed="false">{% translate "Short" context "order chip" %}</button>
+          <button type="button" class="chip-btn" data-show="enough" aria-pressed="false">{% translate "In stock" %}</button>
+          <button type="button" class="icon-btn" data-search-toggle aria-expanded="false" aria-controls="order-search" aria-label="{% translate "Search the items" %}"><svg class="icon"><use href="#i-search"/></svg></button>
+        </div>
+        <p class="order-count" data-order-count aria-live="polite"></p>
+      </div>
+      <label class="field order-search" id="order-search" data-rows-q-wrap hidden><input type="search" data-rows-q maxlength="60" dir="auto"
+        autocomplete="off" placeholder="{% translate "Type an item's name" %}" aria-label="{% translate "Search the items" %}"></label>
+      <ul class="lines order-rows" data-rows></ul>
       <p class="muted" data-rows-none hidden>{% translate "No items are registered with this supplier yet." %}</p>
+      <p class="muted" data-rows-nomatch hidden>{% translate "No item matches." %}</p>
     </div>
     <ul class="lines order-lines" data-order-lines></ul>
     <div class="combo" data-order-add hidden>
@@ -38,6 +48,28 @@
     <button type="button" class="btn ghost danger" data-run data-cancel-order hidden>{% translate "Cancel the order" %}</button>
     <button type="button" class="btn ghost" data-run data-save-order hidden>{% translate "Save and finish later" %}</button>
     <button type="submit" class="btn" data-submit></button>
+  </footer>
+</form>
+</dialog>
+
+{# «اطلب الناقص» (Saged, 2026-12-01): one line to confirm, then WhatsApp with the supplier's short items at the suggestion. #}
+<dialog class="sheet small" id="short-dialog" aria-labelledby="short-title">
+<form novalidate>
+  <header class="dialog-head">
+    <h2 id="short-title" data-short-ask></h2>
+    <button type="button" class="icon-btn" data-close aria-label="{% translate "Close" %}"><svg class="icon"><use href="#i-x"/></svg></button>
+  </header>
+  <div class="dialog-body tight">
+    <div class="notice wa-box" data-wa-box hidden>
+      <p>{% translate "If WhatsApp didn't open by itself:" %}</p>
+      <a class="btn solid wide" data-wa-link target="_blank" rel="noopener">{% translate "Open WhatsApp" %}</a>
+    </div>
+  </div>
+  <footer class="dialog-foot">
+    <p class="form-error" data-error role="alert"></p>
+    <button type="button" class="btn ghost" data-discard hidden>{% translate "Discard" %}</button>
+    <button type="button" class="btn ghost" data-close data-no>{% translate "No" context "order short" %}</button>
+    <button type="submit" class="btn" data-submit>{% translate "Send" context "order short" %}</button>
   </footer>
 </form>
 </dialog>

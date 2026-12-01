@@ -57,11 +57,11 @@ def _item_values(data, partial):
     return values
 
 
-def _lines(data):
-    """[{item_id, qty}] -> {item_id: qty}; 1 to 30 lines, an item once."""
+def _lines(data, most=MAX_LINES):
+    """[{item_id, qty}] -> {item_id: qty}; 1 to `most` lines, an item once."""
     raw = data.get("lines")
-    if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_LINES:
-        raise ApiError("invalid", f"lines must be a list of 1 to {MAX_LINES} items", fields={"lines": "list"})
+    if not isinstance(raw, list) or not 1 <= len(raw) <= most:
+        raise ApiError("invalid", f"lines must be a list of 1 to {most} items", fields={"lines": "list"})
     lines = {}
     for entry in raw:
         if not isinstance(entry, dict):

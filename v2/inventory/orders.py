@@ -319,8 +319,9 @@ def check_item_suppliers(ctx, supplier_id, backup_id):
 # --- Refill (flow 1) --------------------------------------------------------------------------------------------
 
 
-def refill(ctx, item_ids=None):
+def refill(ctx, item_ids=None, supplier_id=None, auto=True):
     """Put low items on their supplier's draft. `item_ids` None: every low item (the "order all that's short" button).
+    `supplier_id`: that supplier's only («اطلب الناقص»); `auto` False: no auto-send (the caller sends at once).
 
     Only active items at or below their minimum, with an active supplier, and on no draft or sent order. One draft
     per supplier: the INSERT ... ON CONFLICT finds and locks it. qty = max_qty - quantity (or 2 x minimum - quantity
@@ -331,6 +332,8 @@ def refill(ctx, item_ids=None):
     where, params = "", [ctx.clinic_id]
     if item_ids is not None:
         where, params = " AND i.id = ANY(%s::bigint[])", [ctx.clinic_id, sorted(item_ids)]
+    if supplier_id is not None:
+        where, params = where + " AND i.supplier_id = %s", params + [supplier_id]
     wanted = sql.rows(ctx, f"""
         SELECT i.supplier_id, i.id, GREATEST(CASE WHEN i.max_qty > 0 THEN i.max_qty ELSE 2 * i.threshold END
                                              - i.quantity, 1)
@@ -351,8 +354,38 @@ def refill(ctx, item_ids=None):
         order_id = _draft_for(ctx, supplier_id, now)
         _add_lines(ctx, order_id, dict(lines), replace=False)
         touched.append(order_id)
-    _auto_send(ctx, touched)
+    if auto:
+        _auto_send(ctx, touched)
     return touched
+
+
+def order_short(ctx, supplier_id, check=False):
+    """«اطلب الناقص» on a supplier's row (Saged, 2026-12-01): its short items go on its draft at the suggestion and
+    the draft is sent at once. `check`: change nothing, answer how many items would go (for «هتبعت لـ X N أصناف؟»).
+    Refused when nothing of theirs is short (on the draft or to add); items already on a sent order stay there."""
+    check_item_suppliers(ctx, supplier_id, None)
+    short = """i.clinic_id = %s AND i.supplier_id = %s AND i.is_active AND i.quantity <= i.threshold"""
+    on_draft = sql.rows(ctx, f"""
+        SELECT l.item_id, (i.id IS NOT NULL)
+          FROM "inventory_order" o
+          JOIN "inventory_order_line" l ON l.clinic_id = o.clinic_id AND l.order_id = o.id
+          LEFT JOIN "inventory_item" i ON i.clinic_id = l.clinic_id AND i.id = l.item_id AND {short}
+         WHERE o.clinic_id = %s AND o.supplier_id = %s AND o.status = 'draft'""",
+                        [ctx.clinic_id, supplier_id, ctx.clinic_id, supplier_id])
+    to_add = sql.rows(ctx, f"""
+        SELECT i.id FROM "inventory_item" i
+         WHERE {short} AND i.need_qty = 0
+           AND NOT EXISTS (SELECT 1 FROM "inventory_order_line" l
+                             JOIN "inventory_order" o ON o.clinic_id = l.clinic_id AND o.id = l.order_id
+                            WHERE l.clinic_id = i.clinic_id AND l.item_id = i.id AND o.status IN ('draft', 'sent'))""",
+                      [ctx.clinic_id, supplier_id])
+    if not to_add and not any(is_short for _, is_short in on_draft):
+        raise ApiError("invalid", _("Nothing of theirs is short now."), fields={"supplier_id": "nothing_short"})
+    if check:
+        return len(on_draft) + len(to_add)
+    refill(ctx, supplier_id=supplier_id, auto=False)
+    order_id = _draft_for(ctx, supplier_id, timezone.now())
+    return send(ctx, order_id)
 
 
 def _auto_send(ctx, order_ids):
