@@ -174,7 +174,7 @@ class OrderPageTests(BackOfficeCase):
         self.draft(supplier, self.item())
         html = self.desk.get("/inventory").content.decode()
         for marker in ('data-part="orders"', 'data-part="suppliers"', 'id="order-dialog"', 'id="receive-dialog"',
-                       'id="new-order-dialog"', 'id="order-data"', "orders.js", "data-refill"):
+                       "data-order-pick", "data-order-rows", 'id="order-data"', "orders.js", "data-refill"):
             self.assertIn(marker, html, marker)
         self.assertLess(html.index('data-part="orders"'), html.index("Gloves box"))  # orders first for the desk
         self.assertIn("طلبات الشراء (<span class=\"num\">1</span>)", html)  # the side bar counts the unsent drafts (Latin digits here)

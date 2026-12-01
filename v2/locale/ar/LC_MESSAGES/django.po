@@ -5171,19 +5171,6 @@ msgstr "طلب جديد"
 msgid "Pick a supplier"
 msgstr "اختار مورد"
 
-msgid "First item"
-msgstr "أول صنف"
-
-msgid ""
-"Add more items in the order after this. If this supplier has an order not "
-"sent yet, the item goes on it."
-msgstr ""
-"تقدر تضيف أصناف تانية في الطلب بعد كده. لو المورد ده عنده طلب لسه ما اتبعتش،"
-" الصنف هيتضاف عليه."
-
-msgid "Start the order"
-msgstr "ابدأ الطلب"
-
 msgid "New supplier"
 msgstr "مورد جديد"
 
@@ -6154,3 +6141,33 @@ msgstr "مكانش عند {name}"
 
 msgid "{shown} shown · {n} ticked"
 msgstr "ظاهر {shown} · اخترت {n}"
+
+msgid "Short now"
+msgstr "الناقص عندك"
+
+msgid "The rest of their items"
+msgstr "باقي أصناف المورد"
+
+msgid "Add another item"
+msgstr "ضيف صنف تاني"
+
+msgid "Save and finish later"
+msgstr "احفظ وكمّل بعدين"
+
+msgid "You have {n} · minimum {min} · most {max}"
+msgstr "عندك {n} · الأدنى {min} · الأقصى {max}"
+
+msgid "Suggestion: order {n}"
+msgstr "اقتراح: اطلب {n}"
+
+msgid "Order {name}"
+msgstr "اطلب {name}"
+
+msgid "Pick the supplier and its items show here."
+msgstr "اختار المورد وأصنافه هتظهر هنا."
+
+msgid "Save this order first, or close it, before picking another supplier."
+msgstr "احفظ الطلب ده الأول أو اقفله، قبل ما تختار مورد تاني."
+
+msgid "Saved. It waits under «Not sent yet»: {name}"
+msgstr "اتحفظ، وهتلاقيه في «لسه ما اتبعتش»: {name}"

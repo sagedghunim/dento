@@ -2,14 +2,25 @@
 <dialog class="sheet" id="order-dialog" aria-labelledby="order-title">
 <form novalidate>
   <header class="dialog-head">
-    <h2 id="order-title">{% translate "Order from" %} <bdi dir="auto" data-order-supplier></bdi> <span class="pill" data-order-status></span></h2>
+    <h2 id="order-title"><span data-title-new hidden>{% translate "New order" %}</span><span data-title-order>{% translate "Order from" %} <bdi dir="auto" data-order-supplier></bdi> <span class="pill" data-order-status></span></span></h2>
     <button type="button" class="icon-btn" data-close aria-label="{% translate "Close" %}"><svg class="icon"><use href="#i-x"/></svg></button>
   </header>
   <div class="dialog-body tight">
+    {# The new order in one screen (Saged, 2026-12-01): pick the supplier and the screen grows with its items. #}
+    <label class="field" data-order-pick hidden>{% translate "Supplier" %}<select name="supplier_id" data-autofocus data-supplier-select data-no-none>
+      <option value="">{% translate "Pick a supplier" %}</option>
+    </select></label>
     <p class="muted" data-order-meta></p>
+    <div data-order-rows hidden>
+      <h3 class="order-group" data-group="short">{% translate "Short now" %}</h3>
+      <ul class="lines order-rows" data-rows="short"></ul>
+      <h3 class="order-group" data-group="rest">{% translate "The rest of their items" %}</h3>
+      <ul class="lines order-rows" data-rows="rest"></ul>
+      <p class="muted" data-rows-none hidden>{% translate "No items are registered with this supplier yet." %}</p>
+    </div>
     <ul class="lines order-lines" data-order-lines></ul>
     <div class="combo" data-order-add hidden>
-      <label class="field">{% translate "Add an item" %}<input data-item-q maxlength="60" dir="auto" autocomplete="off"
+      <label class="field">{% translate "Add another item" %}<input data-item-q maxlength="60" dir="auto" autocomplete="off"
         role="combobox" aria-expanded="false" aria-controls="order-item-list" aria-autocomplete="list" placeholder="{% translate "Type to pick an item" %}"></label>
       <ul class="combo-list" id="order-item-list" role="listbox" data-item-list hidden></ul>
     </div>
@@ -25,7 +36,7 @@
     <button type="button" class="btn ghost" data-discard hidden>{% translate "Discard" %}</button>
     <button type="button" class="btn ghost" data-close>{% translate "Close" %}</button>
     <button type="button" class="btn ghost danger" data-run data-cancel-order hidden>{% translate "Cancel the order" %}</button>
-    <button type="button" class="btn ghost" data-run data-save-order hidden>{% translate "Save" %}</button>
+    <button type="button" class="btn ghost" data-run data-save-order hidden>{% translate "Save and finish later" %}</button>
     <button type="submit" class="btn" data-submit></button>
   </footer>
 </form>
@@ -62,34 +73,6 @@
     <button type="button" class="btn ghost" data-discard hidden>{% translate "Discard" %}</button>
     <button type="button" class="btn ghost" data-close>{% translate "Close" %}</button>
     <button type="submit" class="btn" data-submit>{% translate "Receive" %}</button>
-  </footer>
-</form>
-</dialog>
-
-<dialog class="sheet small" id="new-order-dialog" aria-labelledby="new-order-title">
-<form novalidate>
-  <header class="dialog-head">
-    <h2 id="new-order-title">{% translate "New order" %}</h2>
-    <button type="button" class="icon-btn" data-close aria-label="{% translate "Close" %}"><svg class="icon"><use href="#i-x"/></svg></button>
-  </header>
-  <div class="dialog-body tight">
-    <label class="field">{% translate "Supplier" %}<select name="supplier_id" data-autofocus data-supplier-select data-no-none>
-      <option value="">{% translate "Pick a supplier" %}</option>
-    </select></label>
-    <div class="combo">
-      <label class="field">{% translate "First item" %}<input data-item-q maxlength="60" dir="auto" autocomplete="off"
-        role="combobox" aria-expanded="false" aria-controls="new-order-item-list" aria-autocomplete="list" placeholder="{% translate "Type to pick an item" %}"></label>
-      <ul class="combo-list" id="new-order-item-list" role="listbox" data-item-list hidden></ul>
-    </div>
-    <p class="picked" data-picked role="status"></p>
-    <label class="field">{% translate "Quantity" %}<input name="qty" dir="ltr" inputmode="numeric" autocomplete="off" maxlength="7" value="1"></label>
-    <p class="muted">{% translate "Add more items in the order after this. If this supplier has an order not sent yet, the item goes on it." %}</p>
-  </div>
-  <footer class="dialog-foot">
-    <p class="form-error" data-error role="alert"></p>
-    <button type="button" class="btn ghost" data-discard hidden>{% translate "Discard" %}</button>
-    <button type="button" class="btn ghost" data-close>{% translate "Close" %}</button>
-    <button type="submit" class="btn" data-submit>{% translate "Start the order" %}</button>
   </footer>
 </form>
 </dialog>

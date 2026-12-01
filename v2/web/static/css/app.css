@@ -1354,6 +1354,12 @@ button.chip-btn[aria-pressed="true"] { background: var(--teal-tint); border-colo
 .wa-box .btn { min-height: 52px; font-size: 1.05rem; }
 .picked { font-weight: 700; margin: 0; }
 .picked:empty { display: none; }
+/* The order in one screen (Saged, 2026-12-01): short items on top, then the rest; tap the row to tick it. */
+.order-group { font-size: .95rem; color: var(--muted); margin-block: 12px 2px; }
+.order-group:first-child { margin-block-start: 4px; }
+.order-pick { display: flex; gap: 10px; align-items: flex-start; flex: 1; min-width: 12rem; cursor: pointer; }
+.order-pick input { width: 22px; height: 22px; margin-block-start: 2px; flex: none; accent-color: var(--teal); }
+.order-suggest { font-weight: 700; color: var(--teal); }
 
 /* The supplier's dialog (Saged, 2026-11-25): its usual days, and tick boxes for the items it brings. */
 .time-field input { max-width: 10rem; }

@@ -238,8 +238,10 @@ function twoTaps(node) {
 // A supplier's items for the pick lists: theirs first with a small mark, then the rest (Saged, 2026-11-26).
 const ownFirst = (supplierId) => items.map((i) => (supplierId && i.supplier_id === supplierId ? { ...i, tag: t("ord_from_this") } : i))
   .sort((a, b) => (a.tag ? 0 : 1) - (b.tag ? 0 : 1));
-// The refill qty, as the server's refill counts it: up to the most, or twice the alert line; at least 1.
-const refillQty = (i) => Math.max((i.max_qty > 0 ? i.max_qty : 2 * i.threshold) - i.quantity, 1);
+// The most to keep, as the server's refill counts it (max_qty, or twice the alert line), and the suggestion:
+// fill up to it (Saged, 2026-12-01: have 13, min 15, max 50 → order 37).
+const topOf = (i) => (i.max_qty > 0 ? i.max_qty : 2 * i.threshold);
+const suggestOf = (i) => Math.max(topOf(i) - i.quantity, 0);
 // As the server's is_mobile (inventory/orders.py): 010, 011, 012 or 015 and 8 more digits; Arabic digits too.
 function isMobile(value) {
   let digits = [...(value || "")].map((c) => { const n = "٠١٢٣٤٥٦٧٨٩".indexOf(c); const m = "۰۱۲۳۴۵۶۷۸۹".indexOf(c);
@@ -250,18 +252,6 @@ function isMobile(value) {
 const twoWords = (name) => name.trim().split(/\s+/).filter(Boolean).length >= 2;
 
 const MAX_LINES = 30;  // as the server takes in one order (inventory/views.py)
-// The two lines on top: all that is short from this supplier, or all of its items; never one already there.
-function supplierLines(supplierId, there, add) {
-  if (!supplierId) return [];
-  const own = items.filter((i) => i.supplier_id === supplierId && !there.has(i.id));
-  const short = own.filter((i) => i.quantity <= i.threshold && !(i.need_qty > 0));  // as the server's refill
-  const out = [];
-  if (short.length) out.push({ name: t("ord_add_short", { n: localDigits(String(short.length)) }), run: () => add(short.map((i) => [i, refillQty(i)])) });
-  if (own.length > short.length) {
-    out.push({ name: t("ord_add_all", { n: localDigits(String(own.length)) }), run: () => add(own.map((i) => [i, 1])) });
-  }
-  return out;
-}
 
 const itemName = (id, fallback = "") => (items.find((i) => i.id === id) || {}).name || fallback || t("ord_an_item");
 function movedText(moved, fallback = "") {
@@ -270,17 +260,29 @@ function movedText(moved, fallback = "") {
     : t("ord_moved_list", { item: itemName(m.item_id, fallback), n: localDigits(m.qty) }))).join(" · ");
 }
 
-// --- one order (a draft is checked and sent here; a sent one received) ---
+// --- one order: a new one or a draft is made in one screen (Saged, 2026-12-01); a sent one is received ---
+// Pick the supplier and the screen grows: its short items on top, the rest below, each with what we have, the
+// minimum, the most and a suggestion. A tick puts the item on the order. If the supplier has an order not sent
+// yet, that one opens and the desk keeps adding to it.
 
 const orderDialog = document.getElementById("order-dialog");
-let current = null;     // the order as the server last answered
+let current = null;     // the order as the server last answered (id null: a new one not saved yet)
 let shownAs = "";       // its lines and note when shown, to know what changed
 let openOrder = async () => {};
+let startOrder = async () => {};
 
 if (orderDialog) {
   const form = orderDialog.querySelector("form");
   const submitter = new Submitter(orderDialog);
   const lines = orderDialog.querySelector("[data-order-lines]");
+  const rowsBox = orderDialog.querySelector("[data-order-rows]");
+  const rowsIn = { short: rowsBox.querySelector('[data-rows="short"]'), rest: rowsBox.querySelector('[data-rows="rest"]') };
+  const rowsNone = rowsBox.querySelector("[data-rows-none]");
+  const pickWrap = orderDialog.querySelector("[data-order-pick]");
+  const pickSelect = pickWrap.querySelector("select");
+  const titleNew = orderDialog.querySelector("[data-title-new]");
+  const titleOrder = orderDialog.querySelector("[data-title-order]");
+  const meta = orderDialog.querySelector("[data-order-meta]");
   const addBox = orderDialog.querySelector("[data-order-add]");
   const noteWrap = orderDialog.querySelector("[data-order-note-wrap]");
   const noteField = form.elements.namedItem("note");
@@ -291,10 +293,12 @@ if (orderDialog) {
   const cancelButton = orderDialog.querySelector("[data-cancel-order]");
   const saveButton = orderDialog.querySelector("[data-save-order]");
   let warned = false;
+  let fresh = false;      // opened from "New order": the supplier can still be picked
 
+  const allRows = () => [...rowsBox.querySelectorAll("[data-row]")];
+  const ticked = () => allRows().filter((li) => li.querySelector("[data-tick]").checked);
   const draftNow = () => ({
-    lines: [...lines.querySelectorAll("[data-line]")].map((li) => ({
-      item_id: Number(li.dataset.line), qty: parseWhole(li.querySelector("input").value) })),
+    lines: ticked().map((li) => ({ item_id: Number(li.dataset.row), qty: parseWhole(li.querySelector(".qty-input").value) })),
     note: noteField.value.trim(),
   });
   const changed = () => current && current.status === "draft" && JSON.stringify(draftNow()) !== shownAs;
@@ -311,54 +315,98 @@ if (orderDialog) {
   orderDialog.addEventListener("cancel", holdClose);
   wireClose(orderDialog);
 
-  function lineNode(line, draft) {
+  // A sent or closed order's line: what was asked, what came, and "he doesn't have it".
+  function lineNode(line) {
     const li = el("li");
     const main = el("div", "mat-main");
     main.append(el("strong")); main.firstChild.append(bdi(line.name));
-    if (draft) {
-      li.dataset.line = String(line.item_id);
-      main.append(el("p", "muted", t("ord_have", { n: localDigits(line.quantity), unit: line.unit || "" })));
-      const qty = el("input", "qty-input");
-      Object.assign(qty, { dir: "ltr", inputMode: "numeric", autocomplete: "off", maxLength: 7, value: String(line.qty) });
-      qty.setAttribute("aria-label", t("ord_qty_of", { name: line.name }));
-      const unit = el("span", "muted", line.unit || "");
-      const remove = button(t("ord_remove"), { "data-remove-line": "", "aria-label": t("ord_remove_of", { name: line.name }) });
-      const side = el("div", "row-actions");
-      side.append(qty, unit, remove);
-      li.append(main, side);
-    } else {
-      const got = line.received ? t("ord_got", { n: localDigits(line.received) }) : "";
-      const short = line.missing ? t("ord_missing_n", { n: localDigits(line.missing) }) : "";
-      main.append(el("p", "muted", [t("ord_asked", { n: localDigits(line.qty), unit: line.unit || "" }), got, short].filter(Boolean).join(" · ")));
-      li.append(main);
-      // "He doesn't have it": what is still to come moves to the backup supplier or the list.
-      const left = line.qty - (line.received || 0) - (line.missing || 0);
-      if (current && current.status === "sent" && left > 0) {
-        li.append(button(t("ord_not_here"), { "data-not-here": String(line.item_id), "data-name": line.name,
-                                             "aria-label": t("ord_not_here_of", { name: line.name }) }));
-      }
+    const got = line.received ? t("ord_got", { n: localDigits(line.received) }) : "";
+    const short = line.missing ? t("ord_missing_n", { n: localDigits(line.missing) }) : "";
+    main.append(el("p", "muted", [t("ord_asked", { n: localDigits(line.qty), unit: line.unit || "" }), got, short].filter(Boolean).join(" · ")));
+    li.append(main);
+    // "He doesn't have it": what is still to come moves to the backup supplier or the list.
+    const left = line.qty - (line.received || 0) - (line.missing || 0);
+    if (current && current.status === "sent" && left > 0) {
+      li.append(button(t("ord_not_here"), { "data-not-here": String(line.item_id), "data-name": line.name,
+                                           "aria-label": t("ord_not_here_of", { name: line.name }) }));
     }
     return li;
+  }
+
+  // A draft's row: tick, name, «عندك / الأدنى / الأقصى», the suggestion, and the quantity box (digits only).
+  function rowNode(info, qty) {
+    const li = el("li", "order-row");
+    li.dataset.row = String(info.id);
+    const pick = el("label", "order-pick");
+    const tick = el("input");
+    Object.assign(tick, { type: "checkbox", checked: qty > 0 });
+    tick.dataset.tick = "";
+    tick.setAttribute("aria-label", t("ord_tick_of", { name: info.name }));
+    const main = el("div", "mat-main");
+    main.append(el("strong")); main.firstChild.append(bdi(info.name));
+    main.append(el("p", "muted", t("ord_facts", { n: localDigits(info.quantity), min: localDigits(info.threshold),
+                                                  max: localDigits(topOf(info)) })));
+    const suggest = suggestOf(info);
+    if (suggest > 0) main.append(el("p", "order-suggest", t("ord_suggest", { n: localDigits(suggest) })));
+    pick.append(tick, main);
+    const box = el("input", "qty-input");
+    Object.assign(box, { dir: "ltr", inputMode: "numeric", autocomplete: "off", maxLength: 7, value: qty > 0 ? String(qty) : "",
+                         placeholder: localDigits(suggest || 1) });
+    box.dataset.suggest = String(suggest || 1);
+    box.setAttribute("aria-label", t("ord_qty_of", { name: info.name }));
+    const side = el("div", "row-actions");
+    side.append(box, el("span", "muted", info.unit || ""));
+    li.append(pick, side);
+    return li;
+  }
+
+  const isShort = (i) => i.quantity <= i.threshold;
+  const infoOf = (line) => items.find((i) => i.id === line.item_id)
+    || { id: line.item_id, name: line.name, unit: line.unit, quantity: line.quantity, threshold: line.threshold, max_qty: 0 };
+  const placeRow = (info, qty) => rowsIn[isShort(info) ? "short" : "rest"].append(rowNode(info, qty));
+  function showGroups() {
+    for (const [name, list] of Object.entries(rowsIn)) {
+      rowsBox.querySelector(`[data-group="${name}"]`).hidden = !list.children.length;
+    }
+    rowsNone.hidden = allRows().length > 0;
   }
 
   function render(order) {
     current = order;
     warned = false;
     const draft = order.status === "draft";
+    orderDialog.classList.remove("small");
+    pickWrap.hidden = !(fresh && draft);
+    titleNew.hidden = Boolean(order.id);
+    titleOrder.hidden = !order.id;
     orderDialog.querySelector("[data-order-supplier]").textContent = order.supplier_name;
     pill(orderDialog.querySelector("[data-order-status]"), order.status);
-    const meta = [order.supplier_phone ? phoneText(order.supplier_phone) : t("ord_no_phone")];
-    if (order.sent_at) meta.push(t("ord_sent_on", { day: dayText(order.sent_at) }));
-    orderDialog.querySelector("[data-order-meta]").textContent = meta.join(" · ");
-    lines.replaceChildren(...order.lines.map((line) => lineNode(line, draft)));
-    if (!order.lines.length) lines.append(el("li", "empty-note", t("ord_empty")));
+    const facts = [order.supplier_phone ? phoneText(order.supplier_phone) : t("ord_no_phone")];
+    if (order.sent_at) facts.push(t("ord_sent_on", { day: dayText(order.sent_at) }));
+    meta.textContent = facts.join(" · ");
+    rowsBox.hidden = !draft;
+    lines.hidden = draft;
+    if (draft) {
+      // The supplier's items, then any other item already on the order.
+      const there = new Map(order.lines.map((l) => [l.item_id, l]));
+      const infos = items.filter((i) => i.supplier_id === order.supplier_id);
+      for (const l of order.lines) if (!infos.some((i) => i.id === l.item_id)) infos.push(infoOf(l));
+      rowsIn.short.replaceChildren(); rowsIn.rest.replaceChildren();
+      for (const info of infos) placeRow(info, there.has(info.id) ? there.get(info.id).qty : 0);
+      showGroups();
+      lines.replaceChildren();
+    } else {
+      rowsIn.short.replaceChildren(); rowsIn.rest.replaceChildren();
+      lines.replaceChildren(...order.lines.map(lineNode));
+      if (!order.lines.length) lines.append(el("li", "empty-note", t("ord_empty")));
+    }
     addBox.hidden = !draft;
     noteWrap.hidden = !draft;
     noteField.value = order.note || "";
     noteText.hidden = draft || !order.note;
     noteText.textContent = order.note || "";
     saveButton.hidden = !draft;
-    cancelButton.hidden = !["draft", "sent"].includes(order.status);
+    cancelButton.hidden = !order.id || !["draft", "sent"].includes(order.status);
     cancelButton.textContent = t("ord_cancel");
     delete cancelButton.dataset.armed;
     submit.hidden = !["draft", "sent"].includes(order.status);
@@ -366,38 +414,108 @@ if (orderDialog) {
     shownAs = draft ? JSON.stringify(draftNow()) : "";
   }
 
-  const addLine = (item, qty = 1, many = false) => {
-    const there = lines.querySelector(`[data-line="${item.id}"]`);
-    if (there) { if (!many) there.querySelector("input").focus(); return; }
-    const empty = lines.querySelector(".empty-note");
-    if (empty) empty.remove();
-    lines.append(lineNode({ item_id: item.id, name: item.name, unit: item.unit, quantity: item.quantity, qty }, true));
-    if (!many) lines.lastElementChild.querySelector("input").select();
-    submitter.say("");
-  };
-  const addMany = (pairs) => {
-    const room = Math.max(MAX_LINES - lines.querySelectorAll("[data-line]").length, 0);
-    pairs.slice(0, room).forEach(([item, qty]) => addLine(item, qty, true));
-    if (room) toast(t("ord_added_n", { n: localDigits(String(Math.min(pairs.length, room))) }));
-    if (pairs.length > room) alertMessage(t("ord_max_lines", { n: localDigits(String(MAX_LINES)) }));
-  };
-  const onOrder = () => new Set([...lines.querySelectorAll("[data-line]")].map((li) => Number(li.dataset.line)));
-  picker(addBox.querySelector("[data-item-q]"), addBox.querySelector("[data-item-list]"),
-         () => ownFirst(current && current.supplier_id), (item) => addLine(item), null,
-         { top: () => (current ? supplierLines(current.supplier_id, onOrder(), addMany) : []) });
+  // "New order" before a supplier is picked: a small screen with the supplier box only.
+  function showEmpty() {
+    current = null;
+    shownAs = "";
+    orderDialog.classList.add("small");
+    pickWrap.hidden = false;
+    titleNew.hidden = false;
+    titleOrder.hidden = true;
+    meta.textContent = t("ord_pick_first");
+    rowsBox.hidden = true;
+    lines.hidden = true;
+    for (const node of [addBox, noteWrap, noteText, saveButton, cancelButton, submit]) node.hidden = true;
+    noteField.value = "";
+  }
 
+  // The supplier picked: its order not sent yet if it has one, else a new one (saved on Save or Send).
+  let picking = 0;
+  async function pickSupplier(id) {
+    const ticket = ++picking;
+    meta.textContent = t("loading");
+    const open = await get("/api/v1/inventory/orders?state=open");
+    if (ticket !== picking || !orderDialog.open) return;
+    if (!isOk(open)) { meta.textContent = ""; submitter.say(errorMessage(open, t("failed"))); return; }
+    const draft = (open.data.orders || []).find((o) => o.supplier_id === id && o.status === "draft");
+    if (draft) {
+      const one = await get(`/api/v1/inventory/orders/${draft.id}`);
+      if (ticket !== picking || !orderDialog.open) return;
+      if (!isOk(one)) { meta.textContent = ""; submitter.say(errorMessage(one, t("failed"))); return; }
+      render(one.data.order);
+      return;
+    }
+    const s = suppliers.find((x) => x.id === id) || {};
+    render({ id: null, status: "draft", supplier_id: id, supplier_name: s.name || "", supplier_phone: s.phone || "", lines: [], note: "" });
+  }
+
+  pickSelect.addEventListener("change", () => {
+    if (changed()) {  // never lose ticks by changing the supplier
+      pickSelect.value = current ? String(current.supplier_id) : "";
+      submitter.say(t("ord_save_before_switch"));
+      return;
+    }
+    submitter.say("");
+    if (!pickSelect.value) { picking++; showEmpty(); return; }
+    pickSupplier(Number(pickSelect.value));
+  });
+
+  // A tick fills the box with the suggestion; a number in the box ticks; no more than the server takes.
+  const full = () => ticked().length > MAX_LINES;
+  const tooMany = () => alertMessage(t("ord_max_lines", { n: localDigits(String(MAX_LINES)) }));
+  rowsBox.addEventListener("change", (event) => {
+    const tick = event.target.closest("[data-tick]");
+    if (!tick) return;
+    const box = tick.closest("[data-row]").querySelector(".qty-input");
+    if (tick.checked && full()) { tick.checked = false; tooMany(); return; }
+    if (tick.checked && !parseWhole(box.value)) box.value = box.dataset.suggest;
+    if (!tick.checked) box.value = "";
+    submitter.say("");
+  });
+  rowsBox.addEventListener("input", (event) => {
+    const box = event.target;
+    if (!box.classList.contains("qty-input")) return;
+    const digits = box.value.replace(/[^0-9٠-٩۰-۹]/g, "");
+    if (digits !== box.value) box.value = digits;
+    const tick = box.closest("[data-row]").querySelector("[data-tick]");
+    const on = (parseWhole(digits) || 0) > 0;
+    if (on && !tick.checked) { tick.checked = true; if (full()) { tick.checked = false; box.value = ""; tooMany(); } }
+    else if (!on && tick.checked && !digits) tick.checked = false;
+    submitter.say("");
+  });
   // Enter in a quantity never sends the order: it moves on to the next box, then to Save.
-  lines.addEventListener("keydown", (event) => {
+  rowsBox.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || !event.target.classList.contains("qty-input")) return;
     event.preventDefault();
-    const boxes = [...lines.querySelectorAll(".qty-input")];
+    const boxes = [...rowsBox.querySelectorAll(".qty-input")];
     const next = boxes[boxes.indexOf(event.target) + 1] || form.querySelector("[data-save-order]:not([hidden])");
     if (next) next.focus();
   });
 
+  // Any other item (from another supplier): it joins the rows, ticked.
+  const addOther = (item) => {
+    let row = rowsBox.querySelector(`[data-row="${item.id}"]`);
+    if (!row) {
+      if (ticked().length >= MAX_LINES) { tooMany(); return; }
+      placeRow(item, suggestOf(item) || 1);
+      showGroups();
+      row = rowsBox.querySelector(`[data-row="${item.id}"]`);
+    } else {
+      const tick = row.querySelector("[data-tick]");
+      if (!tick.checked) {
+        if (ticked().length >= MAX_LINES) { tooMany(); return; }
+        tick.checked = true;
+        const box = row.querySelector(".qty-input");
+        if (!parseWhole(box.value)) box.value = box.dataset.suggest;
+      }
+    }
+    row.querySelector(".qty-input").select();
+    submitter.say("");
+  };
+  picker(addBox.querySelector("[data-item-q]"), addBox.querySelector("[data-item-list]"),
+         () => ownFirst(current && current.supplier_id), addOther);
+
   lines.addEventListener("click", (event) => {
-    const remove = event.target.closest("[data-remove-line]");
-    if (remove && !orderDialog.dataset.busy && !submitter.unknown) remove.closest("li").remove();
     const notHere = event.target.closest("[data-not-here]");
     if (notHere) markMissing(notHere);
   });
@@ -440,21 +558,48 @@ if (orderDialog) {
     if (!isOk(result)) { alertMessage(errorMessage(result, t("failed"))); return; }
     submitter.reset();
     waBox.hidden = true;
+    fresh = false;
     render(result.data.order);
     openDialog(orderDialog, opener);
   };
 
-  // A draft's lines as left, checked here first.
+  // "New order", or "Order from them" on a supplier's row (the supplier already picked).
+  startOrder = (supplierId, opener) => {
+    if (orderDialog.open) return;
+    if (submitter.holdsUnknown()) { openDialog(orderDialog, opener); return; }
+    if (!suppliers.some((s) => s.is_active)) { alertMessage(t("ord_need_supplier")); return; }
+    submitter.reset();
+    waBox.hidden = true;
+    fresh = true;
+    showEmpty();
+    pickSelect.value = supplierId ? String(supplierId) : "";
+    openDialog(orderDialog, opener);
+    if (pickSelect.value) pickSupplier(supplierId);
+  };
+
+  // A draft's ticked lines as left, checked here first.
   function draftBody() {
     const now = draftNow();
-    for (const line of now.lines) if (!line.qty || line.qty > 100000) { submitter.say(t("bad_qty")); return null; }
+    if (!now.lines.length && !current.id) { submitter.say(t("ord_add_first")); return null; }
+    for (const line of now.lines) {
+      if (!line.qty || line.qty > 100000) {
+        submitter.say(t("bad_qty"));
+        const box = rowsBox.querySelector(`[data-row="${line.item_id}"] .qty-input`);
+        if (box) box.focus();
+        return null;
+      }
+    }
     return now;
   }
 
+  // A new order is made (into the supplier's open one, if one was opened meanwhile); a draft is changed.
   async function saveDraft() {
     const body = draftBody();
     if (!body) return null;
-    const result = await submitter.run("PUT", `/api/v1/inventory/orders/${current.id}`, body, t("ord_saved_label", { name: current.supplier_name }));
+    const label = t("ord_saved_label", { name: current.supplier_name });
+    const result = current.id
+      ? await submitter.run("PUT", `/api/v1/inventory/orders/${current.id}`, body, label)
+      : await submitter.run("POST", "/api/v1/inventory/orders", { supplier_id: current.supplier_id, ...body }, label);
     if (!result || !isOk(result)) return null;
     render(result.data.order);
     return result;
@@ -463,12 +608,10 @@ if (orderDialog) {
   // WhatsApp: a blank window opens inside the tap (before any wait), then gets the link. If the browser blocked
   // it, the big "Open WhatsApp" button stays (design H1 flow 3).
   async function sendNow() {
+    if (current.status === "draft" && !ticked().length) { submitter.say(t("ord_add_first")); return; }
     const win = window.open("", "_blank");
     if (win) { try { win.opener = null; } catch (e) { /* ignore */ } }
-    if (current.status === "draft") {
-      if (!lines.querySelector("[data-line]")) { if (win) win.close(); submitter.say(t("ord_add_first")); return; }
-      if (changed() && !(await saveDraft())) { if (win) win.close(); return; }
-    }
+    if (current.status === "draft" && (!current.id || changed()) && !(await saveDraft())) { if (win) win.close(); return; }
     const result = await submitter.run("POST", `/api/v1/inventory/orders/${current.id}/send`, {}, t("ord_sent_label", { name: current.supplier_name }));
     if (!result || !isOk(result)) { if (win) win.close(); return; }
     afterSend(result.data, win);
@@ -502,15 +645,18 @@ if (orderDialog) {
     }
   });
 
+  // «احفظ وكمّل بعدين»: saves, closes, and the order waits under «لسه ما اتبعتش».
   saveButton.addEventListener("click", async () => {
-    if (orderDialog.dataset.busy || submitter.unknown) return;
-    if (!changed()) { toast(t("saved")); return; }
-    if (await saveDraft()) { toast(t("ord_saved_label", { name: current.supplier_name })); loadOrders(); }
+    if (orderDialog.dataset.busy || submitter.unknown || !current) return;
+    if ((!current.id || changed()) && !(await saveDraft())) return;
+    const name = current.supplier_name;
+    orderDialog.close();
+    toast(t("ord_saved_later", { name }));
+    loadOrders();
   });
 
-
   cancelButton.addEventListener("click", async () => {
-    if (orderDialog.dataset.busy || submitter.unknown || !twoTaps(cancelButton)) return;
+    if (orderDialog.dataset.busy || submitter.unknown || !current || !current.id || !twoTaps(cancelButton)) return;
     const result = await submitter.run("POST", `/api/v1/inventory/orders/${current.id}/cancel`, {}, t("ord_cancelled_label", { name: current.supplier_name }));
     if (!result || !isOk(result)) return;
     render(result.data.order);
@@ -633,69 +779,6 @@ if (receiveDialog) {
     if (late.length) alertMessage(late.map((l) => t("ord_late", { item: itemName(l.item_id), name: l.supplier_name })).join(" "));
     window.dispatchEvent(new CustomEvent("hamada:stock-changed"));
     loadOrders();
-  });
-}
-
-// --- a new order by hand ---
-
-const newOrderDialog = document.getElementById("new-order-dialog");
-let startOrder = () => {};
-if (newOrderDialog) {
-  const form = newOrderDialog.querySelector("form");
-  const submitter = new Submitter(newOrderDialog);
-  const select = form.elements.namedItem("supplier_id");
-  const q = newOrderDialog.querySelector("[data-item-q]");
-  let picked = null;
-  let pickedMany = null;  // [[item, qty], ...] from "all that is short" or "all its items"
-  wireClose(newOrderDialog);
-  const qtyField = form.elements.namedItem("qty");
-  const pickedLine = newOrderDialog.querySelector("[data-picked]");
-  const show = () => {
-    q.placeholder = t("ord_type_item");
-    pickedLine.textContent = pickedMany ? t("ord_picked_n", { n: localDigits(String(pickedMany.length)) })
-      : picked ? t("ord_picked", { name: picked.name }) : "";
-    qtyField.closest(".field").hidden = Boolean(pickedMany);
-  };
-  picker(q, newOrderDialog.querySelector("[data-item-list]"), () => ownFirst(Number(select.value)),
-         (item) => { picked = item; pickedMany = null; show(); qtyField.focus(); }, null,
-         { top: () => supplierLines(Number(select.value), new Set(), (pairs) => {
-           if (pairs.length > MAX_LINES) alertMessage(t("ord_max_lines", { n: localDigits(String(MAX_LINES)) }));
-           pickedMany = pairs.slice(0, MAX_LINES); picked = null; show();
-         }) });
-  select.addEventListener("change", () => { if (pickedMany) { pickedMany = null; show(); } });
-
-  startOrder = (supplierId, opener) => {
-    if (submitter.holdsUnknown()) { openDialog(newOrderDialog, opener); return; }
-    if (!suppliers.some((s) => s.is_active)) { alertMessage(t("ord_need_supplier")); return; }
-    form.reset();
-    submitter.reset();
-    picked = null;
-    pickedMany = null;
-    show();
-    if (supplierId) select.value = String(supplierId);
-    openDialog(newOrderDialog, opener);
-  };
-
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (newOrderDialog.dataset.busy) return;
-    let body = null;
-    if (!submitter.unknown) {
-      if (!select.value) { submitter.say(t("ord_pick_supplier")); select.focus(); return; }
-      if (pickedMany) {
-        body = { supplier_id: Number(select.value), lines: pickedMany.map(([item, qty]) => ({ item_id: item.id, qty: Math.min(qty, 100000) })) };
-      } else {
-        if (!picked) { submitter.say(t("ord_pick_item")); q.focus(); return; }
-        const qty = parseWhole(qtyField.value);
-        if (!qty || qty > 100000) { submitter.say(t("bad_qty")); return; }
-        body = { supplier_id: Number(select.value), lines: [{ item_id: picked.id, qty }] };
-      }
-    }
-    const result = await submitter.run("POST", "/api/v1/inventory/orders", body, t("ord_started_label"));
-    if (!result || !isOk(result)) return;
-    newOrderDialog.close();
-    loadOrders();
-    openOrder(result.data.order.id, ordersList);
   });
 }
 
