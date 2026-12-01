@@ -371,6 +371,21 @@ class ChartAndPlanTests(M2TestCase):
         self.assertEqual(call(self.doc, "PUT", url, {"teeth": []}).status_code, 400)
         self.assertEqual(call(self.a.client("assistant"), "PUT", url, {"teeth": bad[:1]}).status_code, 403)
 
+    def test_a_filling_or_caries_needs_its_surfaces(self):
+        # The doctor can't save a filling with no surfaces (Saged, 2026-12-01); nothing of the lot is saved.
+        url = f"/api/v1/patients/{self.patient}/teeth"
+        r = call(self.doc, "PUT", url, {"teeth": [
+            {"tooth": 31, "condition": "missing", "expected_condition": None},
+            {"tooth": 41, "condition": "filling", "expected_condition": None}]})
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertEqual((r.json()["error"]["fields"], r.json()["error"]["tooth_number"]), ({"surfaces": "required"}, 41))
+        with clinic_transaction(self.a.id, self.a.shard):
+            self.assertFalse(Tooth.objects.filter(clinic_id=self.a.id, tooth=31).exists())
+        r = call(self.doc, "PUT", f"{url}/41", {"condition": "caries", "surfaces": []})
+        self.assertEqual(r.status_code, 400, r.content)
+        r = call(self.doc, "PUT", f"{url}/41", {"condition": "filling", "surfaces": ["B"]})
+        self.assertEqual(r.status_code, 200, r.content)
+
 
 class TimelineAndBalanceTests(M2TestCase):
     def test_the_timeline_is_newest_first_across_kinds_and_pages_without_gaps(self):

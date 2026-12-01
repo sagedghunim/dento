@@ -2,23 +2,19 @@
 
 **Project:** Dento (Hamada v2): Django 6.1 + PostgreSQL multi-clinic dental platform. Live at dento-jet.vercel.app (deploy with deploy5.sh, see docs/OPS.md).
 
-## State now (2026-11-30)
-- «تعديل» round 2 is DONE, committed (dc4092a), pushed and deployed; Saged has not tried it yet.
-  - Save keeps the dialog open and shows «تم الحفظ ✓» on the row; the file reloads when the dialog closes.
-  - A payment fix that leaves a closed drawer less short cuts the shortage deduction, or voids it when nothing is short.
-  - A plan closed as paid opens again when a fix leaves it short.
-  - A payment fixed to 0 = «ما اتدفعتش»: he owes it again; staff never see the row.
-  - Staff read the file clean. The owner sees an edit trail under each row (who, when, from → to, reason). Others need the new sub-switches «يشوف تفاصيل تعديلات الكشف / الحسابات» (default off, separate from editing).
-  - Full panel: chief judge APPROVE. Migrations: billing 0015 (check NOT VALID), audit 0004 (partial index, concurrent).
-- Full suite: 986 tests. The «Edited» string was removed after the run; one scheduling test (TodayTests recent order) failed once and passes alone, an ordering tie that is unrelated.
-- Not committed (not this task): .claude/agents, CLAUDE.md, docs/BACKLOG.md, docs/DECISIONS.md, docs/OPS.md, docs/archive, _claude-setup.
+## State now (2026-12-01)
+- «تعديل» round 2 is confirmed working live. SARA changed bill 171's payment (patient Saged) 100 → 120 and back to 100. HAMADA (with Saged's 2FA code) sees both trail rows. SARA sees only «اتعدّل».
+- «خصم العيلة» 1225 is closed. It was bill 174 (ali maher hossam, subtotal 1225); the 15% discount was saved correctly. The dialog row did not refresh after a save. That is fixed: the row rewrites total, discount and name. Committed d87138e, pushed and deployed; the live JS carries it. web.test_file_edits passes (17).
+- Project memory and agent setup files committed (b91e1a9).
+- Local PostgreSQL was started this session (pg.ps1 start).
+- The full suite was not run this session (only web.test_file_edits).
+- Vercel suggests Saged turn on 2FA on his Vercel account (told him).
 
 ## Next step
-1. Ask Saged to try «تعديل» round 2 on dento-jet (desk SARA, owner HAMADA).
-2. «خصم العيلة» on bill 1225 (patient علي ماهر حسام, 28 Nov): ask Saged before reading live data, then check the bill's discount on Neon.
-3. Then remind him of BACKLOG item 5's list (B: stopped midway + wa.me, then A: plan on WhatsApp).
+1. Remind Saged of BACKLOG item 5's list: B (patients who stopped midway + wa.me button) first, then A (plan on WhatsApp); explain each before building.
+2. Optional: ask Saged to try a discount save in «تعديل» and see the row update.
 
 ## Open questions
-- «خصم العيلة» bill 1225 (BACKLOG)
 - Timeline showing a 0 payment to the owner? (BACKLOG, round 2 deferred c)
-- TodayTests recent-order tie: make the test order stable (unknown cause beyond the tie)
+- TodayTests recent-order tie: make the test order stable
+- Round 2 deferred items a, b, d (BACKLOG)

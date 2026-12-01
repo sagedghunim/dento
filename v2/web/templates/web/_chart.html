@@ -59,6 +59,7 @@
             {% for code, label in legend %}<label class="cond"><input type="radio" name="condition" value="{{ code }}"><span><span class="key" data-condition="{{ code }}" aria-hidden="true"></span>{{ label }}</span></label>{% endfor %}
           </fieldset>
           {% include "web/_surfaces.html" %}
+          <p class="notice" data-again role="status" hidden></p>
           <label class="field">{% translate "Note (optional)" %}<input name="note" maxlength="200" autocomplete="off" dir="auto"></label>
           <p class="muted">{% translate "Change as many teeth as you need, then save them all at once under the chart." %}</p>
         </form>

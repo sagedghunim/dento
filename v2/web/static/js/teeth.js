@@ -71,6 +71,7 @@ const busy = () => Boolean(panel.querySelector("[data-part][data-busy], [data-pa
 function open(n, button) {
   if (current === n && !panel.hidden) { panel.querySelector("#panel-title").focus(); return; }
   if (busy()) { alertMessage(t("finish_first")); return; }
+  if (current != null && !panel.hidden && missingSurfaces(current)) { askSurfaces(current); return; }
   current = n;
   opener = button;
   document.querySelectorAll(".tooth[aria-pressed='true']").forEach((b) => b.setAttribute("aria-pressed", "false"));
@@ -86,6 +87,7 @@ function open(n, button) {
 
 function close() {
   if (busy()) { alertMessage(t("finish_first")); return; }
+  if (current != null && missingSurfaces(current)) { askSurfaces(current); return; }
   panel.hidden = true;
   layout.classList.remove("with-panel");
   document.querySelectorAll(".tooth[aria-pressed='true']").forEach((b) => b.setAttribute("aria-pressed", "false"));
@@ -128,6 +130,18 @@ function surfacesFor(form, condition) {
 }
 const checkedSurfaces = (form) => Array.from(form.querySelectorAll('[name="surface"]:checked'), (c) => c.value);
 
+// A filling or caries names its surfaces before the tooth closes or saves (Saged, 2026-12-01).
+const missingSurfaces = (n) => {
+  const change = pending.get(n);
+  return Boolean(change && takesSurfaces(change.condition) && !change.surfaces.length);
+};
+function askSurfaces(n) {
+  alertMessage(t("pick_surfaces", { n: localDigits(n) }));
+  const box = panel.querySelector('[data-part="finding"] [data-surfaces]');
+  const first = box && !box.hidden && box.querySelector("input");
+  if (first) first.focus();
+}
+
 // --- findings: changed on as many teeth as needed, then one Save for all (Saged, 2026-11-22) ---
 // PUT patients/{id}/teeth with each tooth and the condition the screen showed; one stale tooth refuses the lot.
 
@@ -151,6 +165,13 @@ if (saveBar) {
     let body = saveSubmitter.unknown ? saveSubmitter.unknown.body : null;
     if (!body) {
       if (!pending.size) return;
+      const bare = current != null && missingSurfaces(current) ? current : [...pending.keys()].find(missingSurfaces);
+      if (bare != null) {
+        const buttons = [...document.querySelectorAll(`.tooth[data-tooth="${bare}"]`)];
+        if (current !== bare) open(bare, buttons.find((b) => b.offsetParent !== null) || buttons[0]);
+        askSurfaces(bare);
+        return;
+      }
       body = { teeth: [...pending].map(([n, change]) => {
         const before = saved(n);
         return { tooth: n, ...change, expected_condition: before.recorded ? before.condition : null };
@@ -209,6 +230,16 @@ if (saveBar) {
 
 function findingPart(section) {
   const form = section.querySelector("form");
+  const again = section.querySelector("[data-again]");
+  // The same finding again on a tooth that already has it: allowed, but said (Saged, 2026-12-01).
+  function sayAgain(n) {
+    const change = pending.get(n);
+    const before = saved(n);
+    const repeat = Boolean(change) && before.recorded && change.condition === before.condition
+      && change.condition !== "healthy";
+    again.hidden = !repeat;
+    if (repeat) again.textContent = t("tooth_again", { what: labels[change.condition] || change.condition });
+  }
   function stage() {
     const n = current;
     if (n == null) return;
@@ -220,6 +251,7 @@ function findingPart(section) {
     const same = change.condition === before.condition && change.surfaces.join() === before.surfaces.join()
       && change.note === (before.note || "");
     if (same) pending.delete(n); else pending.set(n, change);
+    sayAgain(n);
     paint(n);
     showState();
     updateBar();
@@ -238,6 +270,7 @@ function findingPart(section) {
     s.surfaces.forEach((v) => { const c = form.querySelector(`[name="surface"][value="${v}"]`); if (c) c.checked = true; });
     form.elements.namedItem("note").value = s.note || "";
     surfacesFor(form, s.condition);
+    sayAgain(current);
   }
   return { reset() { fill(); } };
 }

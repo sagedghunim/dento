@@ -927,6 +927,10 @@ def set_tooth(ctx, patient_id, tooth, condition, surfaces, note, appointment_id=
         if appointment["patient_id"] != patient["id"]:
             raise not_found("appointment")
         check_edit(ctx, appointment)
+    if condition in SURFACE_CONDITIONS and not surfaces:
+        # A filling or caries names its surfaces (Saged, 2026-12-01): "مينفعش يقفل الا لما يختار الأسطح".
+        raise ApiError("invalid", _("Tooth %(n)s: pick the surfaces.") % {"n": tooth}, fields={"surfaces": "required"},
+                       extra={"tooth_number": tooth})
     current = sql.row(ctx, 'SELECT id, tooth, condition, surfaces, note, updated_at FROM "clinical_tooth" '
                            "WHERE clinic_id = %s AND patient_id = %s AND tooth = %s FOR NO KEY UPDATE",
                       [ctx.clinic_id, patient["id"], tooth])

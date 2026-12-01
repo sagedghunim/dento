@@ -6117,5 +6117,16 @@ msgstr "ما اتدفعتش"
 msgid "Edited %(day)s · %(time)s"
 msgstr "اتعدّل %(day)s · %(time)s"
 
-msgid "A refund of this payment is waiting for the owner's OK: settle it first."
+msgid ""
+"A refund of this payment is waiting for the owner's OK: settle it first."
 msgstr "فيه استرجاع للدفعة دي مستني موافقة صاحب الحساب: خلّصه الأول."
+
+#, python-format
+msgid "Tooth %(n)s: pick the surfaces."
+msgstr "السنة %(n)s: اختار الأسطح الأول."
+
+msgid "Tooth {n}: pick the surfaces first."
+msgstr "السنة {n}: اختار الأسطح الأول."
+
+msgid "This tooth already has «{what}» recorded. Saving records it again."
+msgstr "على فكرة: السنة دي متسجل عليها «{what}» قبل كده. لو حفظت هتتسجل تاني."
