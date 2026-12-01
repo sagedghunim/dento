@@ -293,6 +293,7 @@ if (orderDialog) {
   const cancelButton = orderDialog.querySelector("[data-cancel-order]");
   const saveButton = orderDialog.querySelector("[data-save-order]");
   let warned = false;
+  let picking = 0;        // the last supplier picked: an older answer is dropped
   let fresh = false;      // opened from "New order": the supplier can still be picked
 
   const allRows = () => [...rowsBox.querySelectorAll("[data-row]")];
@@ -314,6 +315,9 @@ if (orderDialog) {
   orderDialog.addEventListener("click", (event) => { if (event.target.closest("[data-close]")) holdClose(event); }, true);
   orderDialog.addEventListener("cancel", holdClose);
   wireClose(orderDialog);
+  // Any change after the warning warns again; a closed screen drops a supplier still loading.
+  noteField.addEventListener("input", () => { warned = false; });
+  orderDialog.addEventListener("close", () => { picking++; });
 
   // A sent or closed order's line: what was asked, what came, and "he doesn't have it".
   function lineNode(line) {
@@ -430,7 +434,6 @@ if (orderDialog) {
   }
 
   // The supplier picked: its order not sent yet if it has one, else a new one (saved on Save or Send).
-  let picking = 0;
   async function pickSupplier(id) {
     const ticket = ++picking;
     meta.textContent = t("loading");
@@ -470,6 +473,7 @@ if (orderDialog) {
     if (tick.checked && full()) { tick.checked = false; tooMany(); return; }
     if (tick.checked && !parseWhole(box.value)) box.value = box.dataset.suggest;
     if (!tick.checked) box.value = "";
+    warned = false;
     submitter.say("");
   });
   rowsBox.addEventListener("input", (event) => {
@@ -480,7 +484,8 @@ if (orderDialog) {
     const tick = box.closest("[data-row]").querySelector("[data-tick]");
     const on = (parseWhole(digits) || 0) > 0;
     if (on && !tick.checked) { tick.checked = true; if (full()) { tick.checked = false; box.value = ""; tooMany(); } }
-    else if (!on && tick.checked && !digits) tick.checked = false;
+    else if (!on && tick.checked) tick.checked = false;  // empty or 0: off the order
+    warned = false;
     submitter.say("");
   });
   // Enter in a quantity never sends the order: it moves on to the next box, then to Save.
@@ -553,6 +558,7 @@ if (orderDialog) {
     if (orderDialog.open) return;  // a second tap must not wipe what is being typed
     if (submitter.holdsUnknown()) { openDialog(orderDialog, opener); return; }
     const ticket = ++loading;
+    picking++;
     const result = await get(`/api/v1/inventory/orders/${id}`);
     if (ticket !== loading || orderDialog.open) return;  // only the last tap opens
     if (!isOk(result)) { alertMessage(errorMessage(result, t("failed"))); return; }
@@ -571,6 +577,7 @@ if (orderDialog) {
     submitter.reset();
     waBox.hidden = true;
     fresh = true;
+    picking++;
     showEmpty();
     pickSelect.value = supplierId ? String(supplierId) : "";
     openDialog(orderDialog, opener);
@@ -597,6 +604,29 @@ if (orderDialog) {
     const body = draftBody();
     if (!body) return null;
     const label = t("ord_saved_label", { name: current.supplier_name });
+    if (!current.id) {
+      // Someone may have started this supplier's order meanwhile: the server would replace its lines. Open it
+      // instead, with these ticks added on top, and let the desk look before saving.
+      const open = await get("/api/v1/inventory/orders?state=open");
+      if (!isOk(open)) { submitter.say(errorMessage(open, t("failed"))); return null; }
+      const found = (open.data.orders || []).find((o) => o.supplier_id === current.supplier_id && o.status === "draft");
+      if (found) {
+        const one = await get(`/api/v1/inventory/orders/${found.id}`);
+        if (!isOk(one)) { submitter.say(errorMessage(one, t("failed"))); return null; }
+        const mine = body.lines;
+        render(one.data.order);
+        for (const line of mine) {
+          const item = items.find((i) => i.id === line.item_id);
+          if (!item) continue;
+          addOther(item);
+          const row = rowsBox.querySelector(`[data-row="${item.id}"]`);
+          if (row && row.querySelector("[data-tick]").checked) row.querySelector(".qty-input").value = String(line.qty);
+        }
+        noteField.value = body.note || noteField.value;
+        submitter.say(t("ord_found_open"));
+        return null;
+      }
+    }
     const result = current.id
       ? await submitter.run("PUT", `/api/v1/inventory/orders/${current.id}`, body, label)
       : await submitter.run("POST", "/api/v1/inventory/orders", { supplier_id: current.supplier_id, ...body }, label);
@@ -634,7 +664,11 @@ if (orderDialog) {
       const result = await submitter.run();
       if (!result || !isOk(result)) return;
       if (result.data.link) afterSend(result.data, null);
-      else if (result.data.order) { render(result.data.order); loadOrders(); }
+      else if (result.data.order) {
+        render(result.data.order);
+        loadOrders();
+        if (result.data.order.status === "draft") submitter.say(t("ord_saved_tap_send"));
+      }
       return;
     }
     if (current.status === "draft") { await sendNow(); return; }

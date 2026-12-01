@@ -6171,3 +6171,9 @@ msgstr "احفظ الطلب ده الأول أو اقفله، قبل ما تخت
 
 msgid "Saved. It waits under «Not sent yet»: {name}"
 msgstr "اتحفظ، وهتلاقيه في «لسه ما اتبعتش»: {name}"
+
+msgid "This supplier already has an order not sent yet. It is open now with your items added: check it, then save or send."
+msgstr "المورد ده عنده طلب لسه ما اتبعتش، وفتحناهولك وضفنا عليه أصنافك: راجعه وبعدين احفظ أو ابعت."
+
+msgid "Saved. Tap «Send on WhatsApp» to send it."
+msgstr "اتحفظ. دوس «ابعت على واتساب» عشان يتبعت."
