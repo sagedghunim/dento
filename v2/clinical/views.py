@@ -338,7 +338,7 @@ def _replay_tooth(ctx, stored):
 
 @api("PUT", perm="procedures.record", replay=_replay_tooth)
 def tooth_set_view(request, ctx, data, patient_id, tooth):
-    """PUT {condition, surfaces?, note?, appointment_id?, expected_condition?}: an examination finding."""
+    """PUT {condition, surfaces?, note?, appointment_id?, expected_condition?, clear?}: an examination finding."""
     patient_id, tooth = _id(patient_id, "patient"), _tooth_path(tooth)
     condition = validate.choice(data, "condition", services.CONDITIONS)
     surfaces = services.clean_surfaces(data.get("surfaces"), condition)
@@ -348,7 +348,8 @@ def tooth_set_view(request, ctx, data, patient_id, tooth):
         raise ApiError("invalid", "expected_condition is not a condition", fields={"expected_condition": "choice"})
     state, changed = services.set_tooth(ctx, patient_id, tooth, condition, surfaces,
                                         validate.text(data, "note", 200, required=False),
-                                        validate.ident(appointment, "appointment_id") if appointment else None, expected)
+                                        validate.ident(appointment, "appointment_id") if appointment else None, expected,
+                                        data.get("clear") is True)
     return Result({"tooth": selectors.tooth_payload(ctx, state), "changed": changed}, target_type="tooth",
                   target_id=state["id"])
 
@@ -359,7 +360,7 @@ def _replay_teeth(ctx, stored):
 
 @api("PUT", perm="procedures.record", replay=_replay_teeth)
 def teeth_set_view(request, ctx, data, patient_id):
-    """PUT {teeth: [{tooth, condition, surfaces?, note?, expected_condition?}], appointment_id?}: every tooth the
+    """PUT {teeth: [{tooth, condition, surfaces?, note?, expected_condition?, clear?}], appointment_id?}: every tooth the
     doctor changed, saved with one Save (Saged, 2026-11-22). All or nothing: one stale tooth is 409 for the lot."""
     patient_id = _id(patient_id, "patient")
     items = data.get("teeth")
@@ -379,11 +380,11 @@ def teeth_set_view(request, ctx, data, patient_id):
         if expected is not False and expected is not None and expected not in services.CONDITIONS:
             raise ApiError("invalid", "expected_condition is not a condition", fields={"expected_condition": "choice"})
         cleaned.append((tooth, condition, services.clean_surfaces(item.get("surfaces"), condition),
-                        validate.text(item, "note", 200, required=False), expected))
+                        validate.text(item, "note", 200, required=False), expected, item.get("clear") is True))
     if len({c[0] for c in cleaned}) != len(cleaned):
         raise ApiError("invalid", "A tooth comes once.", fields={"teeth": "duplicate"})
-    for tooth, condition, surfaces, note, expected in sorted(cleaned):  # one lock order: by tooth number
-        services.set_tooth(ctx, patient_id, tooth, condition, surfaces, note, appointment, expected)
+    for tooth, condition, surfaces, note, expected, clear in sorted(cleaned):  # one lock order: by tooth number
+        services.set_tooth(ctx, patient_id, tooth, condition, surfaces, note, appointment, expected, clear)
     # The whole chart as it now is, so a repeat answers the same.
     return Result({"teeth": selectors.chart(ctx, patient_id)["teeth"]}, target_type="patient", target_id=patient_id)
 

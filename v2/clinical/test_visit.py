@@ -386,6 +386,25 @@ class ChartAndPlanTests(M2TestCase):
         r = call(self.doc, "PUT", f"{url}/41", {"condition": "filling", "surfaces": ["B"]})
         self.assertEqual(r.status_code, 200, r.content)
 
+    def test_a_tooth_with_something_recorded_is_not_set_healthy_until_wiped(self):
+        # Saged, 2026-12-01: "مينفعش… الدكتور يضيف ان السنة دي بقت سليمة… يمسح القديم ويكتب انها سليمة".
+        url = f"/api/v1/patients/{self.patient}/teeth"
+        self.assertEqual(call(self.doc, "PUT", f"{url}/41", {"condition": "filling", "surfaces": ["B"]}).status_code, 200)
+        for r in (call(self.doc, "PUT", url, {"teeth": [{"tooth": 41, "condition": "healthy", "expected_condition": "filling"}]}),
+                  call(self.doc, "PUT", f"{url}/41", {"condition": "healthy", "expected_condition": "filling"})):
+            self.assertEqual((r.status_code, r.json()["error"]["code"]), (409, "tooth_recorded"), r.content)
+        # Another finding on top stays allowed (a filling, then a veneer).
+        self.assertEqual(call(self.doc, "PUT", f"{url}/41", {"condition": "crown"}).status_code, 200)
+        # «امسح اللي على السنة»: it is healthy now, and what was recorded stays in its history.
+        r = call(self.doc, "PUT", url, {"teeth": [{"tooth": 41, "condition": "healthy", "expected_condition": "crown",
+                                                   "clear": True}]})
+        self.assertEqual(r.status_code, 200, r.content)
+        with clinic_transaction(self.a.id, self.a.shard):
+            self.assertEqual(Tooth.objects.get(clinic_id=self.a.id, tooth=41).condition, "healthy")
+            history = list(ToothHistory.objects.filter(clinic_id=self.a.id, tooth=41).order_by("at", "id")
+                           .values_list("condition", flat=True))
+        self.assertEqual(history, ["filling", "crown", "healthy"])
+
 
 class TimelineAndBalanceTests(M2TestCase):
     def test_the_timeline_is_newest_first_across_kinds_and_pages_without_gaps(self):

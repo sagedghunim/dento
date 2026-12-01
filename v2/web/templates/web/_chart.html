@@ -63,6 +63,14 @@
           <label class="field">{% translate "Note (optional)" %}<input name="note" maxlength="200" autocomplete="off" dir="auto"></label>
           <p class="muted">{% translate "Change as many teeth as you need, then save them all at once under the chart." %}</p>
         </form>
+        {# A tooth with something recorded is not set healthy: the doctor wipes it first (Saged, 2026-12-01). #}
+        <div class="wipe" data-wipe hidden>
+          <form novalidate>
+            <p class="notice" id="wipe-text" data-wipe-text></p>
+            <p class="form-error" data-error role="alert"></p>
+            <button type="submit" class="btn ghost" data-submit>{% translate "Wipe what is on the tooth" %}</button>
+          </form>
+        </div>
       </section>
       {# In the visit the chart is only the teeth and their findings (Saged, 2026-11-24): what was done and the plan have their own places on the visit screen. #}
       {% if not visit %}

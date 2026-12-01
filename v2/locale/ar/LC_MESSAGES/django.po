@@ -6130,3 +6130,27 @@ msgstr "السنة {n}: اختار الأسطح الأول."
 
 msgid "This tooth already has «{what}» recorded. Saving records it again."
 msgstr "على فكرة: السنة دي متسجل عليها «{what}» قبل كده. لو حفظت هتتسجل تاني."
+
+msgid "Wipe what is on the tooth"
+msgstr "امسح اللي على السنة"
+
+msgid ""
+"This tooth has «{what}» recorded. It can't be healthy. If what is written is"
+" wrong, wipe it first."
+msgstr ""
+"السنة دي متسجل عليها {what}. مينفعش تبقى سليمة. لو اللي مكتوب غلط، امسحه "
+"الأول."
+
+msgid "Wipe «{what}» from tooth {n}? It stays in the tooth's history."
+msgstr "تمسح «{what}» من السنة {n}؟ هيفضل في تاريخ السنة."
+
+msgid "Tooth {n} wiped: it is healthy now"
+msgstr "اتمسح اللي على السنة {n}، وبقت سليمة"
+
+#, python-format
+msgid ""
+"Tooth %(n)s has something recorded: it can't be set healthy. If it is wrong,"
+" wipe it first."
+msgstr ""
+"السنة %(n)s متسجل عليها حاجة. مينفعش تبقى سليمة. لو اللي مكتوب غلط، امسحه "
+"الأول."

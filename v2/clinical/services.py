@@ -918,9 +918,10 @@ def _set_tooth(ctx, patient_id, tooth, condition, surfaces, note, appointment_id
     return tooth_row(found)
 
 
-def set_tooth(ctx, patient_id, tooth, condition, surfaces, note, appointment_id=None, expected=None):
+def set_tooth(ctx, patient_id, tooth, condition, surfaces, note, appointment_id=None, expected=None, clear=False):
     """PUT patients/{id}/teeth/{tooth}: an examination finding. `expected` is the condition the screen showed
-    (None: the tooth had no row); a different state now is 409 with the current one."""
+    (None: the tooth had no row); a different state now is 409 with the current one. A tooth with something recorded
+    turns healthy only with `clear` («امسح اللي على السنة»); its history keeps what was there."""
     patient = _patient(ctx, patient_id)
     if appointment_id is not None:
         appointment = _appointment(ctx, appointment_id)
@@ -940,6 +941,11 @@ def set_tooth(ctx, patient_id, tooth, condition, surfaces, note, appointment_id=
         raise ApiError("stale", _("Someone changed this tooth meanwhile. Reload and try again."), 409,
                        fields={"condition": current[2] if current else None},
                        extra={"tooth": tooth_row(current) if current else None, "tooth_number": tooth})
+    if condition == "healthy" and current is not None and current[2] != "healthy" and not clear:
+        # Saged, 2026-12-01: a doctor doesn't add "now healthy" over a finding; he wipes the old one first.
+        raise ApiError("tooth_recorded", _("Tooth %(n)s has something recorded: it can't be set healthy. If it is "
+                                           "wrong, wipe it first.") % {"n": tooth}, 409,
+                       fields={"condition": "recorded"}, extra={"tooth_number": tooth})
     log_file(ctx, "tooth.set", patient["id"], appointment if appointment_id is not None else None, "tooth", tooth,
              tooth=tooth, before={"condition": current[2] if current else None},
              after={"condition": condition, "surfaces": surfaces})

@@ -66,7 +66,7 @@ document.addEventListener("click", (event) => {
 
 // --- the panel ---
 
-const busy = () => Boolean(panel.querySelector("[data-part][data-busy], [data-part][data-unknown]"));
+const busy = () => Boolean(panel.querySelector("[data-part][data-busy], [data-part][data-unknown], [data-wipe][data-busy], [data-wipe][data-unknown]"));
 
 function open(n, button) {
   if (current === n && !panel.hidden) { panel.querySelector("#panel-title").focus(); return; }
@@ -262,6 +262,58 @@ function findingPart(section) {
   });
   form.addEventListener("input", (event) => { if (event.target.name === "note") stage(); });
   form.addEventListener("submit", (event) => event.preventDefault());
+
+  // A tooth with something recorded is not set healthy (Saged, 2026-12-01): «سليم» is closed, and the doctor
+  // wipes what is there first («امسح اللي على السنة», asked first). The tooth's history keeps what was wiped.
+  const healthy = form.querySelector('[name="condition"][value="healthy"]');
+  const wipe = section.querySelector("[data-wipe]");
+  const wiper = wipe ? new Submitter(wipe, { label: t("teeth_label") }) : null;
+  function guard(n) {
+    const before = saved(n);
+    const locked = before.recorded && before.condition !== "healthy";
+    if (healthy) {
+      healthy.disabled = locked;  // the notice says why, to a screen reader too (review)
+      if (locked) healthy.setAttribute("aria-describedby", "wipe-text"); else healthy.removeAttribute("aria-describedby");
+    }
+    if (!wipe || wiper.holdsUnknown()) return;
+    wipe.hidden = !locked;
+    if (locked) wipe.querySelector("[data-wipe-text]").textContent = t("tooth_wipe_text", { what: labels[before.condition] || before.condition });
+  }
+  if (wipe) wipe.querySelector("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    let request = wiper.unknown;
+    if (!request) {
+      const n = current;
+      const before = saved(n);
+      if (!before.recorded || before.condition === "healthy") return;
+      if (!window.confirm(t("tooth_wipe_confirm", { what: labels[before.condition] || before.condition, n: localDigits(n) }))) return;
+      const body = { condition: "healthy", expected_condition: before.condition, clear: true };
+      if (data.appointment_id) body.appointment_id = data.appointment_id;
+      request = { url: `/api/v1/patients/${data.patient_id}/teeth/${n}`, body };
+    }
+    const n = Number(request.url.split("/").pop());
+    const result = await wiper.run("PUT", request.url, request.body, t("teeth_label"));
+    if (!result) return;
+    const error = result.data && result.data.error;
+    if (result.status === 409 && error && error.code === "stale") {
+      // Someone changed it meanwhile: show the tooth as it is now.
+      teeth[n] = error.tooth ? { condition: error.tooth.condition, surfaces: error.tooth.surfaces || [], note: error.tooth.note || "", recorded: true }
+        : { condition: "healthy", surfaces: [], note: "", recorded: false };
+      pending.delete(n);
+      repaint([n]);
+      updateBar();
+      wiper.say(t("tooth_stale", { n: localDigits(n) }));
+      return;
+    }
+    if (!isOk(result)) return;
+    pending.delete(n);
+    teeth[n] = { condition: result.data.tooth.condition, surfaces: result.data.tooth.surfaces || [], note: result.data.tooth.note || "", recorded: true };
+    repaint([n]);
+    updateBar();
+    if (n === current) { loadHistory(false); panel.querySelector("#panel-title").focus(); }  // the box is gone now
+    toast(t("tooth_wiped", { n: localDigits(n) }));
+  });
+
   function fill() {
     const s = state(current);
     form.reset();
@@ -271,6 +323,7 @@ function findingPart(section) {
     form.elements.namedItem("note").value = s.note || "";
     surfacesFor(form, s.condition);
     sayAgain(current);
+    guard(current);
   }
   return { reset() { fill(); } };
 }
