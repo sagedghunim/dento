@@ -1,23 +1,23 @@
-# Handoff (2026-12-01, night)
+# Handoff (2026-12-01, late)
 
 **Project:** Dento clinic platform v2 (Django 6.1 + PostgreSQL in `v2/`, live at dento-jet.vercel.app).
 
 ## State now
-- The big «أصنافه» screen (ticks, أساسي/احتياطي, «خليه الأساسي», API `backup_item_ids`) is live (1b2206f). Saged now wants it OUT of the UI but the code kept, so it can come back on request (memory: main-backup-screen-parked).
-- Saged gave the "last change" for suppliers and settled every question. His full words and answers are in `docs/BACKLOG.md` → "Supplier row + order screen rework" (with a SETTLED line). Decisions: 3 lines dated 2026-12-01 in `docs/DECISIONS.md`.
-- Laptop copy (8002) has a stopped test supplier «مورد احتياطي تجربة». Live data untouched.
+- Supplier row + order screen rework is LIVE (926a1c8, deployed):
+  - «أصنافه» / «ضيف أصناف» are off the supplier row; the big tick screen's code (showSupplierItems, template, API) is kept to bring back on request.
+  - New «اطلب الناقص»: shown when the supplier has a short item that is not waiting for a backup. Asks «هتبعت لـ X N أصناف؟» ابعت / لأ, then sends his draft with his short items at the suggestion on WhatsApp. API: GET `suppliers/<id>/short`, POST `suppliers/<id>/order-short` (`inventory/orders.py` order_short).
+  - «اطلب منه» is one open list: chips «الكل» · «الناقص» · «متوفر», a search icon, and a counter «هتطلب من X · N أصناف» at the far left.
+  - There is no 30-item limit per order any more (server guard 500). That limit was the cause of "the rest won't open".
+- Tests: the full suite ran with 2 failures (a route table and unused strings). Both are fixed, and those modules pass (70 tests). The full suite was not run again after the fix.
+- Live check: the new JS and endpoint are served. Not clicked through as SARA (there was no browser tool this session).
 
 ## Next step
-Build the rework (plan already OK'd by Saged, no need to ask again):
-1. Supplier row: remove «أصنافه» (`data-supplier-items`) and «ضيف أصناف» (`data-supplier-add`) buttons (`v2/web/static/js/orders.js` ~lines 885-899). Keep the big-screen JS, template and API. Items are added/removed through «تعديل». «الحساب» unchanged.
-2. New «اطلب الناقص» button: no screen; one-line confirm «هتبعت لـ <name> N أصناف؟» ابعت / لأ; then WhatsApp with his short items at the suggested quantities («اقتراح: اطلب N»).
-3. «اطلب منه» screen (orders.js ~line 275, `[data-order-rows]`, `data-rows="short"/"rest"`; `_order_dialogs.html`): drop the two sections and the "30 صنف" line; everything open (fix: the rest of his items would not open); chips under the supplier's number «الكل» · «الناقص» · «متوفر» (opens on «الكل») + a search icon that opens a search bar; counter at the top far left «هتطلب من <name> · N أصناف».
-4. New strings in `_strings.html` + django.po (polib, compile); CatalogueTests.
-5. One reviewer (senior-frontend), full suite, commit, deploy (script in docs/OPS.md), check live as SARA, open dento-jet in Brave.
+Saged tries it on dento-jet as SARA: «اطلب الناقص» on a supplier, and the chips, search and counter in «اطلب منه». Fix whatever he finds.
 
 ## Open questions
-- «متوفر» as the third chip name (he said «المكتمل»/«الكامل»; confirm with him).
+- «متوفر» as the third chip name (he said «المكتمل»/«الكامل»).
+- A very big order (around 100 items) makes a very long WhatsApp link, which may not open. Add a "copy the message" button?
 - Put «اختار الكل» back? (big screen, parked)
-- Side-bar count on «طلبات الشراء» includes short items with no supplier: keep or drop?
-- Supplier phone shows raw (201002345678): format it?
+- The side-bar count on «طلبات الشراء» includes short items with no supplier: keep or drop?
+- The supplier's phone shows raw (201002345678): format it?
 - Inventory phase 2 (data model) waits for the full panel.
