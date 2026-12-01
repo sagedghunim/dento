@@ -8,6 +8,18 @@ const alertEl = document.getElementById("alert");
 const ar = () => document.documentElement.lang === "ar";
 let toastTimer;
 
+// An open modal dialog hides everything outside it, so a note shown while one is open sat behind it (Save
+// in an order looked dead, Saged 2026-12-01). The toast and the alert move into the dialog on top, and back
+// out when it closes.
+function lift(node) {
+  const modals = [...document.querySelectorAll("dialog")].filter((d) => d.matches(":modal"));
+  const home = modals.find((d) => d.contains(document.activeElement)) || modals[modals.length - 1] || document.body;
+  if (node.parentElement !== home) home.append(node);
+}
+document.addEventListener("close", (event) => {
+  [toastEl, alertEl].forEach((node) => { if (node && event.target.contains(node)) lift(node); });
+}, true);
+
 // toast("Called in: Mona", {label: "Undo", onClick}) or {label, href}. Results go to a polite live region.
 export function toast(text, action) {
   if (!toastEl) return;
@@ -23,6 +35,7 @@ export function toast(text, action) {
       if (action.onClick) action.onClick();
     };
   }
+  lift(toastEl);
   toastEl.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove("show"), action ? 8000 : 4000);
@@ -32,6 +45,7 @@ export function toast(text, action) {
 export function alertMessage(text) {
   if (!alertEl) return;
   alertEl.textContent = text;
+  if (text) lift(alertEl);
   alertEl.classList.toggle("show", Boolean(text));
 }
 if (alertEl) alertEl.addEventListener("click", () => alertMessage(""));
