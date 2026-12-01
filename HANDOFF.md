@@ -1,33 +1,23 @@
-# HANDOFF — 2026-12-01
+# Handoff (2026-12-01)
 
-**Project:** Dento (v2/, Django 6.1 + PostgreSQL), live at dento-jet.vercel.app. Deploy = deploy script (commit first), then open the site in Brave.
+**Project:** Dento clinic platform v2 (Django 6.1 + PostgreSQL in `v2/`, live at dento-jet.vercel.app).
 
 ## State now
-- All committed, pushed and LIVE (last commit acd9a7d):
-  - Chart «سليمة» rule + «امسح اللي على السنة» (228709b).
-  - Timeline shows a 0 payment («ما اتدفعتش») to the owner / see-the-edits switch (e4645f6).
-  - Plan tags: 44px tap, «✓ تمّت», rename «إلغاء»/Esc/focus back, picked plan kept after rename (297e991).
-  - Test DB gets the log's monthly sections for the frozen 2026 test dates (core/test_runner.py). The live site was never at risk: deploy + daily cron keep 6 months ahead.
-- Full suite: 988 tests; the only failure was fixed (the «سليمة» text was split over two lines), and the rerun of the related modules was OK.
-- PARKED: overpay sentence (%TEMP%/overpay-sentence.patch), waiting for Saged. Search on any part of the name (%TEMP%/search-any-word.patch): Saged said "سيبه دلوقتي، خليه معانا" (needs a column + index → full panel).
+- Inventory/suppliers simplify, phase 1 is DONE and live (commit 8253329, deployed):
+  - The item edit has no supplier part.
+  - The orders page shows orders only.
+  - Each supplier row has «أصنافه» and «ضيف أصناف (n ناقصين)», with ticks, «اختار الكل» and a «ظاهر n · اخترت n» line.
+  - «وقفنا التعامل معاه» / «رجّعه تاني» replace the active tick.
+- Full suite: 988 tests OK on PostgreSQL. senior-frontend reviewed it; its two fixes are in.
+- Saged has not tried phase 1 yet.
+- The laptop copy (127.0.0.1:8002) has a test supplier «مورد تجربة» holding all 87 items. This is local only.
 
 ## Next step
-Saged will pick which item to start with from this list (he asked to save it, in this order as shown to him):
-1. Patients who stopped midway + a WhatsApp reminder button, then sending the treatment plan on WhatsApp (B then A; explain each first).
-2. Phone: Inventory can't be reached on the phone; every section must be reachable. Later, a phone preview he can open from the chat.
-3. Before/after photos in the patient file.
-4. Live refresh: screens update by themselves when data comes in (asked him which screen he saw stale).
-5. The «all» choice on AHMED's visit ("ده هبل"): not found in the code; waiting for his screenshot.
-6. Alert "voided an expense": move it from the drawer group to its own group «المصاريف»?
-7. The sentence «اتاخد 300 زيادة واتحطوا رصيد للمريض»: build it, or is the amber note enough?
-8. «تسجيل إجراء» from the chart with no visit can record a filling with no surfaces: waiting for his answer.
-- After these: suppliers/inventory (not now, by Saged), then the dental lab.
+Phase 2 of the inventory simplify. It changes the data model, so it needs the full panel first (three seniors + judge, then the chief judge). Saged's words are in BACKLOG ("Simplify inventory/suppliers"); the rules are in DECISIONS (grep `2026-12-01`).
+1. «الوحدة» becomes a pick list. For a box, ask «العلبة فيها كام؟» and «الحتة بتتستخدم كام مرة؟», both as number pick lists. Stock is shown in «حتة» ("٤ علب (٨٠ حتة)"), and multi-use items are counted in uses.
+2. Remove allow_negative and never refuse a use. When stock goes below zero, alert the owner and the desk to recount, naming who counted last. The switch is ON by default.
+3. Fixed order only on tap: show the whole order plus what is short, with ticks that light up. The desk confirms every order.
+4. Per-doctor consumption report, with an owner switch for who sees it.
 
 ## Open questions
-- Overpay sentence: yes or drop (item 7)
-- Chart procedure surfaces (item 8)
-- Which screen was stale (item 4)
-- «all» screenshot (item 5)
-- Expense alert group (item 6)
-
-Details for each item: docs/BACKLOG.md item 5.
+- Side-bar count on «طلبات الشراء» still adds short items with no supplier (need_count), though that list moved to Suppliers. Keep or drop it? Ask Saged.
