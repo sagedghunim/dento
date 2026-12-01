@@ -12,11 +12,16 @@
 - Live check: the new JS and endpoint are served. Not clicked through as SARA (there was no browser tool this session).
 
 ## Next step
-Saged tries it on dento-jet as SARA: «اطلب الناقص» on a supplier, and the chips, search and counter in «اطلب منه». Fix whatever he finds.
+1. Saged's new request (his words in `docs/BACKLOG.md` → "Receive button on the supplier row after sending"). Explain the plan to him and wait for his OK before building. The plan as understood:
+   - After a send from «اطلب منه», or «اطلب الناقص» → ابعت, a lit «استلام» button appears on that supplier's row, with an ✕ next to it.
+   - ✕ = sent by mistake or taken back: the order is cancelled (the existing cancel) and the button goes dark.
+   - «استلام» opens the same list as «اطلب منه» (chips, search), for receiving. The desk enters what came and it goes into stock (the existing receive).
+2. Ask him what the «خازوق» is: after sending, something looked "filled" before he received anything. What screen, and what did he see? Unknown; nothing has been checked yet. `send()` in `inventory/orders.py` changes only the status, not the stock.
+3. Later («سيبك منه دلوقتي»): a «انسخ الرابط» button for very long WhatsApp orders.
+4. Saged has not tried the live rework (926a1c8) yet.
 
 ## Open questions
 - «متوفر» as the third chip name (he said «المكتمل»/«الكامل»).
-- A very big order (around 100 items) makes a very long WhatsApp link, which may not open. Add a "copy the message" button?
 - Put «اختار الكل» back? (big screen, parked)
 - The side-bar count on «طلبات الشراء» includes short items with no supplier: keep or drop?
 - The supplier's phone shows raw (201002345678): format it?
