@@ -11,6 +11,12 @@
      - One supplier per item, plus an optional backup.
      - Low stock → an order per supplier → the desk approves → WhatsApp via Confirmed EG (he integrates it himself; we give a hook). An auto-send switch exists, off by default.
      - Supplier and lab statements and payments are built with it.
+     - **Simplify inventory/suppliers (Saged 2026-12-01, STARTED; plan explained, waiting for his OK):** "الدنيا ملعبكة فيها شوية... عايز الموضوع يبقى بسيط وفي نفس الوقت بنعمل الهدف بتاعنا".
+       - Item edit: «الوحدة» becomes a pick list with type-to-filter ("العلبة مثلا قطعة ولا علبة"). If the unit is a box, ask how many are inside ("لو الحاجه بالعلبه يظهر الكميه اللي جوه العلبه كام"), so a procedure uses one glove, not one box ("سي مثلا عندها 4 علب وكل واحده 20، يعني عندنا 80 حته... بيستخدم واحده من العلبه").
+       - Item edit: remove the whole «الطلب من المورد» part ("من اول الطلب للمورد لتحت مش عايز ده"). «اسمح بالصرف حتى لو الرصيد صفر»: ANSWERED 2026-12-01, see DECISIONS (never refuse; a minus alerts the owner + desk to recount, naming who counted last).
+       - Suppliers page = organise suppliers only. Each supplier name has an icon → all items registered with him, the short ones first. A second icon → shortages not added to any supplier; open the supplier, search the item, tick it (+ «اختار الكل») and add it to him, instead of setting a supplier next to each shortage. Backup supplier in the supplier edit: OK. Remove «صنف جديد» from Suppliers ("عايز ازود صنف جديد، افتح الاصناف"). Explain «لسه بنطلب من المورد ده».
+       - Purchase orders = our orders only: no shortage list, no «صنف جديد». Keep «اطلب كل الناقص» (orders spread over several suppliers; he confirms each). Wants "اوردرات ثابتة" he can add or edit (not sure how to split it: "حاول تفهم قصدي").
+       - Consumption: per doctor ("عايز اعرف استهلاك كل واحد"). Items used several times ("الحاجه دي بتستخدم 3 مرات، هو استخدمها مره، المره اللي بعدها..."): how to record it.
      - Dental lab right after: steps, a price list, alerts, redo with reason; an owner switch takes lab cost off the doctor's percentage; the employed doctor sees no lab prices.
    - **Before/after photos** in the patient file: remind him.
    - **Alerts questions** (plain words, never "مسودة"):

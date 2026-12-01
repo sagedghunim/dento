@@ -101,7 +101,6 @@ let ordersTicket = 0;
 async function loadOrders(more = false) {
   if (!ordersList) return;
   const ticket = ++ordersTicket;
-  const needsAt = needsTicket;
   ordersStatus.textContent = t("loading");
   if (moreButton) moreButton.disabled = true;
   const after = more && ordersNext ? `&after=${encodeURIComponent(ordersNext)}` : "";
@@ -114,8 +113,6 @@ async function loadOrders(more = false) {
   ordersNext = result.data.next || null;
   if (ordersFoot) ordersFoot.hidden = !ordersNext;
   showDrafts((result.data.drafts || 0) + (result.data.needs || 0));
-  // The "need a supplier" box comes with the orders; one changed here since this load was asked keeps its rows.
-  if (Array.isArray(result.data.need_items) && needsAt === needsTicket) renderNeeds(result.data.need_items);
 }
 if (moreButton) moreButton.addEventListener("click", () => { if (!moreButton.disabled) loadOrders(true); });
 
@@ -702,152 +699,6 @@ if (newOrderDialog) {
   });
 }
 
-// --- short items that nobody is bringing (design H1 backup): pick a supplier for each ---
-
-const needsBox = document.querySelector("[data-needs]");
-const needsList = document.querySelector("[data-needs-list]");
-const needsCount = document.querySelector("[data-needs-count]");
-let needsTicket = 0;  // goes up when a row is ordered or dismissed here
-
-function needText(need) {
-  const n = localDigits(need.qty);
-  return need.kind === "short" ? t("ord_need_short", { n, unit: need.unit || "" }) : t("ord_need_none", { n, unit: need.unit || "" });
-}
-
-function needRow(need) {
-  const li = el("li");
-  li.dataset.need = String(need.item_id);
-  li.dataset.name = need.name;
-  const main = el("div", "mat-main");
-  main.append(el("strong"));
-  if (document.querySelector("[data-items]")) {
-    // The name takes you to the item's card under Items (Saged, 2026-11-26).
-    const go = el("button", "link-btn need-name");
-    go.type = "button";
-    go.dataset.needShow = "";
-    go.setAttribute("aria-label", t("ord_need_show_of", { name: need.name }));
-    go.append(bdi(need.name));
-    main.firstChild.append(go);
-  } else main.firstChild.append(bdi(need.name));
-  main.append(el("p", "muted"));
-  const qty = el("input", "qty-input");
-  Object.assign(qty, { dir: "ltr", inputMode: "numeric", autocomplete: "off", maxLength: 7 });
-  qty.setAttribute("aria-label", t("ord_qty_of", { name: need.name }));
-  const combo = el("div", "combo");
-  const sup = el("input");
-  Object.assign(sup, { dir: "auto", autocomplete: "off", maxLength: 120, placeholder: t("ord_supplier_ph") });
-  const listId = `need-sup-${need.item_id}`;
-  for (const [k, v] of Object.entries({ role: "combobox", "aria-expanded": "false", "aria-controls": listId, "aria-autocomplete": "list",
-                                        "aria-label": t("ord_supplier_for", { name: need.name }), "data-need-supplier": "" })) sup.setAttribute(k, v);
-  const drop = el("ul", "combo-list");
-  Object.assign(drop, { id: listId, hidden: true });
-  drop.setAttribute("role", "listbox");
-  combo.append(sup, drop);
-  const side = el("div", "row-actions wrap");
-  side.append(qty, el("span", "muted", need.unit || ""), combo, button(t("ord_need_order"), { "data-need-order": "" }, "btn"),
-              button(t("ord_need_dismiss"), { "data-need-dismiss": "", "aria-label": t("ord_need_dismiss_of", { name: need.name }) }));
-  const error = el("p", "form-error");
-  error.setAttribute("role", "alert");
-  li.append(main, side, error);
-  picker(sup, drop, () => suppliers.filter((x) => x.is_active), (x) => { li.dataset.supplier = String(x.id); error.textContent = ""; return x.name; },
-         perms.manage ? (name) => {
-           // The supplier dialog, its name filled in; once saved, the new supplier is this row's (Saged, 2026-11-26).
-           editSupplier(null, sup, { name, onSaved: (x) => { li.dataset.supplier = String(x.id); sup.value = x.name; error.textContent = ""; } });
-           return name;
-         } : null);
-  sup.addEventListener("input", () => { delete li.dataset.supplier; });
-  return li;
-}
-
-// After a row goes, the keyboard moves to the next row (or the box's title), never to the page's start.
-function focusAfter(li) {
-  const next = li.nextElementSibling || li.previousElementSibling;
-  const target = next && next !== li ? next.querySelector(".qty-input") : document.getElementById("needs-title");
-  if (target) target.focus();
-}
-
-function renderNeeds(list) {
-  if (!needsBox) return;
-  // Rows stay in place when the list comes again, so what is being typed in one is kept.
-  const want = new Set(list.map((need) => String(need.item_id)));
-  for (const li of [...needsList.children]) if (!want.has(li.dataset.need)) li.remove();
-  for (const need of list) {
-    let li = needsList.querySelector(`[data-need="${need.item_id}"]`);
-    if (!li) { li = needRow(need); needsList.append(li); }
-    li.querySelector(".mat-main p").textContent = needText(need);
-    const qty = li.querySelector(".qty-input");
-    if (!qty.value || qty.value === li.dataset.qtyShown) { qty.value = String(need.qty); li.dataset.qtyShown = qty.value; }
-    li.querySelector("[data-need-dismiss]").hidden = need.kind !== "short";
-  }
-  needsBox.hidden = !list.length;
-  if (needsCount) needsCount.textContent = list.length ? `(${localDigits(list.length)})` : "";
-}
-
-async function orderNeed(li) {
-  const error = li.querySelector(".form-error");
-  const go = li.querySelector("[data-need-order]");
-  const sup = li.querySelector("[data-need-supplier]");
-  if (go.disabled) return;
-  const qty = parseWhole(li.querySelector(".qty-input").value);
-  if (!qty || qty < 1) { error.textContent = t("ord_need_qty"); li.querySelector(".qty-input").focus(); return; }
-  let id = Number(li.dataset.supplier || 0);
-  if (!id) {
-    const typed = plain(sup.value.trim());
-    const match = typed && suppliers.find((x) => x.is_active && plain(x.name) === typed);
-    if (match) id = match.id;
-  }
-  if (!id) { error.textContent = t("ord_pick_supplier"); sup.focus(); return; }
-  go.disabled = true;
-  error.textContent = "";
-  const result = await save("POST", `/api/v1/inventory/needs/${li.dataset.need}/order`, { supplier_id: id, qty },
-                            { key: newKey(), label: t("ord_need_order_of", { name: li.dataset.name }) });
-  go.disabled = false;
-  window.dispatchEvent(new CustomEvent("hamada:pending-changed"));
-  if (!result.settled) { error.textContent = t("ord_not_sure"); loadOrders(); return; }
-  if (!isOk(result)) { error.textContent = errorMessage(result, t("failed")); return; }
-  needsTicket++;  // a list asked for before this must not bring the row back
-  toast(t("ord_need_done", { item: li.dataset.name, name: result.data.order.supplier_name }));
-  focusAfter(li);
-  li.remove();
-  if (!needsList.children.length) needsBox.hidden = true;
-  loadOrders();
-}
-
-async function dismissNeed(li, node) {
-  const error = li.querySelector(".form-error");
-  if (node.disabled || !twoTaps(node)) return;
-  node.disabled = true;
-  const result = await save("POST", `/api/v1/inventory/needs/${li.dataset.need}/dismiss`, {},
-                            { key: newKey(), label: t("ord_need_dismiss_of", { name: li.dataset.name }) });
-  node.disabled = false;
-  if (!result.settled) { error.textContent = t("ord_not_sure"); loadOrders(); return; }
-  if (!isOk(result)) { error.textContent = errorMessage(result, t("failed")); return; }
-  needsTicket++;
-  focusAfter(li);
-  renderNeeds(result.data.items);
-  loadOrders();
-}
-
-if (needsList) {
-  needsList.addEventListener("click", (event) => {
-    const li = event.target.closest("[data-need]");
-    if (!li) return;
-    if (event.target.closest("[data-need-show]")) {
-      window.dispatchEvent(new CustomEvent("hamada:show-item", { detail: { id: Number(li.dataset.need) } }));
-    }
-    if (event.target.closest("[data-need-order]")) orderNeed(li);
-    const dismiss = event.target.closest("[data-need-dismiss]");
-    if (dismiss) dismissNeed(li, dismiss);
-  });
-  // Enter in the quantity moves on to the supplier.
-  needsList.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || !event.target.classList.contains("qty-input")) return;
-    event.preventDefault();
-    const li = event.target.closest("[data-need]");
-    if (li) li.querySelector("[data-need-supplier]").focus();
-  });
-}
-
 // --- suppliers ---
 
 function fillSelects() {
@@ -919,6 +770,13 @@ function renderSuppliers() {
       main.append(q);
     }
     const side = el("div", "row-actions wrap");
+    // His items, and adding items to him (Saged, 2026-12-01): short items with no supplier are added from here.
+    side.append(button(t("ord_his_items"), { "data-supplier-items": String(s.id) }));
+    if (s.is_active && perms.manage) {
+      const short = items.filter((i) => unserved(i) && i.supplier_id !== s.id).length;
+      side.append(button(short ? t("ord_add_items_n", { n: localDigits(String(short)) }) : t("ord_add_items"),
+                         { "data-supplier-add": String(s.id) }));
+    }
     if (s.is_active) side.append(button(t("ord_order_from"), { "data-order-from": String(s.id) }));
     if (perms.money) side.append(button(t("ord_account"), { "data-account": String(s.id) }));
     if (perms.manage) side.append(button(t("edit"), { "data-edit-supplier": String(s.id) }));
@@ -926,6 +784,12 @@ function renderSuppliers() {
     suppliersList.append(li);
   }
 }
+
+// Short as the items page marks it; "no supplier" also when its supplier stopped (as the server's list counts it).
+const isShort = (i) => i.quantity <= i.threshold;
+const hasSupplier = (i) => Boolean(i.supplier_id && suppliers.some((s) => s.id === i.supplier_id && s.is_active));
+// Short with nobody to bring it: no supplier, or its supplier didn't have it (need_qty, design H1 backup).
+const unserved = (i) => isShort(i) && (!hasSupplier(i) || i.need_qty > 0);
 
 async function loadSuppliers() {
   const result = await get("/api/v1/inventory/suppliers?all=1");
@@ -1041,6 +905,21 @@ if (supplierDialog) {
   field("phone").addEventListener("input", () => fieldError("phone", ""));
   supplierDialog.querySelector("[data-open-existing]").addEventListener("click", () => { if (same) switchTo(same); });
 
+  // "We stopped dealing with them" asks with a second tap; its items then count as having no supplier. Back the same way.
+  const stopButton = supplierDialog.querySelector("[data-stop-supplier]");
+  const restoreButton = supplierDialog.querySelector("[data-restore-supplier]");
+  async function setActive(node, active) {
+    if (!editing || supplierDialog.dataset.busy || submitter.unknown || !twoTaps(node)) return;
+    const result = await submitter.run("PATCH", `/api/v1/inventory/suppliers/${editing.id}`, { is_active: active },
+                                       t("ord_supplier_saved", { name: editing.name }));
+    if (!result || !isOk(result)) return;
+    supplierDialog.close();
+    toast(t(active ? "ord_supplier_back" : "ord_supplier_stopped", { name: editing.name }));
+    await loadSuppliers();
+  }
+  stopButton.addEventListener("click", () => setActive(stopButton, false));
+  restoreButton.addEventListener("click", () => setActive(restoreButton, true));
+
   editSupplier = (supplier, opener, options = {}) => {
     if (submitter.holdsUnknown()) { onSaved = options.onSaved || null; openDialog(supplierDialog, opener); return; }
     fill(supplier, options);
@@ -1059,7 +938,8 @@ if (supplierDialog) {
       field("name").value = supplier.name;
       field("phone").value = supplier.phone || "";
       field("notes").value = supplier.notes || "";
-      field("is_active").checked = supplier.is_active;
+      stopButton.hidden = !supplier.is_active;
+      restoreButton.hidden = supplier.is_active;
       field("visit_time").value = supplier.visit_time || "";
       dayBoxes().forEach((box) => { box.checked = (supplier.visit_days || []).includes(Number(box.value)); });
     }
@@ -1106,7 +986,6 @@ if (supplierDialog) {
       const backupField = field("backup_id");
       const backupId = backupField && backupField.value ? Number(backupField.value) : (backupField ? null : editing && editing.backup_id) || null;
       if (editing) {
-        v.is_active = field("is_active").checked;
         body = {};
         for (const [k, value] of Object.entries(v)) if (value !== (editing[k] ?? "")) body[k] = value;
         if (days.join() !== [...(editing.visit_days || [])].sort((a, b) => a - b).join()) body.visit_days = days;
@@ -1145,6 +1024,139 @@ if (supplierDialog) {
     }
     loadSuppliers();
     if (moved) window.dispatchEvent(new CustomEvent("hamada:stock-changed"));
+  });
+}
+
+// --- a supplier's items, and adding items to them (Saged, 2026-12-01) ---
+
+const itemsDialog = document.getElementById("supplier-items-dialog");
+let showSupplierItems = () => {};
+if (itemsDialog) {
+  const form = itemsDialog.querySelector("form");
+  const submitter = new Submitter(itemsDialog);
+  const ownList = itemsDialog.querySelector("[data-own-list]");
+  const addList = itemsDialog.querySelector("[data-add-list]");
+  const filter = itemsDialog.querySelector("[data-add-filter]");
+  const all = itemsDialog.querySelector("[data-add-all]");
+  const goAdd = itemsDialog.querySelector("[data-go-add]");
+  const addCount = itemsDialog.querySelector("[data-add-count]");
+  let supplier = null;
+  let ticked = new Set();
+  wireClose(itemsDialog);
+  const byName = (a, b) => a.name.localeCompare(b.name, document.documentElement.lang || "ar");
+  // Short first, then by name.
+  const shortFirst = (a, b) => (isShort(b) - isShort(a)) || byName(a, b);
+
+  const setMode = (mode) => {
+    itemsDialog.querySelectorAll("[data-mode]").forEach((n) => { n.hidden = n.dataset.mode !== mode; });
+    if (goAdd) goAdd.hidden = mode !== "own" || !perms.manage || !supplier.is_active;
+  };
+
+  function itemLine(i, { note = "" } = {}) {
+    const wrap = el("span");
+    wrap.append(bdi(i.name), " ", el("span", "muted num", t("ord_left_of", { n: localDigits(String(i.quantity)), unit: i.unit })));
+    if (isShort(i)) wrap.append(" ", el("span", "pill red", t("ord_short")));
+    if (note) wrap.append(" ", el("span", "muted", note));
+    return wrap;
+  }
+
+  function renderOwn() {
+    ownList.replaceChildren();
+    const own = items.filter((i) => i.supplier_id === supplier.id).sort(shortFirst);
+    if (!own.length) { ownList.append(el("li", "empty-note", t("ord_own_none"))); return; }
+    for (const i of own) { const li = el("li"); li.append(itemLine(i)); ownList.append(li); }
+  }
+
+  // With no search: short items with no supplier. With a search: any item not his, matching it.
+  function renderAdd() {
+    const word = filter.value.trim().toLowerCase();
+    const shown = items.filter((i) => i.supplier_id !== supplier.id
+                                      && (word ? hit(i.name, word) : unserved(i))).sort(shortFirst);
+    addList.replaceChildren();
+    for (const i of shown) {
+      const li = el("li");
+      const label = el("label", "check");
+      const box = el("input");
+      box.type = "checkbox";
+      box.value = String(i.id);
+      box.checked = ticked.has(i.id);
+      const other = hasSupplier(i) ? suppliers.find((x) => x.id === i.supplier_id) : null;
+      const note = !other ? t("ord_no_supplier") : t(i.need_qty > 0 ? "ord_lacked" : "ord_link_other", { name: other.name });
+      label.append(box, itemLine(i, { note }));
+      li.append(label);
+      addList.append(li);
+    }
+    if (!shown.length) addList.append(el("li", "muted", t(word ? "ord_link_none" : "ord_add_none")));
+    markAll();
+  }
+  const boxes = () => [...addList.querySelectorAll("input[type=checkbox]")];
+  function markAll() {
+    const shown = boxes();
+    const on = shown.filter((b) => b.checked).length;
+    all.closest("label").hidden = shown.length < 2;
+    all.checked = shown.length > 0 && on === shown.length;
+    all.indeterminate = on > 0 && on < shown.length;
+    // Ticks hidden by a search still count, so say how many are ticked in all.
+    addCount.textContent = t("ord_add_count", { shown: localDigits(String(shown.length)), n: localDigits(String(ticked.size)) });
+  }
+  all.addEventListener("change", () => {
+    for (const box of boxes()) { box.checked = all.checked; if (all.checked) ticked.add(Number(box.value)); else ticked.delete(Number(box.value)); }
+    markAll();
+  });
+  addList.addEventListener("change", (event) => {
+    const id = Number(event.target.value);
+    if (event.target.checked) ticked.add(id); else ticked.delete(id);
+    submitter.say("");
+    markAll();
+  });
+  filter.addEventListener("input", renderAdd);
+  filter.addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault(); });
+
+  function startAdd() {
+    setMode("add");
+    filter.value = "";
+    renderAdd();
+    filter.focus();
+  }
+  if (goAdd) goAdd.addEventListener("click", startAdd);
+
+  showSupplierItems = (s, opener, mode) => {
+    if (submitter.holdsUnknown() && supplier && supplier.id === s.id) { openDialog(itemsDialog, opener); return; }
+    supplier = s;
+    ticked = new Set();
+    form.reset();
+    submitter.reset();
+    itemsDialog.querySelector("[data-name]").textContent = s.name;
+    renderOwn();
+    setMode("own");
+    openDialog(itemsDialog, opener);
+    if (mode === "add") startAdd();
+  };
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (itemsDialog.dataset.busy) return;
+    let body = null;
+    if (!submitter.unknown) {
+      if (!ticked.size) { submitter.say(t("ord_pick_items")); return; }
+      const own = items.filter((i) => i.supplier_id === supplier.id).map((i) => i.id);
+      body = { item_ids: [...new Set([...own, ...ticked])] };
+    }
+    const result = await submitter.run("PATCH", `/api/v1/inventory/suppliers/${supplier.id}`, body,
+                                       t("ord_supplier_saved", { name: supplier.name }));
+    if (!result || !isOk(result)) return;
+    // The answer names his items; without it, keep what was sent (never wipe his list locally).
+    const sent = [...items.filter((i) => i.supplier_id === supplier.id).map((i) => i.id), ...ticked];
+    const now = new Set(Array.isArray(result.data && result.data.item_ids) ? result.data.item_ids : sent);
+    const added = items.filter((i) => now.has(i.id) && i.supplier_id !== supplier.id).length;
+    for (const i of items) {
+      if (now.has(i.id)) { if (i.supplier_id !== supplier.id) i.need_qty = 0; i.supplier_id = supplier.id; if (i.backup_supplier_id === supplier.id) i.backup_supplier_id = null; }
+      else if (i.supplier_id === supplier.id) i.supplier_id = null;
+    }
+    itemsDialog.close();
+    toast(t("ord_items_added", { n: localDigits(String(added)), name: supplier.name }));
+    loadSuppliers();
+    window.dispatchEvent(new CustomEvent("hamada:stock-changed"));
   });
 }
 
@@ -1260,9 +1272,11 @@ if (entryDialog) {
 
 const supplierOf = (id) => suppliers.find((s) => s.id === Number(id));
 document.addEventListener("click", (event) => {
-  const target = event.target.closest("[data-open-order], [data-new-order], [data-order-from], [data-account], [data-edit-supplier], [data-new-supplier], [data-entry]");
+  const target = event.target.closest("[data-open-order], [data-new-order], [data-order-from], [data-account], [data-edit-supplier], [data-new-supplier], [data-entry], [data-supplier-items], [data-supplier-add]");
   if (!target) return;
-  if (target.dataset.openOrder) openOrder(Number(target.dataset.openOrder), target);
+  if (target.dataset.supplierItems) { const s = supplierOf(target.dataset.supplierItems); if (s) showSupplierItems(s, target, "own"); }
+  else if (target.dataset.supplierAdd) { const s = supplierOf(target.dataset.supplierAdd); if (s) showSupplierItems(s, target, "add"); }
+  else if (target.dataset.openOrder) openOrder(Number(target.dataset.openOrder), target);
   else if (target.hasAttribute("data-new-order")) startOrder(null, target);
   else if (target.dataset.orderFrom) startOrder(Number(target.dataset.orderFrom), target);
   else if (target.dataset.account) { const s = supplierOf(target.dataset.account); if (s) openAccount(s); }
@@ -1272,7 +1286,6 @@ document.addEventListener("click", (event) => {
 });
 
 renderOrders(data.orders || []);
-renderNeeds(data.needs || []);
 renderSuppliers();
 fillSelects();
 

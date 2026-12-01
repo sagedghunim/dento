@@ -188,8 +188,11 @@ class OrderPageTests(BackOfficeCase):
         html = self.owner.get("/inventory").content.decode()
         self.assertLess(html.index("Gloves box" if "Gloves box" in html else 'data-new-item'),
                         html.index('data-part="orders"'))
-        for marker in ('id="supplier-dialog"', "data-new-supplier", 'name="backup_supplier_id"', 'name="max_qty"'):
+        for marker in ('id="supplier-dialog"', "data-new-supplier", 'id="supplier-items-dialog"', 'name="max_qty"'):
             self.assertIn(marker, html, marker)
+        # An item's supplier is set from Suppliers only (Saged, 2026-12-01); the orders list has no "need a supplier" box.
+        self.assertNotIn('name="backup_supplier_id"', html)
+        self.assertNotIn("data-needs-list", html)
 
     def test_without_the_order_code_there_are_no_orders(self):
         self.supplier()

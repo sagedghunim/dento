@@ -131,7 +131,8 @@
       <p class="muted" data-link-empty hidden>{% translate "No items yet. Add the items first." %}</p>
     </fieldset>
     <label class="field">{% translate "Notes" %}<textarea name="notes" maxlength="300" dir="auto" rows="2"></textarea></label>
-    <label class="check" data-title-edit hidden><input type="checkbox" name="is_active">{% translate "We still order from this supplier" %}</label>
+    {# One button instead of a tick (Saged, 2026-12-01): asks first; the old accounts stay; it can come back. #}
+    <p data-title-edit hidden><button type="button" class="btn ghost" data-stop-supplier>{% translate "We stopped dealing with them" %}</button><button type="button" class="btn ghost" data-restore-supplier hidden>{% translate "Bring them back" %}</button></p>
   </div>
   <footer class="dialog-foot">
     <p class="form-error" data-error role="alert"></p>
@@ -142,6 +143,33 @@
 </form>
 </dialog>
 {% endif %}
+
+{# A supplier's items, the short ones first; and adding items to them, short items with no supplier first (Saged, 2026-12-01). #}
+<dialog class="sheet small" id="supplier-items-dialog" aria-labelledby="sitems-title">
+<form novalidate>
+  <header class="dialog-head">
+    <h2 id="sitems-title"><span data-mode="own">{% translate "Items from" %}</span><span data-mode="add" hidden>{% translate "Add items to" %}</span> <bdi dir="auto" data-name></bdi></h2>
+    <button type="button" class="icon-btn" data-close aria-label="{% translate "Close" %}"><svg class="icon"><use href="#i-x"/></svg></button>
+  </header>
+  <div class="dialog-body tight">
+    <ul class="lines" data-mode="own" data-own-list></ul>
+    <div data-mode="add" hidden>
+      <p class="muted">{% translate "Short items with no supplier come first. Search to add any other item." %}</p>
+      <input class="link-filter" type="search" dir="auto" autocomplete="off" placeholder="{% translate "Search the items" %}" aria-label="{% translate "Search the items" %}" data-add-filter>
+      <label class="check link-all"><input type="checkbox" data-add-all>{% translate "Select all" %}</label>
+      <ul class="link-items" role="group" aria-labelledby="sitems-title" data-add-list></ul>
+      <p class="muted" role="status" data-add-count></p>
+    </div>
+  </div>
+  <footer class="dialog-foot">
+    <p class="form-error" data-error role="alert"></p>
+    <button type="button" class="btn ghost" data-discard hidden>{% translate "Discard" %}</button>
+    <button type="button" class="btn ghost" data-close>{% translate "Close" %}</button>
+    <button type="button" class="btn" data-mode="own" data-go-add>{% translate "Add items" %}</button>
+    <button type="submit" class="btn" data-mode="add" data-submit hidden>{% translate "Add them to this supplier" %}</button>
+  </footer>
+</form>
+</dialog>
 
 {% if perms.money %}
 <dialog class="sheet" id="account-dialog" aria-labelledby="account-title">

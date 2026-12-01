@@ -5117,9 +5117,6 @@ msgstr ""
 "لو مقفول: الاستقبال بيراجع كل طلب ويبعته. بيشتغل بس بعد ما واتساب العيادة "
 "يتربط."
 
-msgid "Ordering"
-msgstr "الطلب من المورد"
-
 msgid "Supplier"
 msgstr "المورد"
 
@@ -5196,9 +5193,6 @@ msgstr "تعديل المورد"
 msgid "WhatsApp number"
 msgstr "رقم الواتساب"
 
-msgid "We still order from this supplier"
-msgstr "لسه بنطلب من المورد ده"
-
 msgid "Add a bill"
 msgstr "ضيف فاتورة"
 
@@ -5219,13 +5213,6 @@ msgstr "أنهي طلبات"
 
 msgid "Received or cancelled"
 msgstr "اتسلمت أو اتلغت"
-
-msgid ""
-"Add the clinic's suppliers under Suppliers, then pick each item's supplier "
-"here so short items are ordered on their own."
-msgstr ""
-"ضيف موردين العيادة من جزء الموردين، وبعدين اختار مورد كل صنف هنا علشان "
-"الناقص يتطلب لوحده."
 
 msgid ""
 "When an item reaches its alert line it goes on its supplier's order by "
@@ -5383,12 +5370,6 @@ msgstr "رجع للمريض {amount}، والزيارة اتلغت"
 msgid "+ New supplier:"
 msgstr "+ مورد جديد:"
 
-msgid "Type the supplier's name"
-msgstr "اكتب اسم المورد"
-
-msgid "Supplier for {name}"
-msgstr "مورد {name}"
-
 msgid "He doesn't have it"
 msgstr "مش عنده"
 
@@ -5412,41 +5393,6 @@ msgid ""
 "doesn't come twice."
 msgstr ""
 "{item} وصل مع إنه كان اتنقل لطلب {name}. راجع الطلب ده عشان ما يجيش مرتين."
-
-msgid "{n} {unit} short"
-msgstr "ناقص {n} {unit}"
-
-msgid "Show {name} under Items"
-msgstr "افتح {name} في الأصناف"
-
-msgid "No supplier for this item · {n} {unit} needed"
-msgstr "ما فيش مورد للصنف ده · محتاج {n} {unit}"
-
-msgid "Order"
-msgstr "اطلب"
-
-msgid "Order {name}"
-msgstr "اطلب {name}"
-
-msgid "Write how many."
-msgstr "اكتب الكمية."
-
-msgid "{item} is on {name}'s order"
-msgstr "{item} اتحط في طلب {name}"
-
-msgid "Not needed"
-msgstr "مش محتاجه"
-
-msgid "{name} is not needed"
-msgstr "{name} مش محتاجه"
-
-msgid "Need a supplier"
-msgstr "محتاجين مورد"
-
-msgid ""
-"These items are short and no supplier is bringing them. Pick who brings each"
-" one."
-msgstr "الأصناف دي ناقصة ومفيش مورد هيجيبها. اختار مين يجيب كل صنف."
 
 msgid "An item"
 msgstr "صنف"
@@ -5504,13 +5450,6 @@ msgstr "الحد الأقصى (المخزون الكامل)"
 
 msgid "The most to keep must be more than the alert number."
 msgstr "الحد الأقصى لازم يكون أكبر من رقم التنبيه."
-
-msgid ""
-"When the stock reaches the alert line, the item goes on its supplier's order"
-" up to the most to keep (empty: twice the alert line)."
-msgstr ""
-"لما الكمية توصل لحد التنبيه، الصنف بيتضاف لطلب المورد لحد الحد الأقصى (لو "
-"فاضي: ضعف حد التنبيه)."
 
 msgid "Stock was taken out as expired or broken"
 msgstr "صنف اتشال تالف أو منتهي الصلاحية"
@@ -6157,3 +6096,61 @@ msgstr ""
 
 msgid "Plan done"
 msgstr "تمّت"
+
+msgid "Their items"
+msgstr "أصنافه"
+
+msgid "Add items"
+msgstr "ضيف أصناف"
+
+msgid "Add items ({n} short)"
+msgstr "ضيف أصناف ({n} ناقصين)"
+
+msgid "{n} {unit} left"
+msgstr "فاضل {n} {unit}"
+
+msgid "Short item"
+msgstr "ناقص"
+
+msgid "No items are registered with this supplier yet."
+msgstr "مفيش أصناف متسجلة مع المورد ده لسه."
+
+msgid "no supplier"
+msgstr "ملوش مورد"
+
+msgid "No short item is without a supplier. Search to add any item."
+msgstr "مفيش نواقص من غير مورد. دوّر على أي صنف تضيفه."
+
+msgid "Tick the items first."
+msgstr "علّم على الأصناف الأول."
+
+msgid ""
+"{n} items added to {name}. To order them, tap «Order all that's short»."
+msgstr "اتضاف {n} صنف لـ {name}. عشان تطلبهم دوس «اطلب كل الناقص»."
+
+msgid "We stopped dealing with {name}. Their items now need a supplier."
+msgstr "وقفنا التعامل مع {name}. أصنافه محتاجة مورد دلوقتي."
+
+msgid "We stopped dealing with them"
+msgstr "وقفنا التعامل معاه"
+
+msgid "Bring them back"
+msgstr "رجّعه تاني"
+
+msgid "Items from"
+msgstr "أصناف"
+
+msgid "Add items to"
+msgstr "ضيف أصناف لـ"
+
+msgid "Short items with no supplier come first. Search to add any other item."
+msgstr "النواقص اللي ملهاش مورد في الأول. دوّر بالاسم على أي صنف تاني."
+
+msgid "Add them to this supplier"
+msgstr "ضيفهم للمورد ده"
+
+msgid "{name} didn't have it"
+msgstr "مكانش عند {name}"
+
+msgid "{shown} shown · {n} ticked"
+msgstr "ظاهر {shown} · اخترت {n}"
