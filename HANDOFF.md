@@ -1,19 +1,23 @@
-# Handoff (2026-12-01, night)
+# Handoff (2026-12-01, late night)
 
 **Project:** Dento clinic platform v2 (Django 6.1 + PostgreSQL in `v2/`, live at dento-jet.vercel.app).
 
 ## State now
-- **New order in one screen is live** (b239ae9 + review fixes 9a56bdd, deployed and checked on dento-jet as SARA). «طلب جديد» opens small with the supplier box; picking a supplier grows it. That supplier's unsent order opens if it has one. Rows: «الناقص عندك» on top, «باقي أصناف المورد» below, each with a tick, «عندك · الأدنى · الأقصى», «اقتراح: اطلب N» and a digits-only box. «احفظ وكمّل بعدين» saves and closes; «ابعت على واتساب» is in the same screen. The old new-order dialog is gone.
-- One reviewer (senior-frontend) checked it; fixes made: re-check for an open order before making a new one, stale supplier loads dropped, warn again after new changes, 0 unticks, a note after «Try again».
-- Tests: web.tests.CatalogueTests + web.test_back_office OK. The full suite was not run after the fixes (web + inventory ran before: only the unused-strings test failed, now fixed).
-- Live data untouched: SAGEDshops's order (9 items, unsent) left as it was.
+- **Supplier's items: one big screen is live** (1b2206f, deployed, opened on dento-jet as SARA without saving). «أصنافه» lists EVERY item (his first, short first), search filters the same list, red «ناقص», green «أساسي» / amber «احتياطي», one «حفظ». «ضيف أصناف (n ناقصين)» opens the same screen with the cursor in search.
+- Ticking an item with another active main supplier makes this one its backup («الأساسي: X» + «خليه الأساسي»); «خليه الأساسي» makes it main and X the backup. A new backup for an item its main didn't have puts the waiting quantity on its draft. API: PATCH supplier `backup_item_ids`.
+- «اختار الكل» was removed from this screen (every item is listed; one tap could move all). Tell Saged; put back if he wants.
+- One reviewer (senior-frontend): no bugs; its need_qty point was fixed.
+- Tests: full suite 989 OK (before the need_qty fix); inventory + CatalogueTests 63 OK after it.
+- Laptop copy (8002): restarted (it was serving old code). A test supplier «مورد احتياطي تجربة» exists there, stopped, with no items. Live data untouched.
 
 ## Next step
-Build **the supplier's items in one big screen** (BACKLOG: "Supplier's items: one big screen"; Saged agreed the plan, chose option 1): every item shown, no drop-down; the supplier's items ticked green with «أساسي»/«احتياطي»; search on top filters the same list; red «ناقص» mark; ticking an item that has a main supplier makes this one its backup; button «خليه الأساسي». Files: `v2/web/static/js/orders.js` (supplier-items dialog ~line 1045), `_order_dialogs.html`. One reviewer. Also: Saged should try the new order screen; run the full suite once.
+Saged tries the new screen and the one-screen new order on dento-jet (e.g. tick Articaine at el waly → it shows «احتياطي»). Then the remind list: inventory phase 2 (full panel), feature shortlist reminders in memory.
 
 ## Open questions
-- Show stock in boxes, not pieces, in the order screen (waits for phase 2: «العلبة فيها كام؟»).
+- Put «اختار الكل» back?
+- An item with main A + backup C ticked at B: C is replaced (one backup only). OK?
+- Show stock in boxes in the order screen (phase 2: «العلبة فيها كام؟»).
 - Side-bar count on «طلبات الشراء» still adds short items with no supplier: keep or drop?
-- Not done from the review: the "have" numbers come from page load (old if the page stays open long).
-- Supplier phone shows raw (201002345678) in the order screen: unknown if Saged wants it formatted.
-- Inventory phase 2 (data model) still waits for the full panel.
+- Order screen "have" numbers come from page load.
+- Supplier phone shows raw (201002345678): format it?
+- Inventory phase 2 (data model) waits for the full panel.
