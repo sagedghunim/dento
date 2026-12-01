@@ -1394,13 +1394,16 @@ button.chip-btn[aria-pressed="true"] { background: var(--teal-tint); border-colo
 }
 
 /* Plans as chains (Saged, 2026-11-28): a coloured tag per plan on its visits; a done plan's tag is faded. */
-.plan-line { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
-.plan-tag { --c: var(--teal); display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 10px;
+.plan-line { display: flex; flex-wrap: wrap; gap: 16px 6px; margin: 4px 0 10px; }  /* the taps never overlap (review) */
+.plan-tag { --c: var(--teal); position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 10px;
   border: 1px solid var(--c); border-radius: 999px; background: color-mix(in srgb, var(--c) 12%, transparent);
   color: inherit; font: inherit; font-size: .85em; cursor: pointer; margin-inline-start: 6px; }
 .plan-line .plan-tag { margin-inline-start: 0; }
+.plan-line .plan-tag::after { content: ""; position: absolute; inset: -8px 0; }  /* a 44px tap, the same look (review) */
 .plan-tag[aria-pressed="true"] { background: var(--c); color: #fff; }
-.plan-tag.is-done { opacity: .55; }
+.plan-c1[aria-pressed="true"] { background: #9A5F08; }  /* white on #C27A0E was 3.6:1 */
+.plan-tag.is-done { opacity: .7; }
+.plan-tag.is-done[aria-pressed="true"] { opacity: 1; }  /* white on the colour keeps 4.5:1 (review) */
 .plan-c1 { --c: #C27A0E; } .plan-c2 { --c: #2F6FB5; } .plan-c3 { --c: #7A4FB3; } .plan-c4 { --c: #B4483A; } .plan-c5 { --c: #5E7A1F; }
 .plan-only-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
 .plan-rename { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex-basis: 100%; }

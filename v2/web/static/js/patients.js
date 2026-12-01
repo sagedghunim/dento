@@ -290,7 +290,10 @@ if (onlyBar) {
   const names = JSON.parse(document.getElementById("plan-names").textContent || "{}");
   const renameForm = onlyBar.querySelector("[data-plan-rename-form]");
   const renamer = renameForm ? new Submitter(onlyBar, { label: t("plan_renamed") }) : null;
-  let only = "";
+  // A rename reloads the page: the plan picked stays picked (review).
+  let only = sessionStorage.getItem("plan-only") || "";
+  sessionStorage.removeItem("plan-only");
+  if (only && !names[only]) only = "";
   function apply() {
     for (const row of list.querySelectorAll("[data-visit]")) row.hidden = Boolean(only) && row.dataset.plan !== only;
     for (const tag of document.querySelectorAll("[data-plan-filter]")) tag.setAttribute("aria-pressed", String(tag.dataset.planFilter === only));
@@ -322,8 +325,20 @@ if (onlyBar) {
     renameForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       const result = await renamer.run("POST", `/api/v1/plans/${only}/name`, { title: renameForm.elements.title.value.trim() });
-      if (result && isOk(result)) window.location.reload();
+      if (result && isOk(result)) { sessionStorage.setItem("plan-only", only); window.location.reload(); }
     });
+    // Cancel or Escape closes it, and the focus goes back to «تغيير الاسم» (review).
+    const closeRename = () => {
+      // Unsure if it saved: stay open on «حفظ» so the note under it says to press it again.
+      if (renamer.holdsUnknown()) { renameForm.querySelector("[data-submit]")?.focus(); return; }
+      renameForm.hidden = true;
+      renamer.reset();
+      const opener = onlyBar.querySelector("[data-plan-rename]");
+      if (opener) opener.focus();
+    };
+    renameForm.querySelector("[data-plan-rename-cancel]").addEventListener("click", closeRename);
+    renameForm.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeRename(); } });
   }
   new MutationObserver(apply).observe(list, { childList: true });  // "Load more" rows follow the filter
+  if (only) apply();
 }
