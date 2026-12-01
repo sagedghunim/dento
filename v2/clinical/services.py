@@ -943,9 +943,9 @@ def set_tooth(ctx, patient_id, tooth, condition, surfaces, note, appointment_id=
                        extra={"tooth": tooth_row(current) if current else None, "tooth_number": tooth})
     if condition == "healthy" and current is not None and current[2] != "healthy" and not clear:
         # Saged, 2026-12-01: a doctor doesn't add "now healthy" over a finding; he wipes the old one first.
-        raise ApiError("tooth_recorded", _("Tooth %(n)s has something recorded: it can't be set healthy. If it is "
-                                           "wrong, wipe it first.") % {"n": tooth}, 409,
-                       fields={"condition": "recorded"}, extra={"tooth_number": tooth})
+        text = _("Tooth %(n)s has something recorded: it can't be set healthy. If it is wrong, wipe it first.")
+        raise ApiError("tooth_recorded", text % {"n": tooth}, 409, fields={"condition": "recorded"},
+                       extra={"tooth_number": tooth})
     log_file(ctx, "tooth.set", patient["id"], appointment if appointment_id is not None else None, "tooth", tooth,
              tooth=tooth, before={"condition": current[2] if current else None},
              after={"condition": condition, "surfaces": surfaces})

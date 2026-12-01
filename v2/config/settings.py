@@ -101,6 +101,7 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = "config.urls"
+TEST_RUNNER = "core.test_runner.Runner"  # the log's monthly sections for the frozen test dates
 WSGI_APPLICATION = "config.wsgi.application"
 
 TEMPLATES = [
