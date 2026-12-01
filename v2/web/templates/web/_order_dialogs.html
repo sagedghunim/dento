@@ -81,11 +81,11 @@
     <button type="button" class="icon-btn" data-close aria-label="{% translate "Close" %}"><svg class="icon"><use href="#i-x"/></svg></button>
   </header>
   <div class="dialog-body tight">
-    {% if perms.money %}<p class="receive-total" data-receive-total></p>{% endif %}
+    {% if perms.money %}<p class="receive-total" data-receive-total data-not-blind></p>{% endif %}
     <p class="muted">{% translate "Write what actually came. An item that didn't come stays at 0." %}</p>
     <ul class="lines receive-lines" data-receive-lines></ul>
     {% if perms.money %}
-    <fieldset class="group">
+    <fieldset class="group" data-not-blind>
       <legend>{% translate "How was it paid?" %}</legend>
       <div class="chips" role="radiogroup">
         <label class="chip"><input type="radio" name="paid" value="drawer"{% if not perms.drawer %} disabled{% endif %}><span>{% translate "From the drawer" %}</span></label>
@@ -96,9 +96,9 @@
       <p class="muted">{% translate "On account: it is added to what the clinic owes this supplier." %}</p>
     </fieldset>
     {% else %}
-    <p class="muted">{% translate "Prices and payment are added later by someone who sees the money." %}</p>
+    <p class="muted" data-not-blind>{% translate "Prices and payment are added later by someone who sees the money." %}</p>
     {% endif %}
-    <label class="check"><input type="checkbox" name="close">{% translate "The rest won't come: close the order" %}</label>
+    <label class="check" data-not-blind><input type="checkbox" name="close">{% translate "The rest won't come: close the order" %}</label>
   </div>
   <footer class="dialog-foot">
     <p class="form-error" data-error role="alert"></p>

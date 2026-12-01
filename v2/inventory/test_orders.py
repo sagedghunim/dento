@@ -562,6 +562,15 @@ class OrderShortTests(OrderHelpers):
         r = call(self.desk, "POST", f"/api/v1/inventory/orders/{order_id}/receive", {"lines": [{"item_id": low["id"], "qty": qty, "unit_price": 100}], "paid": "outside"})
         self.assertEqual(r.status_code, 201, r.content)
         self.assertIsNone(sent_order())
+        # Half came: the row sends close, the item's cost and «على الحساب»; the order is done and the row goes dark.
+        self.use(low, 8)
+        order_id = call(self.desk, "POST", f"/api/v1/inventory/suppliers/{supplier['id']}/order-short").json()["order"]["id"]
+        line = OrderTests.order(self, order_id)["lines"][0]
+        r = call(self.desk, "POST", f"/api/v1/inventory/orders/{order_id}/receive",
+                 {"lines": [{"item_id": low["id"], "qty": line["qty"] // 2, "unit_price": line["unit_cost"]}],
+                  "paid": "account", "close": True})
+        self.assertEqual((r.status_code, r.json()["order"]["status"]), (201, "done"), r.content)
+        self.assertIsNone(sent_order())
 
     def test_a_stopped_or_unknown_supplier_is_refused(self):
         r = call(self.desk, "GET", "/api/v1/inventory/suppliers/999999/short")

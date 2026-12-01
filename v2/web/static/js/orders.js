@@ -791,6 +791,10 @@ if (receiveDialog) {
     if (submitter.holdsUnknown()) { openDialog(receiveDialog, opener); return; }
     order = o;
     blind = asBlind;
+    // Blind (the row): quantities only. Prices come from each item's cost, the bill goes on his account and the
+    // order closes with what came (Saged, 2026-12-01: "ماليش دعوه باسعار... هتحسبها لي من الاسعار اللي انا كنت
+    // مدخلها في المخزون"; "استلمت 50... خلاص يبقى هي كده استلمت").
+    receiveDialog.querySelectorAll("[data-not-blind]").forEach((node) => { node.hidden = blind; });
     form.reset();
     submitter.reset();
     receiveDialog.querySelector("[data-name]").textContent = o.supplier_name;
@@ -799,6 +803,7 @@ if (receiveDialog) {
       const li = el("li");
       li.dataset.line = String(line.item_id);
       li.dataset.left = String(left);
+      li.dataset.cost = String(line.unit_cost || 0);
       const main = el("div", "mat-main");
       main.append(el("strong")); main.firstChild.append(bdi(line.name));
       const said = blind ? [] : [t("ord_asked", { n: localDigits(line.qty), unit: line.unit || "" })];
@@ -814,7 +819,7 @@ if (receiveDialog) {
       Object.assign(qtyInput, { name: "qty", dir: "ltr", inputMode: "numeric", autocomplete: "off", maxLength: 7, value: blind ? "" : String(left) });
       qty.append(qtyInput);
       side.append(qty);
-      if (perms.money) {
+      if (perms.money && !blind) {
         const price = el("label", "field small-field", t("ord_unit_price"));
         const priceInput = el("input");
         Object.assign(priceInput, { name: "unit_price", dir: "ltr", inputMode: "decimal", autocomplete: "off", maxLength: 12,
@@ -840,6 +845,7 @@ if (receiveDialog) {
         if (qty === null || qty > 100000) { submitter.say(t("bad_qty")); li.querySelector('[name="qty"]').focus(); return; }
         const line = { item_id: Number(li.dataset.line), qty };
         const priceField = li.querySelector('[name="unit_price"]');
+        if (blind && perms.money && qty > 0) line.unit_price = Number(li.dataset.cost) || 0;
         if (priceField && qty > 0) {
           const price = parsePiastres(priceField.value);
           if (price === null || !priceField.value.trim()) { submitter.say(t("ord_need_price")); priceField.focus(); return; }
@@ -847,10 +853,12 @@ if (receiveDialog) {
         }
         sent.push(line);
       }
-      const close = form.elements.namedItem("close").checked;
-      if (!sent.some((l) => l.qty > 0) && !close) { submitter.say(t("ord_nothing_came")); return; }
+      const close = blind || form.elements.namedItem("close").checked;
+      if (!sent.some((l) => l.qty > 0) && (blind || !close)) { submitter.say(t("ord_nothing_came")); return; }
       body = { lines: sent, close };
-      if (perms.money && sum() > 0) {
+      if (blind) {
+        if (perms.money && sent.some((l) => l.qty > 0 && l.unit_price > 0)) body.paid = "account";
+      } else if (perms.money && sum() > 0) {
         const paid = form.querySelector('[name="paid"]:checked');
         if (!paid) { submitter.say(t("ord_need_paid")); return; }
         body.paid = paid.value;
