@@ -544,6 +544,25 @@ class OrderShortTests(OrderHelpers):
         self.assertEqual(({(l["item_id"], l["qty"]) for l in r.json()["order"]["lines"]}, r.json()["order"]["id"]),
                          ({(low["id"], 9), (extra["id"], 4)}, draft["id"]))
 
+    def test_the_supplier_row_knows_its_sent_order_until_received_or_cancelled(self):
+        """The row's green «استلام» and its ✕ follow the supplier's latest sent order (Saged, 2026-12-01)."""
+        supplier = self.supplier()
+        low = self.item("Low", quantity=3, threshold=5, supplier=supplier)
+        sent_order = lambda: next(s for s in call(self.desk, "GET", "/api/v1/inventory/suppliers").json()["suppliers"]
+                                  if s["id"] == supplier["id"])["sent_order"]
+        self.assertIsNone(sent_order())
+        order_id = call(self.desk, "POST", f"/api/v1/inventory/suppliers/{supplier['id']}/order-short").json()["order"]["id"]
+        self.assertEqual(sent_order(), order_id)
+        self.assertEqual(call(self.desk, "POST", f"/api/v1/inventory/orders/{order_id}/cancel").status_code, 200)
+        self.assertIsNone(sent_order())  # ✕: the button goes dark
+        # Sent again, then everything came: dark too.
+        order_id = call(self.desk, "POST", f"/api/v1/inventory/suppliers/{supplier['id']}/order-short").json()["order"]["id"]
+        self.assertEqual(sent_order(), order_id)
+        qty = OrderTests.order(self, order_id)["lines"][0]["qty"]
+        r = call(self.desk, "POST", f"/api/v1/inventory/orders/{order_id}/receive", {"lines": [{"item_id": low["id"], "qty": qty, "unit_price": 100}], "paid": "outside"})
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertIsNone(sent_order())
+
     def test_a_stopped_or_unknown_supplier_is_refused(self):
         r = call(self.desk, "GET", "/api/v1/inventory/suppliers/999999/short")
         self.assertEqual(r.status_code, 404, r.content)

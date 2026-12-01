@@ -6215,3 +6215,10 @@ msgstr "هتطلب من {name} · {n} أصناف"
 
 msgid "Nothing of theirs is short now."
 msgstr "مفيش حاجة ناقصة من أصنافه دلوقتي."
+
+msgctxt "supplier row"
+msgid "Receive"
+msgstr "استلام"
+
+msgid "Cancel the order to {name}"
+msgstr "إلغاء طلب {name}"

@@ -97,8 +97,13 @@ def suppliers(ctx, kind="supplier", include_inactive=False):
         SELECT {SUPPLIER_COLUMNS} FROM "inventory_supplier" WHERE clinic_id = %s AND kind = %s{where} ORDER BY name, id""",
                                               [ctx.clinic_id, kind])]
     balances = owed(ctx, [r["id"] for r in rows]) if visibility.sees(ctx) else {}
+    # The latest sent order of each: the row's green «استلام» and its ✕ (Saged, 2026-12-01).
+    sent = dict(sql.rows(ctx, """
+        SELECT DISTINCT ON (supplier_id) supplier_id, id FROM "inventory_order"
+         WHERE clinic_id = %s AND status = 'sent' ORDER BY supplier_id, sent_at DESC, id DESC""", [ctx.clinic_id]))
     for row in rows:
         row["owed"] = balances.get(row["id"], 0) if visibility.sees(ctx) else None
+        row["sent_order"] = sent.get(row["id"])
     return rows
 
 

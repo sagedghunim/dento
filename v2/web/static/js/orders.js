@@ -708,6 +708,7 @@ if (orderDialog) {
     if (win && !win.closed) { if (link) win.location.href = link; else win.close(); }
     toast(t("ord_sent_toast", { name: answer.order.supplier_name }));
     loadOrders();
+    loadSuppliers();  // the row's «استلام» lights
   }
 
   form.addEventListener("submit", async (event) => {
@@ -749,6 +750,7 @@ if (orderDialog) {
     render(result.data.order);
     toast(t("ord_cancelled_label", { name: current.supplier_name }));
     loadOrders();
+    loadSuppliers();
   });
 }
 
@@ -774,7 +776,7 @@ if (receiveDialog) {
       piastres += qty * price;
       const over = li.querySelector("[data-over]");
       const left = Number(li.dataset.left);
-      over.hidden = qty <= left;
+      over.hidden = blind || qty <= left;  // "more than the N left" would tell the ordered number
       over.textContent = t("ord_more_than_left", { n: localDigits(left) });
     }
     if (total) total.textContent = t("ord_total", { amount: moneyText(piastres) });
@@ -782,9 +784,13 @@ if (receiveDialog) {
   };
   receiveDialog.addEventListener("input", sum);
 
-  openReceive = (o, opener) => {
+  // `blind` (the supplier row's «استلام»): empty boxes and no ordered number, so the desk counts and writes what
+  // came (Saged, 2026-12-01: "عشان اجبرها انها تعد وتكتب الرقم").
+  let blind = false;
+  openReceive = (o, opener, asBlind = false) => {
     if (submitter.holdsUnknown()) { openDialog(receiveDialog, opener); return; }
     order = o;
+    blind = asBlind;
     form.reset();
     submitter.reset();
     receiveDialog.querySelector("[data-name]").textContent = o.supplier_name;
@@ -795,9 +801,9 @@ if (receiveDialog) {
       li.dataset.left = String(left);
       const main = el("div", "mat-main");
       main.append(el("strong")); main.firstChild.append(bdi(line.name));
-      const said = [t("ord_asked", { n: localDigits(line.qty), unit: line.unit || "" })];
+      const said = blind ? [] : [t("ord_asked", { n: localDigits(line.qty), unit: line.unit || "" })];
       if (line.received) said.push(t("ord_got_before", { n: localDigits(line.received) }));
-      main.append(el("p", "muted", said.join(" · ")));
+      if (said.length) main.append(el("p", "muted", said.join(" · ")));
       const over = el("p", "warn-text", "");
       over.dataset.over = "";
       over.hidden = true;
@@ -805,7 +811,7 @@ if (receiveDialog) {
       const side = el("div", "row-actions wrap");
       const qty = el("label", "field small-field", t("ord_came"));
       const qtyInput = el("input");
-      Object.assign(qtyInput, { name: "qty", dir: "ltr", inputMode: "numeric", autocomplete: "off", maxLength: 7, value: String(left) });
+      Object.assign(qtyInput, { name: "qty", dir: "ltr", inputMode: "numeric", autocomplete: "off", maxLength: 7, value: blind ? "" : String(left) });
       qty.append(qtyInput);
       side.append(qty);
       if (perms.money) {
@@ -866,6 +872,7 @@ if (receiveDialog) {
     if (late.length) alertMessage(late.map((l) => t("ord_late", { item: itemName(l.item_id), name: l.supplier_name })).join(" "));
     window.dispatchEvent(new CustomEvent("hamada:stock-changed"));
     loadOrders();
+    loadSuppliers();  // all in: the row's «استلام» goes dark
   });
 }
 
@@ -940,6 +947,13 @@ function renderSuppliers() {
       main.append(q);
     }
     const side = el("div", "row-actions wrap");
+    // A sent order lights a green «استلام» with an ✕ beside it: ✕ = sent by mistake or he hasn't got it
+    // (two taps, then the order is cancelled and the button goes dark) (Saged, 2026-12-01).
+    if (s.sent_order) {
+      side.append(button(t("ord_row_receive"), { "data-receive-order": String(s.sent_order) }, "btn"),
+                  button("✕", { "data-cancel-sent": String(s.sent_order), "data-name": s.name,
+                               "aria-label": t("ord_cancel_of", { name: s.name }) }, "btn danger"));
+    }
     // «أصنافه» and «ضيف أصناف» left the row (Saged, 2026-12-01): his items are added and removed in «تعديل». Their
     // big screen (showSupplierItems, 1b2206f) stays in the code to bring back if he asks.
     if (s.is_active && items.some((i) => i.supplier_id === s.id && isShort(i) && !(i.need_qty > 0))) {
@@ -1496,6 +1510,7 @@ if (shortDialog) {
     const link = /^https:\/\/wa\.me\//.test(result.data.link || "") ? result.data.link : "";
     toast(t("ord_sent_toast", { name: result.data.order.supplier_name }));
     loadOrders();
+    loadSuppliers();  // the row's «استلام» lights
     if (win && !win.closed && link) { win.location.href = link; shortDialog.close(); return; }
     if (win && !win.closed) win.close();
     if (!link) { shortDialog.close(); return; }
@@ -1507,14 +1522,44 @@ if (shortDialog) {
   });
 }
 
+// --- the supplier row's «استلام» and ✕ (Saged, 2026-12-01) ---
+
+let rowBusy = false;
+async function receiveFromRow(orderId, opener) {
+  if (rowBusy) return;
+  rowBusy = true;
+  const result = await get(`/api/v1/inventory/orders/${orderId}`);
+  rowBusy = false;
+  if (!isOk(result)) { alertMessage(errorMessage(result, t("failed"))); loadSuppliers(); return; }
+  if (result.data.order.status !== "sent") { loadSuppliers(); return; }  // received or cancelled meanwhile
+  openReceive(result.data.order, opener, true);
+}
+
+async function cancelFromRow(node) {
+  if (rowBusy || !twoTaps(node)) return;
+  rowBusy = true;
+  node.disabled = true;
+  const name = node.dataset.name;
+  const result = await save("POST", `/api/v1/inventory/orders/${node.dataset.cancelSent}/cancel`, {},
+                            { key: newKey(), label: t("ord_cancelled_label", { name }) });
+  rowBusy = false;
+  node.disabled = false;
+  if (!isOk(result)) { alertMessage(errorMessage(result, t("failed"))); loadSuppliers(); return; }  // received elsewhere?
+  toast(t("ord_cancelled_label", { name }));
+  loadOrders();
+  loadSuppliers();
+}
+
 // --- one listener for the buttons in the lists ---
 
 const supplierOf = (id) => suppliers.find((s) => s.id === Number(id));
 document.addEventListener("click", (event) => {
-  const target = event.target.closest("[data-open-order], [data-new-order], [data-order-from], [data-account], [data-edit-supplier], [data-new-supplier], [data-entry], [data-supplier-items], [data-supplier-add], [data-order-short]");
+  const target = event.target.closest("[data-open-order], [data-new-order], [data-order-from], [data-account], [data-edit-supplier], [data-new-supplier], [data-entry], [data-supplier-items], [data-supplier-add], [data-order-short], [data-receive-order], [data-cancel-sent]");
   if (!target) return;
   if (target.dataset.supplierItems) { const s = supplierOf(target.dataset.supplierItems); if (s) showSupplierItems(s, target, "own"); }
   else if (target.dataset.supplierAdd) { const s = supplierOf(target.dataset.supplierAdd); if (s) showSupplierItems(s, target, "add"); }
+  else if (target.dataset.receiveOrder) receiveFromRow(Number(target.dataset.receiveOrder), target);
+  else if (target.dataset.cancelSent) cancelFromRow(target);
   else if (target.dataset.orderShort) { const s = supplierOf(target.dataset.orderShort); if (s) orderShort(s, target); }
   else if (target.dataset.openOrder) openOrder(Number(target.dataset.openOrder), target);
   else if (target.hasAttribute("data-new-order")) startOrder(null, target);
