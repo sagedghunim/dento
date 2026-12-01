@@ -5101,12 +5101,6 @@ msgstr "اختار المورد الأساسي قبل الاحتياطي."
 msgid "The backup supplier must be a different one."
 msgstr "المورد الاحتياطي لازم يكون غير الأساسي."
 
-msgid "Purchase orders"
-msgstr "طلبات الشراء"
-
-msgid "Suppliers"
-msgstr "الموردين"
-
 msgid "Send purchase orders to suppliers by themselves"
 msgstr "ابعت طلبات الشراء للموردين لوحدها"
 
@@ -5191,22 +5185,6 @@ msgstr "فاتورة من المورد"
 
 msgid "A payment to the supplier"
 msgstr "دفعة للمورد"
-
-msgid "Order all that's short"
-msgstr "اطلب كل الناقص"
-
-msgid "Which orders"
-msgstr "أنهي طلبات"
-
-msgid "Received or cancelled"
-msgstr "اتسلمت أو اتلغت"
-
-msgid ""
-"When an item reaches its alert line it goes on its supplier's order by "
-"itself. Check the order, then send it on WhatsApp."
-msgstr ""
-"لما صنف يوصل لحد التنبيه بيتضاف لطلب المورد بتاعه لوحده. راجع الطلب وابعته "
-"على واتساب."
 
 msgid "Item: {name}"
 msgstr "الصنف: {name}"
@@ -6222,3 +6200,6 @@ msgstr "استلام"
 
 msgid "Cancel the order to {name}"
 msgstr "إلغاء طلب {name}"
+
+msgid "Purchases"
+msgstr "المشتريات"

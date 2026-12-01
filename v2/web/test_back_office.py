@@ -173,11 +173,13 @@ class OrderPageTests(BackOfficeCase):
         supplier = self.supplier()
         self.draft(supplier, self.item())
         html = self.desk.get("/inventory").content.decode()
-        for marker in ('data-part="orders"', 'data-part="suppliers"', 'id="order-dialog"', 'id="receive-dialog"',
-                       "data-order-pick", "data-order-rows", 'id="order-data"', "orders.js", "data-refill"):
+        for marker in ('data-part="suppliers"', 'id="order-dialog"', 'id="receive-dialog"',
+                       "data-order-pick", "data-order-rows", 'id="order-data"', "orders.js"):
             self.assertIn(marker, html, marker)
-        self.assertLess(html.index('data-part="orders"'), html.index("Gloves box"))  # orders first for the desk
-        self.assertIn("طلبات الشراء (<span class=\"num\">1</span>)", html)  # the side bar counts the unsent drafts (Latin digits here)
+        # «طلبات الشراء» is gone; «الموردين» is now «المشتريات» and comes first for the desk (Saged, 2026-12-01).
+        self.assertNotIn('data-part="orders"', html)
+        self.assertLess(html.index('data-part="suppliers"'), html.index("Gloves box"))
+        self.assertIn("المشتريات (<span class=\"num\">1</span>)", html)  # the side bar counts the unsent drafts (Latin digits here)
         self.assertIn('id="account-dialog"', html)  # the desk sees money
         self.assertIn('id="supplier-dialog"', html)  # the desk manages suppliers by default (Saged, 2026-11-25)
         self.revoke("assistant", "inventory.manage")
@@ -187,7 +189,7 @@ class OrderPageTests(BackOfficeCase):
         self.supplier()
         html = self.owner.get("/inventory").content.decode()
         self.assertLess(html.index("Gloves box" if "Gloves box" in html else 'data-new-item'),
-                        html.index('data-part="orders"'))
+                        html.index('data-part="suppliers"'))
         for marker in ('id="supplier-dialog"', "data-new-supplier", 'id="supplier-items-dialog"', 'name="max_qty"'):
             self.assertIn(marker, html, marker)
         # An item's supplier is set from Suppliers only (Saged, 2026-12-01); the orders list has no "need a supplier" box.
@@ -197,10 +199,10 @@ class OrderPageTests(BackOfficeCase):
     def test_without_the_order_code_there_are_no_orders(self):
         self.supplier()
         html = self.doctor.get("/inventory").content.decode()
-        for marker in ('data-part="orders"', 'id="order-dialog"', "orders.js", 'id="order-data"'):
+        for marker in ('data-part="suppliers"', 'id="order-dialog"', "orders.js", 'id="order-data"'):
             self.assertNotIn(marker, html, marker)
         self.revoke("assistant", "inventory.order")
-        self.assertNotIn("طلبات الشراء", self.a.client("assistant").get("/inventory").content.decode())
+        self.assertNotIn("المشتريات", self.a.client("assistant").get("/inventory").content.decode())
 
     def test_the_desk_without_money_gets_no_prices_or_account(self):
         self.revoke("assistant", "money.view")
@@ -213,7 +215,7 @@ class OrderPageTests(BackOfficeCase):
         self.revoke("assistant", "inventory.use")
         r = self.a.client("assistant").get("/inventory")
         self.assertEqual(r.status_code, 200)
-        self.assertIn('data-part="orders"', r.content.decode())
+        self.assertIn('data-part="suppliers"', r.content.decode())
         self.assertNotIn('data-inv="use"', r.content.decode())
 
     def test_the_owner_switches_auto_send_on_team(self):

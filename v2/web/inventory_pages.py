@@ -109,7 +109,7 @@ def inventory_page(request, ctx):
         "suppliers": orders.suppliers(ctx, include_inactive=True) if perms["manage"] or perms["order"] else [],
         # The supplier's usual days, Saturday first as the week runs in Egypt (Python's weekday numbers).
         "supplier_days": [(d, WEEKDAYS[d]) for d in (5, 6, 0, 1, 2, 3, 4)],
-        # The desk opens on its orders; the owner on the items (design H1 flow 2).
+        # The desk opens on «المشتريات»; the owner on the items (design H1 flow 2).
         "orders_first": perms["order"] and not perms["owner"],
         "show_items": perms["use"] or perms["manage"],
         # For the orders' pick lists and their first view (orders.js); prices only with money.view.

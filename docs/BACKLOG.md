@@ -86,3 +86,12 @@ Saged's words (voice): "انا عايز بقى زرار تاني بعد ما ن�
 - Bug ("خازوق"), his words: "انا بس بعت الطلب وفتحت الواتساب... لقيت الحاجات اللي كنت بطلبها... كأن انا خلاص استلمتها وزودها لي في المخزون... عايزك تقلل لي المخزون اللي اتزود ده كله... رجعه تاني زي ما كان... الاصناف كلها اختفت من قائمة النقص... انا عايز الصنف حتى لو انا بعت الرسالة يبان عندي ان الصنف لسه ناقص." An item stays short (in the short list) until it is received, even after the order is sent.
 - Later, do NOT build now ("خلي الجملة دي معاك... لا تعملش فيه حاجة دلوقتي"): "احتمالات تعدد الطلبات للموردين... لنفس المورد": several open orders to the same supplier.
 - Also (later, "سيبك من كده دلوقتي"): a «انسخ الرابط» button for very long WhatsApp orders; "تقريبا لا... مش ازمة".
+
+## «المشتريات» leftovers (Saged, 2026-12-01; the rename itself is DONE, these wait)
+Saged's words: "انا شايف ان انت تشيل خالص الايكون بتاعك طلبات الشراء، تمام، وهتغير اسم ايكون الموردين هتخليها اسمها الموردين والاوردرات او حاول تلاقي اسم كويس يعني في نفس الوقت ما تاخدش اسم طويل كده... بس ده رأيي صراحة."
+Context: asked because the orders list's old «استلام ما وصل» shows the ordered numbers pre-filled and prices, so the desk could receive 105 without counting. The plan sent to him: one section, short name proposed «المشتريات»; keep the history of received/cancelled orders and the items-with-no-supplier list inside it; the sidebar count moves to it.
+- 2026-12-01 his correction: "مش عايزك تعمل قسم جديد... القسم... اللي متسمي باسم الموردين... كامل مش ناقصه اي حاجة. وانت هتمسح القسم... اللي اسمه طلبات الشراء... وهتغير اسم... الموردين" → rename الموردين to «المشتريات». "سجل الطلبات ده خليه موجود برضو في المشتريات... تحت". Items with no supplier: "خلي فيه ايكون برضو تحت. اسمها كده الاصناف اللي ملهاش مورد... اسم مختصر شوية". He did not understand the sidebar red-number point (explained again).
+- 2026-12-01 his final word: "مش عايزك تزود السجل دلوقتي ولا تعمل اي حاجة، كل اللي انا طالبه منك ان انت تلغي بس الايكون اللي هي اسمها طلبات الشراء، وتسيب الموردين... وهتغير بس الاسم... تخليها المشتريات... واي حاجة تانية... زي السجل والحاجات دي، ضيفها في الحاجات اللي احنا لسه هنبقى نعملها." Waiting (not built):
+  1. Order history (received/cancelled orders) at the bottom of «المشتريات». Today there is no screen showing past orders.
+  2. A button at the bottom for short items with no supplier (short name, e.g. «أصناف من غير مورد»). Today they only show in the sidebar count.
+  3. «اطلب كل الناقص» and «طلب جديد» left with «طلبات الشراء» (code kept in orders.js); ask if he wants them back.

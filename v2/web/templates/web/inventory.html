@@ -12,7 +12,7 @@
 
 <div class="pending-bar" data-pending-bar hidden></div>
 
-{% if orders_first %}{% include "web/_orders_part.html" %}{% endif %}
+{% if orders_first %}{% include "web/_suppliers_part.html" %}{% endif %}
 
 {% if show_items %}
 <section class="card" aria-labelledby="items-title" data-part="items">
@@ -30,8 +30,7 @@
 </section>
 {% endif %}
 
-{% if perms.order and not orders_first %}{% include "web/_orders_part.html" %}{% endif %}
-{% if perms.order %}{% include "web/_suppliers_part.html" %}{% endif %}
+{% if perms.order and not orders_first %}{% include "web/_suppliers_part.html" %}{% endif %}
 
 {% if perms.manage %}
 <section class="card" aria-labelledby="materials-title" data-part="materials">

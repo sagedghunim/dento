@@ -52,7 +52,7 @@ const button = (text, attrs, className = "btn ghost") => {
 // --- the side bar's count (design H1 flow 2) ---
 
 function showDrafts(n) {
-  const link = document.querySelector('[data-nav-part][href$="part=orders"]');
+  const link = document.querySelector('[data-nav-part][href$="part=suppliers"]');
   if (link) {
     if (!link.dataset.base) link.dataset.base = link.textContent.replace(/\s*\(.*\)\s*$/, "");
     link.textContent = n ? `${link.dataset.base} (${localDigits(n)})` : link.dataset.base;
