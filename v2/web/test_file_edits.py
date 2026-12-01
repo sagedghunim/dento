@@ -274,9 +274,15 @@ class FileEditTests(M2TestCase):
         self.assertIn("data-not-paid", owner_file)
         self.assertIn("ما اتدفعتش", owner_file)
         self.assertIn("ما دفعش", owner_file)
+        # The timeline too (Saged, 2026-12-01: "خليها دفعة ب0 تظهر للمالك في الخط الزمني"); the desk's has none.
+        timeline = f"/api/v1/patients/{self.patient}/timeline"
+        seen = lambda client: [i["id"] for i in call(client, "GET", timeline).json()["items"] if i["type"] == "payment"]
+        self.assertIn(payment, seen(self.owner))
+        self.assertNotIn(payment, seen(self.desk))
         # The owner gives the desk the small switch: now she sees it too, without editing anything more.
         self.set_codes("assistant", granted=["billing.edit_details"])
         self.assertIn("data-not-paid", self.desk.get(f"/patients/{self.patient}").content.decode())
+        self.assertIn(payment, seen(self.desk))
         # And it can be put back: he did pay after all.
         self.assertEqual(self.edit_pay(payment, 30000, 0).status_code, 200)
         self.assertEqual(self.paid(), before)

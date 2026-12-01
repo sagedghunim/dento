@@ -407,9 +407,13 @@ def timeline(ctx, patient_id, size, cursor):
          WHERE a.clinic_id = %s AND a.patient_id = %s{where}
          ORDER BY at DESC, a.id DESC LIMIT %s""", [ctx.clinic_id, patient_id, *params, size + 1])
     where, params = _before(cursor, RANKS["payment"], "received_at", "id")
+    # A payment fixed to 0 («ما اتدفعتش») only for those who see the edits: the owner, or the switch (Saged, 2026-12-01).
+    owner = ctx.membership is not None and ctx.membership.role == "owner"
+    if not (owner or (ctx.can("billing.edit_details") and ctx.can("money.view"))):
+        where = " AND amount > 0" + where
     payments = sql.dicts(ctx, f"""
         SELECT id, received_at AS at, kind, method, amount, invoice_id FROM "billing_payment"
-         WHERE clinic_id = %s AND patient_id = %s AND amount > 0{where} ORDER BY received_at DESC, id DESC LIMIT %s""",
+         WHERE clinic_id = %s AND patient_id = %s{where} ORDER BY received_at DESC, id DESC LIMIT %s""",
                          [ctx.clinic_id, patient_id, *params, size + 1]) if visibility.sees(ctx) else []
     where, params = _before(cursor, RANKS["prescription"], "created_at", "id")
     prescriptions = sql.dicts(ctx, f"""
