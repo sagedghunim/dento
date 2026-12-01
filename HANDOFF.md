@@ -1,23 +1,23 @@
-# Handoff (2026-12-01)
+# Handoff (2026-12-01, evening)
 
 **Project:** Dento clinic platform v2 (Django 6.1 + PostgreSQL in `v2/`, live at dento-jet.vercel.app).
 
 ## State now
-- Inventory/suppliers simplify, phase 1 is DONE and live (commit 8253329, deployed):
-  - The item edit has no supplier part.
-  - The orders page shows orders only.
-  - Each supplier row has «أصنافه» and «ضيف أصناف (n ناقصين)», with ticks, «اختار الكل» and a «ظاهر n · اخترت n» line.
-  - «وقفنا التعامل معاه» / «رجّعه تاني» replace the active tick.
-- Full suite: 988 tests OK on PostgreSQL. senior-frontend reviewed it; its two fixes are in.
-- Saged has not tried phase 1 yet.
-- The laptop copy (127.0.0.1:8002) has a test supplier «مورد تجربة» holding all 87 items. This is local only.
+- Fixed and live (commit b7fa6d8, deployed and checked on dento-jet): the short notes (toast) and the red alert sat *behind* any open dialog, so Save in an order showed nothing. They now move into the open dialog (`v2/web/static/js/shell.js`, `lift()`). Web tests: 206 OK.
+- Inventory phase 1 is live (8253329). Phase 2 (data model) still waits for the full panel.
+- I can test the live site myself: headless Brave driver (see memory `dento-test-logins`). SARA's clinic is «مركز سمايلي لطب الأسنان». Its SAGEDshops order (9 items, unsent) was left as it was.
 
 ## Next step
-Phase 2 of the inventory simplify. It changes the data model, so it needs the full panel first (three seniors + judge, then the chief judge). Saged's words are in BACKLOG ("Simplify inventory/suppliers"); the rules are in DECISIONS (grep `2026-12-01`).
-1. «الوحدة» becomes a pick list. For a box, ask «العلبة فيها كام؟» and «الحتة بتتستخدم كام مرة؟», both as number pick lists. Stock is shown in «حتة» ("٤ علب (٨٠ حتة)"), and multi-use items are counted in uses.
-2. Remove allow_negative and never refuse a use. When stock goes below zero, alert the owner and the desk to recount, naming who counted last. The switch is ON by default.
-3. Fixed order only on tap: show the whole order plus what is short, with ticks that light up. The desk confirms every order.
-4. Per-doctor consumption report, with an owner switch for who sees it.
+Build **the new order in one screen** (BACKLOG: "New order in one screen"). Saged agreed to the plan:
+- Pick the supplier and the dialog grows. If that supplier has an unsent order, open it and keep adding to it.
+- On top: the short items with ticks. Below: all the supplier's items.
+- Each row shows «عندك», «الأدنى» (where the alert fires) and «الأقصى», then «اقتراح: اطلب N» (max − have; 13 / 15 / 50 → 37).
+- Quantity boxes take digits only. No «ابدأ الطلب»: send on WhatsApp from the same screen.
+- Keep Save, renamed «احفظ وكمّل بعدين». It closes the screen and the order shows as «لسه ما اتبعتش».
+- Files: `v2/web/static/js/orders.js` (new order dialog ~line 639, order dialog ~280), `v2/web/templates/web/_order_dialogs.html`. The item has `threshold` (min) and `max_qty` (0 = twice the min).
+- One reviewer (senior-frontend). Try it on dento-jet as SARA after deploy.
 
 ## Open questions
-- Side-bar count on «طلبات الشراء» still adds short items with no supplier (need_count), though that list moved to Suppliers. Keep or drop it? Ask Saged.
+- Show stock in boxes, not pieces, in the order screen (waits for phase 2: «العلبة فيها كام؟»).
+- Side-bar count on «طلبات الشراء» still adds short items with no supplier: keep or drop?
+- Small: an order line shows the unit twice («عندك 13 امبول امبول»); the new screen replaces it.
