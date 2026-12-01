@@ -55,3 +55,7 @@
 - Speed: billing/installments.due() reads all running plans in pages of 200 on each Today load; cap it or store a "next due" day on the plan before big centers.
 - Plans are tied to their bills by created_at, not stored bill ids (design cleanup).
 
+## Supplier's items: one big screen with every item and ticks (Saged, 2026-12-01 night; waits for his OK on the plan)
+Saged's words (angry, Egyptian Arabic): "انا دلوقتي جايب مثلا اصنافه... فيها حاجات نواقص وفي حاجات موجود منها... بيقول لي ابحث عن الاصناف، لكن مفيش الليستة اللي بتنزل... بكتب مثلا بيجيب لي زي 51 لا انا عايز يظهر لي كل حاجة... بس مش الليستة تنزل... كبر الشاشة شوية... يظهر لي الاصناف، اللي معاه معمول عليها جنبها علامة صح، باللون الاخضر، وانا اقدر اشيل واحط اللي انا عايزه، يظهر لي الاصناف كلها، وفي نفس الوقت عندي السيرش... ويجي لي العلامة بتاعت ناقص ولا مش ناقص، تلاقي اللون احمر... لو في مثلا حاجات كومن ما بين مورد ومورد... مش اللي هيبقى موجود عند ساجد ما يبقاش موجود عند الوالي."
+- Wants: a bigger screen listing ALL items (no drop-down, no search-only), the supplier's items ticked in green, tick/untick freely, a search box on top that filters the same list, a red «ناقص» mark on short items.
+- An item may belong to more than one supplier (SAGEDshops and el waly both). Today an item has ONE supplier (+ a backup): this is a data-model change → full panel, and it changes the 2026-11 rule "one supplier per item". To ask: which supplier's order a short item goes on.
