@@ -84,12 +84,6 @@ Global growth (from the v2 design review; v2 already has shards, directory, RLS,
    - Monitoring / optimizer: find the slow page or query first. If it gets slow (example: 20,000 doctors), in order: fix the slow query or add an index → bigger database server → more app servers + read replica → add a new shard and move some clinics.
    - Load test to find the real limit per shard (Instinct said ~40,000 max; ask him what that number is based on).
 
-## Visit: doctor edits the booked procedures + finish rule (Saged, 2026-12-02; plan sent, waits for his OK on part 1)
-1. Desk booked ~5 procedures; in the visit (AHMED) the doctor could not take off any of them. Saged: "احنا سايبين ان هو ممكن يلغي حاجة او يزود حاجة". The doctor must be able to remove a booked procedure or add one.
-2. Finish only when: (a) a procedure is chosen, required ("والاساسي ايه؟ البروسيجر بس"); and (b) notes written OR the dental chart marked, one of the two required ("يا النوتس يا الدنتال شارت، بس لازم واحده فيهم"). Instead of "Add what was done today before finishing the visit", say exactly what is missing ("اللي ناقص كذا": the procedure, or the notes / dental chart).
-3. Alerts (HAMADA) «في انتظار موافقتك»: after the first Approve the next would not go through, "this line is not found". Cause (live data 2026-12-01): the desk sent the same remove-line request 2-3 times for one line; once the first was approved the copies pointed at a line that was gone.
-
-
 ## Receive button on the supplier row after sending (Saged, 2026-12-01 late; plan sent, waits for his OK)
 Saged's words (voice): "انا عايز بقى زرار تاني بعد ما نأكد الاوردر او نبعت الرسالة الواتس... يجيلي الاستلام... الايكون الاستلام ده بعد ما ندوس على تأكيد الاوردر او اطلب الناقص وتدوس اوكي، وقوم محولنا على الواتساب... زرار الاستلام ده ينور... ولما ينور يبقى في برضو زرار اكس جنبه... لما ندوس على اكس الزرار ده ما ينورش... ده معناه ان احنا دوسنا على اطلب الناقص وتأكيد بالغلط، او مثلا في تراجع في الطلب اللي احنا طلبناه... لما ندوس استلام... نفس البتاع، القايمة بتاعت اطلب منه هي بس دي للاستلام. فالسكرتارية هتدخل هي استلمت ايه... يخش بقى على المخزون، يتعوض في المخزون."
 - After «اطلب منه» → send, or «اطلب الناقص» → ابعت (WhatsApp opens): a «استلام» button lights up on that supplier's row, with an ✕ next to it.

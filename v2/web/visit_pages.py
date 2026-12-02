@@ -181,6 +181,12 @@ def _visit_screen(request, ctx, appointment_id, edit=None):
             return redirect(back + "?edit=closed")  # not finished, no reason, or too old: the file says so (review F4)
     elif visit["status"] != "in_room":
         return redirect("/")  # finished, or sent back: Today shows where it is
+    elif ctx.can("procedures.record") and visit["doctor_id"] == ctx.membership_id:
+        # What the desk booked comes in as chosen, each with its X (Saged, 2026-12-02); once per visit, when the
+        # visit's own doctor opens it (an owner looking in records nothing in the doctor's name).
+        from clinical.services import seed_booked
+
+        seed_booked(ctx, visit["id"])
     today = business_day(ctx.clinic)
     patient_id = visit["patient"]["id"]
     record = visit_record(ctx, visit["id"])
@@ -237,7 +243,9 @@ def _visit_screen(request, ctx, appointment_id, edit=None):
 
         extras = booked_extras_of(ctx, {"id": visit["id"]})
         own = visit["fee"] - sum(e["amount"] for e in extras)
-        bill = {"fee": own, "extras": [] if record["procedures"] else extras,
+        # The extras rows stay in the page, hidden while anything is recorded: when the doctor takes every record off,
+        # their prices come back and showBooked shows them again (review 2026-12-02).
+        bill = {"fee": own, "extras": extras,
                 # No invoice yet: once anything is recorded the booked extras cost 0 (billing._extras_rule).
                 "total": record["invoice"]["total"] if record["invoice"] else (own + done if record["procedures"]
                                                                                else visit["fee"])}

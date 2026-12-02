@@ -195,3 +195,69 @@ class MoreProceduresTests(DepositTestCase):
             got = call(self.doc, "GET", f"/api/v1/appointments/{visit['id']}").json()["appointment"]
             self.assertEqual(got["extras"], [{"service_id": sid, "name": got["extras"][0]["name"], "qty": 1}])
             self.assertNotIn("amount", str(got["extras"]))
+
+
+class BookedComeInChosenTests(DepositTestCase):
+    """Saged, 2026-12-02: "احنا سايبين ان هو ممكن يلغي حاجة او يزود حاجة". The procedures the desk booked come into
+    the doctor's visit as chosen, each with its X: the doctor takes off what wasn't done. Once per visit."""
+
+    def mirror(self, procedure):
+        with clinic_transaction(self.a.id, self.a.shard):
+            return Service.objects.get(clinic_id=self.a.id, procedure_id=procedure["id"]).id
+
+    def records(self, visit_id):
+        with clinic_transaction(self.a.id, self.a.shard):
+            from clinical.models import VisitProcedure
+
+            return sorted(VisitProcedure.objects.filter(clinic_id=self.a.id, appointment_id=visit_id)
+                          .values_list("procedure_id", flat=True))
+
+    def test_booked_procedures_come_in_as_records_once_and_each_can_go(self):
+        with self.on(0):
+            braces, scaling = self.prices()
+            body = {"new_patient": new_patient(), "doctor_id": self.doctor_id,
+                    "service_id": self.services_a["consultation"].id,
+                    "more": [{"service_id": self.mirror(braces), "qty": 1}, {"service_id": self.mirror(scaling), "qty": 1}],
+                    "payment": {"amount": CONSULT, "method": "cash"}}
+            visit = call(self.desk, "POST", "/api/v1/appointments/walk-in", body).json()["appointment"]
+            total = self.figures(visit["id"])["total"]
+            self.assertEqual(self.act(visit["id"], "call", "waiting").status_code, 200)
+            self.assertEqual(self.records(visit["id"]), [])  # nothing until the doctor opens the visit
+            page = self.doc.get(f"/visits/{visit['id']}")
+            self.assertEqual(page.status_code, 200)
+            self.assertEqual(self.records(visit["id"]), sorted([braces["id"], scaling["id"]]))
+            html = page.content.decode()
+            self.assertEqual(html.count("data-remove-record"), 2)  # each with its X
+            self.assertEqual(html.count("data-booked-extra hidden"), 2)  # not shown twice; back if all go
+            self.assertEqual(self.figures(visit["id"])["total"], total)  # the same money, never twice
+            # Braces weren't done: its X takes it off the bill.
+            got = call(self.doc, "GET", f"/api/v1/appointments/{visit['id']}/record").json()
+            braces_record = next(p for p in got["procedures"] if p["procedure_id"] == braces["id"])
+            r = call(self.doc, "DELETE", f"/api/v1/appointments/{visit['id']}/procedures/{braces_record['id']}")
+            self.assertEqual(r.status_code, 200, r.content)
+            self.assertEqual(self.figures(visit["id"])["total"], total - BRACES)
+            # Opening the visit again brings nothing back.
+            self.assertEqual(self.doc.get(f"/visits/{visit['id']}").status_code, 200)
+            self.assertEqual(self.records(visit["id"]), [scaling["id"]])
+        MoneyInvariantTests.check_invariants(self, [DAY])
+
+    def test_a_more_line_that_cant_be_recorded_leaves_the_visit_as_booked(self):
+        """Review 2026-12-02: once anything is recorded every more line costs 0, so one that can't be recorded (here
+        taken off the price list after the booking) would drop off the bill unseen. Then nothing comes in at all."""
+        with self.on(0):
+            braces, scaling = self.prices()
+            body = {"new_patient": new_patient(), "doctor_id": self.doctor_id,
+                    "service_id": self.services_a["consultation"].id,
+                    "more": [{"service_id": self.mirror(braces), "qty": 1}, {"service_id": self.mirror(scaling), "qty": 1}],
+                    "payment": {"amount": CONSULT, "method": "cash"}}
+            visit = call(self.desk, "POST", "/api/v1/appointments/walk-in", body).json()["appointment"]
+            total = self.figures(visit["id"])["total"]
+            self.assertEqual(self.act(visit["id"], "call", "waiting").status_code, 200)
+            with clinic_transaction(self.a.id, self.a.shard):
+                from clinical.models import Procedure
+
+                Procedure.objects.filter(clinic_id=self.a.id, id=scaling["id"]).update(is_active=False)
+            self.assertEqual(self.doc.get(f"/visits/{visit['id']}").status_code, 200)
+            self.assertEqual(self.records(visit["id"]), [])
+            self.assertEqual(self.figures(visit["id"])["total"], total)
+        MoneyInvariantTests.check_invariants(self, [DAY])

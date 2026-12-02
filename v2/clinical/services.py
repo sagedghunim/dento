@@ -1433,6 +1433,58 @@ def set_consult_only(ctx, appointment_id, on):
     return {"consult_only": on}
 
 
+def seed_booked(ctx, appointment_id):
+    """The first time the doctor opens a visit in the room (Saged, 2026-12-02): the procedures the desk booked on it
+    (its service and the more procedures, when they stand for a price-list procedure) are recorded as if the doctor
+    had picked them, each with its X; the doctor takes off what wasn't done and adds what was. Once per visit
+    (the audit row `visit.booked_seed` marks it), only while nothing is recorded yet. Each goes through
+    record_procedure, so the money rules are the doctor's own (the record charges, the booked lines cost 0). A booked
+    procedure that can't be recorded (no longer offered, another section, too many) is left for the doctor."""
+    query = """
+        SELECT a.consult_only OR a.service_removed
+               OR EXISTS (SELECT 1 FROM "clinical_visit_procedure" v WHERE v.clinic_id = a.clinic_id
+                             AND v.appointment_id = a.id)
+               OR EXISTS (SELECT 1 FROM "audit_change" c WHERE c.clinic_id = a.clinic_id AND c.action = 'visit.booked_seed'
+                             AND c.target_type = 'appointment' AND c.target_id = a.id),
+               a.service_id, a.qty, a.extras
+          FROM "scheduling_appointment" a WHERE a.clinic_id = %s AND a.id = %s"""
+    # Read first without a lock: every later open of the page is a plain read, the desk never waits on it (review).
+    found = sql.row(ctx, query, [ctx.clinic_id, appointment_id])
+    if found is None or found[0]:
+        return 0
+    appointment = billing.lock_appointment(ctx, appointment_id)
+    found = sql.row(ctx, query, [ctx.clinic_id, appointment_id])  # again under the lock
+    if appointment["status"] != "in_room" or found is None or found[0]:
+        return 0
+    _skip, service_id, qty, extras = found
+    if isinstance(extras, (str, bytes)):
+        extras = json.loads(extras)
+    booked = [(service_id, qty or 1)] + [(e["service_id"], e.get("qty") or 1) for e in (extras or [])]
+    procedures = dict(sql.rows(ctx, 'SELECT id, procedure_id FROM "clinics_service" WHERE clinic_id = %s AND id = ANY(%s) '
+                                    "AND kind = 'procedure' AND procedure_id IS NOT NULL",
+                               [ctx.clinic_id, [s for s, _q in booked if s]]))
+    counts = {}  # the service and a more line standing for one procedure: one record with both counts (review)
+    for service, count in booked:
+        if procedures.get(service) is not None:
+            counts[procedures[service]] = counts.get(procedures[service], 0) + count
+    # All or nothing (review): once anything is recorded every more line costs 0 (billing._extras_rule), so a more
+    # line that isn't a price-list procedure, or one that can't be recorded, would leave the bill unseen. Then the
+    # booked lines stay as they were and the doctor picks by hand, as before.
+    done = []
+    if all(procedures.get(s) is not None for s, _q in booked[1:]):
+        try:
+            with transaction.atomic(using=ctx.alias):  # the shard, not "default"
+                for procedure_id, count in counts.items():
+                    record_procedure(ctx, appointment_id, {
+                        "procedure_id": procedure_id, "tooth": None, "surfaces": [], "area": "", "qty": count,
+                        "unit_price": None, "plan_item_id": None, "note": ""})
+                    done.append(procedure_id)
+        except (ApiError, IntegrityError):  # the visit still opens; the doctor picks by hand (judge)
+            done = []
+    record_change(ctx, "visit.booked_seed", "appointment", appointment_id, after={"procedures": done})
+    return len(done)
+
+
 def require_done(ctx, appointment_id, doctor_id):
     """In the finish, under the appointment's lock (Saged, 2026-11-27): the booked line taken off the bill and
     nothing recorded in its place would end a visit that charges nothing. The desk is told to ask the doctor."""
