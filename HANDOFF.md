@@ -1,28 +1,18 @@
-# Handoff (2026-12-01, late)
+# Handoff (2026-12-02)
 
-**Project:** Dento clinic platform v2 (Django 6.1 + PostgreSQL in `v2/`, live at dento-jet.vercel.app).
+**Project:** Dento (Hamada) multi-clinic platform, v2 in `v2/`, live at https://dento-jet.vercel.app.
 
 ## State now
-- Supplier row + order screen rework is LIVE (926a1c8, deployed):
-  - «أصنافه» / «ضيف أصناف» are off the supplier row; the big tick screen's code (showSupplierItems, template, API) is kept to bring back on request.
-  - New «اطلب الناقص»: shown when the supplier has a short item that is not waiting for a backup. Asks «هتبعت لـ X N أصناف؟» ابعت / لأ, then sends his draft with his short items at the suggestion on WhatsApp. API: GET `suppliers/<id>/short`, POST `suppliers/<id>/order-short` (`inventory/orders.py` order_short).
-  - «اطلب منه» is one open list: chips «الكل» · «الناقص» · «متوفر», a search icon, and a counter «هتطلب من X · N أصناف» at the far left.
-  - There is no 30-item limit per order any more (server guard 500). That limit was the cause of "the rest won't open".
-- Tests: the full suite ran with 2 failures (a route table and unused strings). Both are fixed, and those modules pass (70 tests). The full suite was not run again after the fix.
-- Live check: the new JS and endpoint are served. Not clicked through as SARA (there was no browser tool this session).
+- Live: a569efa (alerts approve works for every request: one removal request per line; finish message says what's missing) and b5917dd (booked procedures come into the doctor's «اللي اتعمل» list with ✕). Full suite 998 OK.
+- b5917dd details: `clinical/services.py seed_booked`, called on the visit page when the visit's own doctor opens it in the room. Once per visit (audit row `visit.booked_seed`), all or nothing, list price, a package session is used (✕ returns it). Full panel approved.
+- Saged has not tried these yet on dento-jet.
 
 ## Next step
-1. Saged's new request (his words in `docs/BACKLOG.md` → "Receive button on the supplier row after sending"). Explain the plan to him and wait for his OK before building. The plan as understood:
-   - After a send from «اطلب منه», or «اطلب الناقص» → ابعت, a lit «استلام» button appears on that supplier's row, with an ✕ next to it.
-   - ✕ = sent by mistake or taken back: the order is cancelled (the existing cancel) and the button goes dark.
-   - «استلام» opens the same list as «اطلب منه» (chips, search), for receiving. The desk enters what came and it goes into stock (the existing receive).
-2. Ask him what the «خازوق» is: after sending, something looked "filled" before he received anything. What screen, and what did he see? Unknown; nothing has been checked yet. `send()` in `inventory/orders.py` changes only the status, not the stock.
-3. Later («سيبك منه دلوقتي»): a «انسخ الرابط» button for very long WhatsApp orders.
-4. Saged has not tried the live rework (926a1c8) yet.
+- Ask Saged to try with AHMED: desk books a few procedures → doctor opens the visit → ✕ one → finish. And HAMADA approves two alerts in a row.
+- Deferred tests (chief judge): main service that is a price-list procedure; duplicate procedure summed to qty 2; owner opening a doctor's visit (no seed).
+- Then the receive-button leftovers in BACKLOG (the button itself is built and live; left: tell Saged the «خازوق» result, blind receive in the orders list?).
 
 ## Open questions
-- «متوفر» as the third chip name (he said «المكتمل»/«الكامل»).
-- Put «اختار الكل» back? (big screen, parked)
-- The side-bar count on «طلبات الشراء» includes short items with no supplier: keep or drop?
-- The supplier's phone shows raw (201002345678): format it?
-- Inventory phase 2 (data model) waits for the full panel.
+- Receive-button leftovers: «خازوق» answer + blind receive in the orders list (BACKLOG)
+- Remove-all brings booked prices back: confirm with Saged it's wanted (BACKLOG)
+- scheduling TodayTests flaky once (passed alone and in the last full run)

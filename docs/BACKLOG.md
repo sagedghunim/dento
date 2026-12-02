@@ -84,7 +84,8 @@ Global growth (from the v2 design review; v2 already has shards, directory, RLS,
    - Monitoring / optimizer: find the slow page or query first. If it gets slow (example: 20,000 doctors), in order: fix the slow query or add an index → bigger database server → more app servers + read replica → add a new shard and move some clinics.
    - Load test to find the real limit per shard (Instinct said ~40,000 max; ask him what that number is based on).
 
-## Receive button on the supplier row after sending (Saged, 2026-12-01 late; plan sent, waits for his OK)
+## Receive button on the supplier row after sending (Saged, 2026-12-01 late)
+BUILT and live 2026-12-01 (7a67536, d0bae8b; see DECISIONS «orders»). What is left: tell Saged the «خازوق» check (live DB: the stock did NOT go up after sending; sending changes only the order status) and ask whether the short items should stay on the short list until received; answer his open question whether «استلام ما وصل» in the orders list should be blind too; the two «later» lines below.
 Saged's words (voice): "انا عايز بقى زرار تاني بعد ما نأكد الاوردر او نبعت الرسالة الواتس... يجيلي الاستلام... الايكون الاستلام ده بعد ما ندوس على تأكيد الاوردر او اطلب الناقص وتدوس اوكي، وقوم محولنا على الواتساب... زرار الاستلام ده ينور... ولما ينور يبقى في برضو زرار اكس جنبه... لما ندوس على اكس الزرار ده ما ينورش... ده معناه ان احنا دوسنا على اطلب الناقص وتأكيد بالغلط، او مثلا في تراجع في الطلب اللي احنا طلبناه... لما ندوس استلام... نفس البتاع، القايمة بتاعت اطلب منه هي بس دي للاستلام. فالسكرتارية هتدخل هي استلمت ايه... يخش بقى على المخزون، يتعوض في المخزون."
 - After «اطلب منه» → send, or «اطلب الناقص» → ابعت (WhatsApp opens): a «استلام» button lights up on that supplier's row, with an ✕ next to it.
 - ✕ = sent by mistake or the order was taken back: the button goes dark (the order is cancelled).
@@ -93,6 +94,9 @@ Saged's words (voice): "انا عايز بقى زرار تاني بعد ما ن�
 - Bug ("خازوق"), his words: "انا بس بعت الطلب وفتحت الواتساب... لقيت الحاجات اللي كنت بطلبها... كأن انا خلاص استلمتها وزودها لي في المخزون... عايزك تقلل لي المخزون اللي اتزود ده كله... رجعه تاني زي ما كان... الاصناف كلها اختفت من قائمة النقص... انا عايز الصنف حتى لو انا بعت الرسالة يبان عندي ان الصنف لسه ناقص." An item stays short (in the short list) until it is received, even after the order is sent.
 - Later, do NOT build now ("خلي الجملة دي معاك... لا تعملش فيه حاجة دلوقتي"): "احتمالات تعدد الطلبات للموردين... لنفس المورد": several open orders to the same supplier.
 - Also (later, "سيبك من كده دلوقتي"): a «انسخ الرابط» button for very long WhatsApp orders; "تقريبا لا... مش ازمة".
+
+## Booked procedures: remove-all brings booked prices back (2026-12-02, confirm with Saged)
+From b5917dd: the desk's booked procedures come into the doctor's «اللي اتعمل» list. If the doctor removes every one with ✕, the hidden booked extra rows come back with their booked prices. Ask Saged with a clinic example (desk books حشو 500 + تنضيف 300, doctor ✕ both: should the bill go back to 800?).
 
 ## «المشتريات» leftovers (Saged, 2026-12-01; the rename itself is DONE, these wait)
 Saged's words: "انا شايف ان انت تشيل خالص الايكون بتاعك طلبات الشراء، تمام، وهتغير اسم ايكون الموردين هتخليها اسمها الموردين والاوردرات او حاول تلاقي اسم كويس يعني في نفس الوقت ما تاخدش اسم طويل كده... بس ده رأيي صراحة."
