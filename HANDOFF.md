@@ -8,11 +8,11 @@
 - Saged has not tried these yet on dento-jet.
 
 ## Next step
+- FIRST, build without asking (Saged's final rule, BACKLOG "Visit: removing every procedure"): after the last ✕ the booked prices must NOT come back (total may be 0); «كشف» shows by itself when nothing is left and goes by itself when any procedure is picked; every row has ✕; can't finish without a procedure. Keep the owner's consultation-charge switch as is. Small diff, one reviewer is not enough (money): panel, but keep it quick.
 - Ask Saged to try with AHMED: desk books a few procedures → doctor opens the visit → ✕ one → finish. And HAMADA approves two alerts in a row.
 - Deferred tests (chief judge): main service that is a price-list procedure; duplicate procedure summed to qty 2; owner opening a doctor's visit (no seed).
 - Then the receive-button leftovers in BACKLOG (the button itself is built and live; left: tell Saged the «خازوق» result, blind receive in the orders list?).
 
 ## Open questions
 - Receive-button leftovers: «خازوق» answer + blind receive in the orders list (BACKLOG)
-- Remove-all brings booked prices back: confirm with Saged it's wanted (BACKLOG)
 - scheduling TodayTests flaky once (passed alone and in the last full run)

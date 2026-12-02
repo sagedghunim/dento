@@ -106,3 +106,14 @@ Context: asked because the orders list's old «استلام ما وصل» shows 
   1. Order history (received/cancelled orders) at the bottom of «المشتريات». Today there is no screen showing past orders.
   2. A button at the bottom for short items with no supplier (short name, e.g. «أصناف من غير مورد»). Today they only show in the sidebar count.
   3. «اطلب كل الناقص» and «طلب جديد» left with «طلبات الشراء» (code kept in orders.js); ask if he wants them back.
+
+## Visit: removing every procedure (Saged, 2026-12-02, FINAL, build it next session without asking again)
+His rule, in short:
+- Every row in «اللي اتعمل» has its ✕, including «كشف».
+- He removes every procedure: the booked prices do NOT come back. The total can be 0, that's fine.
+- When every procedure is gone, «كشف» shows by itself. As soon as he picks any procedure, «كشف» goes away by itself; he never removes it by hand.
+- With nothing recorded he can't finish: the message under it says he must choose a procedure (the finish rule built 2026-12-02 stays).
+- Whether the consultation is charged on top of a procedure is the owner's existing switch (HAMADA chooses with one click). Do NOT touch it or ask about it again; "it was set and working".
+- He was angry that we asked again about something already settled: "انا بقيت بتعب منك بسبب ان احنا بنقعد نعيد ونزيد في نفس الحاجة... دي كانت متظبطة، انا معرفش انت بوظتها ليه".
+His words: "الدكتور اكتشف جوه ان العميل كان حاجز غلط مع السكرتارية... فمسح، يعني عمل اكس داس على اكس في كل بروسيسور كانت متسجله، وسجل اللي هو عايزه. طب هو دلوقتي ما سجلش، مسح كله ولسه ما سجلش اي حاجه. هيظهر عنده الاجمالي بصفر عادي. وكده كده مش هيعرف يقفل الكشف اصلا. ليه؟ عشان لازم يكون عامل اي حاجه بروسيجر... طالما اختار بروسيجر على طول كلمة كشف دي تتشال... هو اول ما يختار اي بروسيجر تانية الكشف على طول تتشال لوحدها. واول ما يمسح كل بروسيجر يظهر كشف، وكل الحاجات دي جنبها علامة اكس. يعني عادي لو شال كل حاجة وبقى جنبها في صفر، الاجمالي توتال صفر... ولما يجي يقفل الكشف هيظهر له رسالة تحت تقول له لازم تختار بروسيجر."
+Before building: grep DECISIONS for the owner's consultation-charge switch and the «كشف بس» / booked-line rules (2026-11-24..28) and keep them; change only what happens after the last ✕ (today the booked prices come back: billing booked_procedure_rule / _extras_rule).
