@@ -35,7 +35,9 @@ class FinishRuleTests(M2TestCase):
 
     def test_nothing_done_is_refused(self):
         r = self.finish()
-        self.assertEqual((r.status_code, r.json()["error"]["fields"]), (409, {"procedures": "required"}))
+        # Nothing at all: both are named in one line (Saged, 2026-12-02).
+        self.assertEqual((r.status_code, r.json()["error"]["fields"]), (409, {"procedures": "required", "notes": "required"}))
+        self.assertEqual(r.json()["error"]["message"], "ناقص: الإجراء اللي اتعمل، والملاحظات أو رسمة الأسنان.")
         self.assertEqual(self.appointment(self.visit["id"]).status, "in_room")
 
     def test_done_without_notes_or_chart_is_refused_then_notes_are_enough(self):

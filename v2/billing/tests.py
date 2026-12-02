@@ -450,6 +450,40 @@ class LineApprovalTests(BillingTestCase):
                      {"kind": "procedure", "service_id": self.services_a["procedure"].id}).json()["invoice"]["lines"]
         self.assertEqual(call(self.owner, "DELETE", f"/api/v1/invoices/{invoice['id']}/lines/{lines[-1]['id']}").status_code, 200)
 
+    def test_one_request_per_line_and_a_line_already_gone_still_approves(self):
+        """Saged, 2026-12-02: the desk sent one line's removal three times; the owner approved the first and the
+        others answered "This line wasn't found." A second ask is refused now, and an old one whose line is
+        gone already is approved (the line is off, as asked) instead of failing."""
+        r = call(self.owner, "PUT", "/api/v1/settings/clinic", {"changes": {"approvals": ["line"]}, "expected": {"approvals": []}})
+        self.assertEqual(r.status_code, 200, r.content)
+        appt = self.visit()
+        invoice = self.invoice_of(appt["id"])
+        lines = call(self.desk, "POST", f"/api/v1/invoices/{invoice['id']}/lines",
+                     {"kind": "procedure", "service_id": self.services_a["procedure"].id}).json()["invoice"]["lines"]
+        url = f"/api/v1/invoices/{invoice['id']}/lines/{lines[-1]['id']}"
+        first = call(self.desk, "DELETE", url)
+        self.assertEqual(first.status_code, 202, first.content)
+        again = call(self.desk, "DELETE", url)
+        self.assertEqual((again.status_code, again.json()["error"]["code"]), (409, "already_asked"))
+        self.assertEqual(again.json()["error"]["message"], "فيه طلب شيل للبند ده مستني موافقة صاحب الحساب.")
+        # An old copy (asked before this rule) whose line the first approval took off.
+        from finance import models as finance_models
+
+        with clinic_transaction(self.a.id, self.a.shard):
+            copy = finance_models.CashRequest.objects.create(
+                clinic_id=self.a.id, kind="line", amount=lines[-1]["amount"], status="pending",
+                requested_by_id=self.a.membership("assistant").id,
+                data={"invoice_id": invoice["id"], "line_id": lines[-1]["id"]})
+        decide = lambda request_id: call(self.owner, "POST", f"/api/v1/cash-requests/{request_id}/decide",  # noqa: E731
+                                         {"approve": True})
+        self.assertEqual(decide(first.json()["request"]["id"]).status_code, 200)
+        r = decide(copy.id)
+        self.assertEqual(r.status_code, 200, r.content)
+        with clinic_transaction(self.a.id, self.a.shard):
+            status = finance_models.CashRequest.objects.get(clinic_id=self.a.id, id=copy.id).status
+        self.assertEqual(status, "approved")
+        self.assertEqual(call(self.desk, "GET", f"/api/v1/invoices/{invoice['id']}").json()["invoice"]["total"], self.fee)
+
 
 class RefundRequestTests(BillingTestCase):
     """A refund that waits for the owner is checked when it is asked (Saged, 2026-11-26): four requests the owner

@@ -408,11 +408,20 @@ def may_remove_line(ctx, line, visit_service_id, today=None):
     return line["created_by_id"] == ctx.membership_id and business_day(ctx.clinic, line["created_at"]) == today
 
 
-def remove_line(ctx, invoice_id, line_id):
-    """Only for who may_remove_line allows; drop_line holds the rules (paid within the new total, the discount)."""
+def lock_invoice(ctx, invoice_id):
+    """The invoice's lock (appointment, then invoice) for a caller that checks before it acts."""
+    return _lock_invoice(ctx, invoice_id)
+
+
+def remove_line(ctx, invoice_id, line_id, missing_ok=False):
+    """Only for who may_remove_line allows; drop_line holds the rules (paid within the new total, the discount).
+    `missing_ok`: a line already gone is fine (an approved request whose line is off already), decided under the
+    lock; returns None then."""
     invoice, appointment = _lock_invoice(ctx, invoice_id)
-    _require_open(invoice)
     line = invoice_line(ctx, invoice["id"], line_id)
+    if line is None and missing_ok:
+        return None
+    _require_open(invoice)
     if line is None:
         raise not_found("line")
     if not may_remove_line(ctx, line, appointment["service_id"] if appointment else None):

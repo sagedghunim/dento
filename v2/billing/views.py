@@ -1,5 +1,7 @@
 """Billing endpoints (design 6.2, 5.3). Views validate, check codes and call one service."""
 
+from django.utils.translation import gettext as _
+
 from audit.models import AuditAccess
 from audit.services import record_access
 from core import sql, validate
@@ -108,9 +110,13 @@ def remove_line_view(request, ctx, data, invoice_id, line_id):
 
     if finance.needs_approval(ctx, "line"):
         # The owner wants to approve a removed line (Saged, 2026-11-25): it stays on the bill until they do (202).
+        services.lock_invoice(ctx, invoice_id)  # two asks for one line queue here, so the check below is safe
         line = services.invoice_line(ctx, invoice_id, line_id)
         if line is None:
             raise services.not_found("line")
+        # One request per line (Saged, 2026-12-02): copies the owner approved after the first found no line.
+        if finance.line_asked(ctx, line_id):
+            raise ApiError("already_asked", _("A removal of this line is already waiting for the owner's OK."), 409)
         from finance.views import request_payload
 
         asked = finance.ask_cash(ctx, "line", line["amount"], note=line["description"],

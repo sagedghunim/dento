@@ -75,6 +75,19 @@ Global growth (from the v2 design review; v2 already has shards, directory, RLS,
 14. Maintenance window and peak per region, not only Cairo time (clinic moves 04:00–09:00 Cairo today).
 15. Phone numbers stored in international form (+20...), also for WhatsApp in any country.
 16. Written plan from today's Vercel + Neon to the design's own servers (PgBouncer, HA standby, containers), with the exact triggers (law, cost, background jobs).
+17. Own servers and protection (Saged, 2026-12-02: "كل الحاجات دي ان احنا تبقى موجودة عندنا في الخطة قدام. وما ننساش الموضوع ده… تبقى دي اخر حاجة"):
+   - Start with 3 small servers (about €8–10 each, ~€30/month total): app, database, standby copy. Grow only the server whose numbers show it needs it (usually the database: more RAM, an extra disk at ~€4–5 per 100 GB). Photos go to object storage (Cloudflare R2 / Hetzner Object Storage), not the server disk.
+   - Cloudflare in front: DDoS protection, WAF, rate limiting (a bot trying passwords gets blocked after a few tries).
+   - Load Balancer spreads users over the app servers; PgBouncer queues database connections.
+   - Firewall: the database server is closed to the internet; only our app server reaches it.
+   - Updates kept current, security scans, daily backups (with a tested restore).
+   - Monitoring / optimizer: find the slow page or query first. If it gets slow (example: 20,000 doctors), in order: fix the slow query or add an index → bigger database server → more app servers + read replica → add a new shard and move some clinics.
+   - Load test to find the real limit per shard (Instinct said ~40,000 max; ask him what that number is based on).
+
+## Visit: doctor edits the booked procedures + finish rule (Saged, 2026-12-02; plan sent, waits for his OK on part 1)
+1. Desk booked ~5 procedures; in the visit (AHMED) the doctor could not take off any of them. Saged: "احنا سايبين ان هو ممكن يلغي حاجة او يزود حاجة". The doctor must be able to remove a booked procedure or add one.
+2. Finish only when: (a) a procedure is chosen, required ("والاساسي ايه؟ البروسيجر بس"); and (b) notes written OR the dental chart marked, one of the two required ("يا النوتس يا الدنتال شارت، بس لازم واحده فيهم"). Instead of "Add what was done today before finishing the visit", say exactly what is missing ("اللي ناقص كذا": the procedure, or the notes / dental chart).
+3. Alerts (HAMADA) «في انتظار موافقتك»: after the first Approve the next would not go through, "this line is not found". Cause (live data 2026-12-01): the desk sent the same remove-line request 2-3 times for one line; once the first was approved the copies pointed at a line that was gone.
 
 
 ## Receive button on the supplier row after sending (Saged, 2026-12-01 late; plan sent, waits for his OK)

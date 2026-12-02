@@ -1468,8 +1468,10 @@ def require_record(ctx, appointment_id):
     if doctor != ctx.membership_id:  # the desk finishing for the doctor (Saged, 2026-11-24): the doctor writes first
         message = _("The doctor hasn't written what was done and the notes yet. The visit can be finished once they have.")  # noqa: E501
         raise ApiError("record_needed", message, 409, fields={"status": "record_needed"})
+    # Say exactly what is missing (Saged, 2026-12-02): the procedure is a must, and the notes or the chart.
+    if not done and not (noted or charted):
+        raise ApiError("record_needed", _("Missing: the procedure, and the notes or the dental chart."), 409,
+                       fields={"procedures": "required", "notes": "required"})
     if not done:
-        raise ApiError("record_needed", _("Add what was done today before finishing the visit."), 409,
-                       fields={"procedures": "required"})
-    raise ApiError("record_needed", _("Write the visit notes or mark the dental chart before finishing."), 409,
-                   fields={"notes": "required"})
+        raise ApiError("record_needed", _("Missing: the procedure."), 409, fields={"procedures": "required"})
+    raise ApiError("record_needed", _("Missing: the notes or the dental chart."), 409, fields={"notes": "required"})

@@ -1157,11 +1157,14 @@ if (finishButton) {
       if (!(await flushMedical())) { finishError.textContent = t("medical_unsaved"); return; }
       // The least a visit holds before it ends (Saged, 2026-11-24): what was done, and notes or the chart.
       const consultOnly = document.querySelector("[data-consult-only]");
-      if (!(consultOnly && consultOnly.checked) && !(procList && procList.querySelector("[data-record]"))) {
-        finishError.textContent = t("finish_need_done");
+      // Says exactly what is missing (Saged, 2026-12-02).
+      const done = (consultOnly && consultOnly.checked) || Boolean(procList && procList.querySelector("[data-record]"));
+      const noted = Boolean(box.value.trim()) || charted;
+      if (!done || !noted) {
+        finishError.textContent = t(!done && !noted ? "finish_need_both" : !done ? "finish_need_done" : "finish_need_notes");
+        if (done) box.focus();
         return;
       }
-      if (!box.value.trim() && !charted) { finishError.textContent = t("finish_need_notes"); box.focus(); return; }
       const body = { status: "in_room", check_record: true };
       // What the use card holds comes off the stock with the finish (Saged, 2026-11-25).
       const useCard = document.querySelector("[data-use-card]");

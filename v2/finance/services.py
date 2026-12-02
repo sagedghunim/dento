@@ -595,6 +595,13 @@ def ask_cash(ctx, kind, amount, category_id=None, note="", data=None):
     return request
 
 
+def line_asked(ctx, line_id):
+    """A removal of this bill line already waits for the owner (one request per line, Saged 2026-12-02)."""
+    return sql.row(ctx, 'SELECT 1 FROM "finance_cash_request" WHERE clinic_id = %s '
+                        "AND kind = 'line' AND status = 'pending' AND (data->>'line_id')::bigint = %s LIMIT 1",
+                   [ctx.clinic_id, line_id]) is not None
+
+
 def decide_cash(ctx, request_id, approve):
     """The owner approves (the expense or cash-out is made now, in the open shift, as the one who asked) or rejects.
     The row is locked first, so two taps decide once; a decided request is 409 decided. Audited."""
@@ -613,7 +620,10 @@ def decide_cash(ctx, request_id, approve):
         elif request["kind"] == "line":
             from billing import services as billing
 
-            billing.remove_line(ctx, request["data"]["invoice_id"], request["data"]["line_id"])
+            d = request["data"]
+            # A line already off the bill (a copy of an approved request, or the doctor removed it): it is off, as
+            # asked, so the request is approved with nothing to do (Saged, 2026-12-02).
+            billing.remove_line(ctx, d["invoice_id"], d["line_id"], missing_ok=True)
         elif request["kind"] == "price":
             from clinical import services as clinical
 
