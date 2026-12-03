@@ -1,18 +1,21 @@
-# Handoff (2026-12-02)
+# Handoff (2026-12-03)
 
 **Project:** Dento (Hamada) multi-clinic platform, v2 in `v2/`, live at https://dento-jet.vercel.app.
 
 ## State now
-- Live: a569efa (alerts approve works for every request: one removal request per line; finish message says what's missing) and b5917dd (booked procedures come into the doctor's «اللي اتعمل» list with ✕). Full suite 998 OK.
-- b5917dd details: `clinical/services.py seed_booked`, called on the visit page when the visit's own doctor opens it in the room. Once per visit (audit row `visit.booked_seed`), all or nothing, list price, a package session is used (✕ returns it). Full panel approved.
-- Saged has not tried these yet on dento-jet.
+- Live: f56a799. Saged's final rule for the visit: once the desk's booked procedures came into the doctor's «اللي اتعمل» list (seeded), ✕ on every one never brings the booked prices back (total may be 0); a «كشف» row at 0 shows by itself when nothing is left and hides when any procedure is picked (no ✕ on it); can't finish without a procedure; owner's consultation switch untouched (a booked كشف still comes back at its price).
+- New column `scheduling_appointment.booked_seeded` (migration 0014, backfilled); money no longer reads audit_change.
+- A finished seeded visit edited from the file can't lose its last procedure (409 last_procedure).
+- Panel + chief judge APPROVE. Full suite green.
+- Earlier live and still untried by Saged: a569efa (alerts: one removal request per line), b5917dd (booked procedures come in as records).
+- Local PostgreSQL was stopped; started with `v2\scripts\pg.ps1 start` (tests fail with "connection timeout" when it is down).
 
 ## Next step
-- FIRST, build without asking (Saged's final rule, BACKLOG "Visit: removing every procedure"): after the last ✕ the booked prices must NOT come back (total may be 0); «كشف» shows by itself when nothing is left and goes by itself when any procedure is picked; every row has ✕; can't finish without a procedure. Keep the owner's consultation-charge switch as is. Small diff, one reviewer is not enough (money): panel, but keep it quick.
-- Ask Saged to try with AHMED: desk books a few procedures → doctor opens the visit → ✕ one → finish. And HAMADA approves two alerts in a row.
-- Deferred tests (chief judge): main service that is a price-list procedure; duplicate procedure summed to qty 2; owner opening a doctor's visit (no seed).
-- Then the receive-button leftovers in BACKLOG (the button itself is built and live; left: tell Saged the «خازوق» result, blind receive in the orders list?).
+- Ask Saged to try on dento-jet: SARA books braces + scaling → AHMED opens the visit (both listed, each with ✕) → ✕ both (total 0, «كشف» shows) → pick one (كشف goes, only its price). Also HAMADA approves two alerts in a row.
+- Deferred tests (chief judge, earlier): main service that is a price-list procedure; duplicate procedure summed to qty 2; owner opening a doctor's visit (no seed); doctor without money.view sees the «كشف» row with no price.
+- Then the receive-button leftovers in BACKLOG («خازوق» result, blind receive in the orders list).
 
 ## Open questions
-- Receive-button leftovers: «خازوق» answer + blind receive in the orders list (BACKLOG)
-- scheduling TodayTests flaky once (passed alone and in the last full run)
+- Receive-button leftovers (BACKLOG)
+- WhatsApp packages through Kapso (BACKLOG, idea)
+- scheduling TodayTests flaky once
