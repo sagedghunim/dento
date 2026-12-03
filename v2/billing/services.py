@@ -1321,6 +1321,15 @@ def void_packages(ctx, invoice_id, line_id=None):
 # --- A visit booked on a price-list item that the doctor then records (Saged, 2026-11-22) ------------------------------
 
 
+def booked_seeded(ctx, appointment_id):
+    """The booked procedures came into the doctor's list as his records (clinical.seed_booked, Saged 2026-12-02). From
+    then on they are his choices: taking every one off never brings the booked prices back (Saged, 2026-12-02, final:
+    "مسح كله ولسه ما سجلش اي حاجه. هيظهر عنده الاجمالي بصفر عادي"). A consultation keeps its own rule."""
+    found = sql.row(ctx, 'SELECT booked_seeded FROM "scheduling_appointment" WHERE clinic_id = %s AND id = %s',
+                    [ctx.clinic_id, appointment_id])
+    return bool(found and found[0])
+
+
 def booked_procedure_rule(ctx, appointment, invoice, procedure_id, recorded):
     """Under the appointment's and the invoice's locks, after the doctor recorded or removed `procedure_id`. A visit
     booked on that price-list item has its booking line on the bill; while the doctor's record of the same procedure
@@ -1339,6 +1348,8 @@ def booked_procedure_rule(ctx, appointment, invoice, procedure_id, recorded):
     new_price = 0 if recorded else list_price
     if new_price == unit_price:
         return invoice
+    if not recorded and booked_seeded(ctx, appointment["id"]):
+        return invoice  # the doctor took his own record off: the booked price stays off (swap_rule takes the line)
     change = qty * (new_price - unit_price)
     if change < 0 and not fits(invoice, invoice["total"] + change):
         return invoice
@@ -1410,7 +1421,9 @@ def swap_rule(ctx, appointment, invoice):
     if found is None:
         return invoice
     was, procedure_id, any_record, booked_record = found
-    removed = any_record and not booked_record
+    # Seeded: the booked procedure was the doctor's record; with it taken off the line stays off, even with nothing
+    # left (Saged, 2026-12-02, final).
+    removed = (any_record or booked_seeded(ctx, appointment["id"])) and not booked_record
     if was == removed:
         return invoice
     invoice = _set_removed(ctx, appointment, invoice, was, removed)
@@ -1432,6 +1445,9 @@ def _extras_rule(ctx, appointment, invoice):
         return invoice
     recorded = sql.row(ctx, 'SELECT 1 FROM "clinical_visit_procedure" WHERE clinic_id = %s AND appointment_id = %s '
                             "LIMIT 1", [ctx.clinic_id, appointment["id"]]) is not None
+    # Seeded: the more procedures were the doctor's records; with every one taken off they stay at 0 (Saged,
+    # 2026-12-02, final: "الاجمالي توتال صفر").
+    recorded = recorded or booked_seeded(ctx, appointment["id"])
     moves = _booked_lines(ctx, invoice["id"], [(e["service_id"], 0 if recorded else e["amount"]) for e in extras])
     change = sum(new - old for _id, old, _qty, new in moves)
     if not change:

@@ -1227,6 +1227,13 @@ def remove_procedure(ctx, appointment_id, record_id):
     if found is None:
         raise not_found("procedure")
     record = dict(zip(RECORD_FIELDS, found))
+    if appointment["status"] == "done" and billing.booked_seeded(ctx, appointment_id) and sql.row(
+            ctx, 'SELECT 1 FROM "clinical_visit_procedure" WHERE clinic_id = %s AND appointment_id = %s AND id <> %s '
+                 "LIMIT 1", [ctx.clinic_id, appointment_id, record_id]) is None:
+        # A finished visit keeps a procedure (Saged, 2026-12-02: "لازم يكون عامل اي حاجه بروسيجر"): with the booked
+        # prices off for good, taking the last one off would leave a finished visit at 0 (review).
+        raise ApiError("last_procedure", _(
+            "A finished visit keeps at least one procedure. Add the right one first, then remove this one."), 409)
     if record["plan_item_id"] is not None:
         sql.run(ctx, 'UPDATE "clinical_plan_item" SET status = %s, done_appointment_id = NULL, updated_at = %s '
                      "WHERE clinic_id = %s AND id = %s AND status = 'done' AND done_appointment_id = %s",
@@ -1441,7 +1448,7 @@ def seed_booked(ctx, appointment_id):
     record_procedure, so the money rules are the doctor's own (the record charges, the booked lines cost 0). A booked
     procedure that can't be recorded (no longer offered, another section, too many) is left for the doctor."""
     query = """
-        SELECT a.consult_only OR a.service_removed
+        SELECT a.consult_only OR a.service_removed OR a.booked_seeded
                OR EXISTS (SELECT 1 FROM "clinical_visit_procedure" v WHERE v.clinic_id = a.clinic_id
                              AND v.appointment_id = a.id)
                OR EXISTS (SELECT 1 FROM "audit_change" c WHERE c.clinic_id = a.clinic_id AND c.action = 'visit.booked_seed'
@@ -1481,6 +1488,9 @@ def seed_booked(ctx, appointment_id):
                     done.append(procedure_id)
         except (ApiError, IntegrityError):  # the visit still opens; the doctor picks by hand (judge)
             done = []
+    if done:  # under the appointment's lock, with the records: taken off, their booked prices never come back
+        sql.run(ctx, 'UPDATE "scheduling_appointment" SET booked_seeded = true WHERE clinic_id = %s AND id = %s',
+                [ctx.clinic_id, appointment_id])
     record_change(ctx, "visit.booked_seed", "appointment", appointment_id, after={"procedures": done})
     return len(done)
 

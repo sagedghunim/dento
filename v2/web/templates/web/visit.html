@@ -120,10 +120,12 @@
     {% if perms.record and not config.service_removed %}{# Nothing done but the consultation (Saged, 2026-11-24): enough to finish, charges nothing more. #}
     <label class="check consult-only"><input type="checkbox" data-consult-only{% if config.consult_only %} checked{% endif %}> {% translate "Consultation only (nothing else was done)" %}</label>
     {% endif %}
-    <ul class="proc-list bill" aria-label="{% translate "Done today" %}">
+    <ul class="proc-list bill" aria-label="{% translate "Done today" %}"{% if config.seeded %} data-seeded{% endif %}>
       {# The booked line goes off the bill by itself when the doctor records something else (Saged, 2026-11-27). #}
       <li class="bill-fee" data-booked{% if config.service_removed or config.booked_free %} hidden{% endif %}><span class="proc-what"><bdi dir="auto">{{ visit.service.name }}</bdi>{% if visit.qty > 1 %} × {{ visit.qty|digits }}{% endif %}</span>{% if perms.money %}<span class="num">{{ bill.fee|money }}</span>{% endif %}</li>
-      {% for e in bill.extras %}<li class="bill-fee" data-booked-extra{% if record.procedures %} hidden{% endif %}><span class="proc-what"><bdi dir="auto">{{ e.name }}</bdi>{% if e.qty > 1 %} × {{ e.qty|digits }}{% endif %}</span>{% if perms.money %}<span class="num">{{ e.amount|money }}</span>{% endif %}</li>{% endfor %}
+      {% for e in bill.extras %}<li class="bill-fee" data-booked-extra{% if record.procedures or config.seeded %} hidden{% endif %}><span class="proc-what"><bdi dir="auto">{{ e.name }}</bdi>{% if e.qty > 1 %} × {{ e.qty|digits }}{% endif %}</span>{% if perms.money %}<span class="num">{{ e.amount|money }}</span>{% endif %}</li>{% endfor %}
+      {# Every procedure taken off a visit whose booked line is off too (Saged, 2026-12-02, final): «كشف» shows by itself at 0, and goes by itself when he picks any procedure. #}
+      <li class="bill-fee" data-consult-row{% if record.procedures or not config.service_removed and not config.booked_free %} hidden{% endif %}><span class="proc-what">{% translate "Consultation" context "visit row" %}</span>{% if perms.money %}<span class="num">{{ 0|money }}</span>{% endif %}</li>
     </ul>
     <ul class="proc-list bill" data-procedures{% if perms.record %} data-removable{% endif %}>
       {% for p in record.procedures %}<li data-record="{{ p.id }}" data-procedure="{{ p.procedure_id }}" data-qty="{{ p.qty }}"><span class="proc-what"><bdi dir="auto">{{ p.name }}</bdi>{% if p.tooth %} · {% translate "Tooth" %} {{ p.tooth|digits }}{% endif %}{% if p.qty > 1 %} × {{ p.qty|digits }}{% endif %}</span>{% if perms.money %}<span class="num">{{ p.amount|money }}</span>{% endif %}{% if perms.record %}<button type="button" class="icon-btn danger-icon" data-remove-record aria-label="{% translate "Remove" %}: {{ p.name }}" title="{% translate "Remove" %}"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>{% endif %}</li>{% endfor %}

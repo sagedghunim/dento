@@ -6,6 +6,8 @@ its own line on the one bill, and a visit that didn't happen charges none of the
 done, the record charges it, so the booked lines cost 0 (never twice).
 """
 
+from django.utils import timezone
+
 from billing.tests import MoneyInvariantTests
 from clinics.models import Membership, Service
 from core.routing import clinic_transaction
@@ -260,4 +262,94 @@ class BookedComeInChosenTests(DepositTestCase):
             self.assertEqual(self.doc.get(f"/visits/{visit['id']}").status_code, 200)
             self.assertEqual(self.records(visit["id"]), [])
             self.assertEqual(self.figures(visit["id"])["total"], total)
+        MoneyInvariantTests.check_invariants(self, [DAY])
+
+    def remove_all(self, visit_id):
+        got = call(self.doc, "GET", f"/api/v1/appointments/{visit_id}/record").json()
+        for p in got["procedures"]:
+            r = call(self.doc, "DELETE", f"/api/v1/appointments/{visit_id}/procedures/{p['id']}")
+            self.assertEqual(r.status_code, 200, r.content)
+
+    def test_removing_every_seeded_procedure_never_brings_the_booked_prices_back(self):
+        """Saged, 2026-12-02 (final): "مسح كله ولسه ما سجلش اي حاجه. هيظهر عنده الاجمالي بصفر عادي". The visit was
+        booked on braces with scaling more; the doctor takes both off: the total is 0 and «كشف» shows by itself."""
+        with self.on(0):
+            braces, scaling = self.prices()
+            body = {"new_patient": new_patient(), "doctor_id": self.doctor_id, "service_id": self.mirror(braces),
+                    "more": [{"service_id": self.mirror(scaling), "qty": 1}]}
+            visit = call(self.desk, "POST", "/api/v1/appointments/walk-in", body).json()["appointment"]
+            self.assertEqual(self.act(visit["id"], "call", "waiting").status_code, 200)
+            self.assertEqual(self.doc.get(f"/visits/{visit['id']}").status_code, 200)
+            self.assertEqual(self.records(visit["id"]), sorted([braces["id"], scaling["id"]]))
+            self.remove_all(visit["id"])
+            self.assertEqual(self.figures(visit["id"])["total"], 0)
+            html = self.doc.get(f"/visits/{visit['id']}").content.decode()
+            self.assertEqual(self.records(visit["id"]), [])  # opening again brings nothing back
+            self.assertIn("data-consult-row>", html)  # «كشف» shows by itself
+            # A procedure picked again: charged once at its price, «كشف» goes (the screen hides it).
+            r = call(self.doc, "POST", f"/api/v1/appointments/{visit['id']}/procedures", {
+                "procedure_id": scaling["id"], "tooth": None, "surfaces": [], "area": "", "qty": 1,
+                "unit_price": None, "plan_item_id": None, "note": ""})
+            self.assertEqual(r.status_code, 201, r.content)
+            self.assertEqual(self.figures(visit["id"])["total"], SCALING)
+            self.assertIn("data-consult-row hidden", self.doc.get(f"/visits/{visit['id']}").content.decode())
+        MoneyInvariantTests.check_invariants(self, [DAY])
+
+    def test_removing_every_seeded_more_leaves_the_booked_consultation_charged(self):
+        """The consultation keeps the owner's switch (settled 2026-11-28): with every procedure gone it costs its
+        price again; the more procedures stay off the bill."""
+        with self.on(0):
+            braces, scaling = self.prices()
+            body = {"new_patient": new_patient(), "doctor_id": self.doctor_id,
+                    "service_id": self.services_a["consultation"].id,
+                    "more": [{"service_id": self.mirror(braces), "qty": 1}, {"service_id": self.mirror(scaling), "qty": 1}],
+                    "payment": {"amount": CONSULT, "method": "cash"}}
+            visit = call(self.desk, "POST", "/api/v1/appointments/walk-in", body).json()["appointment"]
+            self.assertEqual(self.act(visit["id"], "call", "waiting").status_code, 200)
+            self.assertEqual(self.doc.get(f"/visits/{visit['id']}").status_code, 200)
+            self.remove_all(visit["id"])
+            self.assertEqual(self.figures(visit["id"])["total"], CONSULT)
+            html = self.doc.get(f"/visits/{visit['id']}").content.decode()
+            self.assertEqual(html.count("data-booked-extra hidden"), 2)
+            self.assertIn("data-consult-row hidden", html)  # the booked كشف line itself shows instead
+        MoneyInvariantTests.check_invariants(self, [DAY])
+
+    def test_a_finished_seeded_visit_keeps_its_last_procedure(self):
+        """Review 2026-12-02: with the booked prices off for good, the file's «تعديل» can't take a finished visit's
+        last procedure off (it would end at 0 with nothing done); one of two still goes."""
+        with self.on(0):
+            braces, scaling = self.prices()
+            body = {"new_patient": new_patient(), "doctor_id": self.doctor_id, "service_id": self.mirror(braces),
+                    "more": [{"service_id": self.mirror(scaling), "qty": 1}]}
+            visit = call(self.desk, "POST", "/api/v1/appointments/walk-in", body).json()["appointment"]
+            self.assertEqual(self.act(visit["id"], "call", "waiting").status_code, 200)
+            self.assertEqual(self.doc.get(f"/visits/{visit['id']}").status_code, 200)
+            with clinic_transaction(self.a.id, self.a.shard):
+                Appointment.objects.filter(clinic_id=self.a.id, id=visit["id"]).update(status="done", called_at=timezone.now(), finished_at=timezone.now())
+            got = call(self.doc, "GET", f"/api/v1/appointments/{visit['id']}/record").json()["procedures"]
+            url = f"/api/v1/appointments/{visit['id']}/procedures/"
+            self.assertEqual(call(self.doc, "DELETE", url + str(got[0]["id"]), reason="غلط").status_code, 200)
+            r = call(self.doc, "DELETE", url + str(got[1]["id"]), reason="غلط")
+            self.assertEqual(r.status_code, 409, r.content)
+            self.assertEqual(r.json()["error"]["code"], "last_procedure")
+            self.assertEqual(len(self.records(visit["id"])), 1)
+
+    def test_an_unseeded_visit_still_brings_the_booked_prices_back(self):
+        """The rule is for seeded visits only: the doctor picking by hand (here, nothing seeded because the owner,
+        recorded before the page opened) still sees the booked extras come back when his last record goes."""
+        with self.on(0):
+            braces, scaling = self.prices()
+            body = {"new_patient": new_patient(), "doctor_id": self.doctor_id,
+                    "service_id": self.services_a["consultation"].id,
+                    "more": [{"service_id": self.mirror(braces), "qty": 1}],
+                    "payment": {"amount": CONSULT, "method": "cash"}}
+            visit = call(self.desk, "POST", "/api/v1/appointments/walk-in", body).json()["appointment"]
+            total = self.figures(visit["id"])["total"]
+            self.assertEqual(self.act(visit["id"], "call", "waiting").status_code, 200)
+            r = call(self.doc, "POST", f"/api/v1/appointments/{visit['id']}/procedures", {
+                "procedure_id": scaling["id"], "tooth": None, "surfaces": [], "area": "", "qty": 1,
+                "unit_price": None, "plan_item_id": None, "note": ""})  # recorded before the page: nothing seeded
+            self.assertEqual(r.status_code, 201, r.content)
+            self.remove_all(visit["id"])
+            self.assertEqual(self.figures(visit["id"])["total"], total)  # the booked braces are charged again
         MoneyInvariantTests.check_invariants(self, [DAY])

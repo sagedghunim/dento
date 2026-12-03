@@ -223,6 +223,10 @@ def _visit_screen(request, ctx, appointment_id, edit=None):
     from clinical.views import consultation_free
 
     config["booked_free"] = consultation_free(ctx, visit["id"])
+    # The booked procedures came in as the doctor's records (Saged, 2026-12-02): taken off, they never come back.
+    from billing.services import booked_seeded
+
+    config["seeded"] = booked_seeded(ctx, visit["id"])
     # The doctor's six most used procedures are one tap each; the rest are found by typing (Saged, 2026-11-13).
     by_id = {p["id"]: p for p in config["procedures"]}
     top = [by_id[i] for i in followups.top_procedures(ctx, visit["doctor_id"], visit["section_id"], today) if i in by_id]         if by_id else []
@@ -244,7 +248,7 @@ def _visit_screen(request, ctx, appointment_id, edit=None):
         extras = booked_extras_of(ctx, {"id": visit["id"]})
         own = visit["fee"] - sum(e["amount"] for e in extras)
         # The extras rows stay in the page, hidden while anything is recorded: when the doctor takes every record off,
-        # their prices come back and showBooked shows them again (review 2026-12-02).
+        # their prices come back and showBooked shows them again (review 2026-12-02); never once they were seeded.
         bill = {"fee": own, "extras": extras,
                 # No invoice yet: once anything is recorded the booked extras cost 0 (billing._extras_rule).
                 "total": record["invoice"]["total"] if record["invoice"] else (own + done if record["procedures"]

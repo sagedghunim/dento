@@ -403,8 +403,13 @@ function showBooked(answer) {
   if (booked && answer && typeof answer.booked_off === "boolean") booked.hidden = answer.booked_off;
   // The more procedures booked with the visit cost nothing once the doctor records anything: the record charges
   // what was done. Their lines leave the bill then (they only come with the page when nothing is recorded).
+  // Once they came in as the doctor's records (Saged, 2026-12-02, final), taken off they never come back.
   const recorded = Boolean(procList.querySelector("[data-record]"));
-  for (const li of document.querySelectorAll("[data-booked-extra]")) li.hidden = recorded;
+  const seeded = Boolean(document.querySelector("[data-seeded]"));
+  for (const li of document.querySelectorAll("[data-booked-extra]")) li.hidden = recorded || seeded;
+  // «كشف» shows by itself when nothing is left on the bill, and goes by itself when he picks any procedure.
+  const consult = document.querySelector("[data-consult-row]");
+  if (consult) consult.hidden = recorded || !(booked && booked.hidden);
 }
 
 // The X on a row (Saged, 2026-11-17): a procedure tapped by mistake goes, with its line, materials, plan step and

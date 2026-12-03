@@ -6209,3 +6209,10 @@ msgstr "ناقص: الملاحظات أو رسمة الأسنان."
 
 msgid "Missing: the procedure, and the notes or the dental chart."
 msgstr "ناقص: الإجراء اللي اتعمل، والملاحظات أو رسمة الأسنان."
+
+msgctxt "visit row"
+msgid "Consultation"
+msgstr "كشف"
+
+msgid "A finished visit keeps at least one procedure. Add the right one first, then remove this one."
+msgstr "الكشف خلص، ولازم يفضل فيه إجراء واحد على الأقل. زوّد الإجراء الصح الأول، وبعدين شيل ده."

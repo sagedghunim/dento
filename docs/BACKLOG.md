@@ -9,7 +9,7 @@
    - **Phone navigation:** on the phone, Inventory (المخزون) can't be reached (no menu or slider). Fix navigation so every section is reachable. Later he wants a mobile preview he can open from the chat (e.g. a page at 390px).
    - **Inventory and suppliers:** remind him (decisions in memory supplier-orders-decisions.md).
      - One supplier per item, plus an optional backup.
-     - Low stock → an order per supplier → the desk approves → WhatsApp via Confirmed EG (he integrates it himself; we give a hook). An auto-send switch exists, off by default.
+     - Low stock → an order per supplier → the desk approves → WhatsApp via Confirm At (كونفيرم ات; earlier written wrongly as "Confirmed EG") (he integrates it himself; we give a hook). An auto-send switch exists, off by default.
      - Supplier and lab statements and payments are built with it.
      - **Simplify inventory/suppliers (Saged 2026-12-01, phase 1 DONE + live 2026-12-01 (removals, supplier buttons, stop button); LEFT: units pick list + box/uses number lists, no allow_negative + negative-stock alert (switch ON), fixed orders on tap with ticks, per-doctor consumption report with a switch; these change the data model = full panel first):** "الدنيا ملعبكة فيها شوية... عايز الموضوع يبقى بسيط وفي نفس الوقت بنعمل الهدف بتاعنا".
        - Item edit: «الوحدة» becomes a pick list with type-to-filter ("العلبة مثلا قطعة ولا علبة"). If the unit is a box, ask how many are inside ("لو الحاجه بالعلبه يظهر الكميه اللي جوه العلبه كام"), so a procedure uses one glove, not one box ("سي مثلا عندها 4 علب وكل واحده 20، يعني عندنا 80 حته... بيستخدم واحده من العلبه").
@@ -107,13 +107,6 @@ Context: asked because the orders list's old «استلام ما وصل» shows 
   2. A button at the bottom for short items with no supplier (short name, e.g. «أصناف من غير مورد»). Today they only show in the sidebar count.
   3. «اطلب كل الناقص» and «طلب جديد» left with «طلبات الشراء» (code kept in orders.js); ask if he wants them back.
 
-## Visit: removing every procedure (Saged, 2026-12-02, FINAL, build it next session without asking again)
-His rule, in short:
-- Every row in «اللي اتعمل» has its ✕, including «كشف».
-- He removes every procedure: the booked prices do NOT come back. The total can be 0, that's fine.
-- When every procedure is gone, «كشف» shows by itself. As soon as he picks any procedure, «كشف» goes away by itself; he never removes it by hand.
-- With nothing recorded he can't finish: the message under it says he must choose a procedure (the finish rule built 2026-12-02 stays).
-- Whether the consultation is charged on top of a procedure is the owner's existing switch (HAMADA chooses with one click). Do NOT touch it or ask about it again; "it was set and working".
-- He was angry that we asked again about something already settled: "انا بقيت بتعب منك بسبب ان احنا بنقعد نعيد ونزيد في نفس الحاجة... دي كانت متظبطة، انا معرفش انت بوظتها ليه".
-His words: "الدكتور اكتشف جوه ان العميل كان حاجز غلط مع السكرتارية... فمسح، يعني عمل اكس داس على اكس في كل بروسيسور كانت متسجله، وسجل اللي هو عايزه. طب هو دلوقتي ما سجلش، مسح كله ولسه ما سجلش اي حاجه. هيظهر عنده الاجمالي بصفر عادي. وكده كده مش هيعرف يقفل الكشف اصلا. ليه؟ عشان لازم يكون عامل اي حاجه بروسيجر... طالما اختار بروسيجر على طول كلمة كشف دي تتشال... هو اول ما يختار اي بروسيجر تانية الكشف على طول تتشال لوحدها. واول ما يمسح كل بروسيجر يظهر كشف، وكل الحاجات دي جنبها علامة اكس. يعني عادي لو شال كل حاجة وبقى جنبها في صفر، الاجمالي توتال صفر... ولما يجي يقفل الكشف هيظهر له رسالة تحت تقول له لازم تختار بروسيجر."
-Before building: grep DECISIONS for the owner's consultation-charge switch and the «كشف بس» / booked-line rules (2026-11-24..28) and keep them; change only what happens after the last ✕ (today the booked prices come back: billing booked_procedure_rule / _extras_rule).
+## WhatsApp packages through Kapso (Saged, 2026-12-02, idea, not decided)
+Saged: "نربط السيستم بتاعنا مع كابسو ان هو يقدر يرد على الناس في الرسائل ... ويبقى متسجل على رقم كل عيادة" and "لو كده هعمل باقات للواتساب. واضيفها على البرنامج، يعني تبقى اوبشنال". Each clinic on its own number (Kapso setup link, Coexistence with the WhatsApp Business app), auto-replies from our data, optional paid WhatsApp packages. Open: does it replace Confirm At; who pays Meta fees (clinic or us); what «السامري» means (asked: a daily summary of conversations?). Plan + cost estimate given in chat 2026-12-02.
+White-label (Saged, same day): clinics must not see Kapso or the setup work: "اديهم الفيتشر جاهزة على طول ... من غير ما يعرفوا انا بعمل ايه". Proposed: our own Meta app named Dento (Kapso "own Meta app" path) + a «اربط واتساب» button inside Dento; Saged or his team sits with the clinic for the code.

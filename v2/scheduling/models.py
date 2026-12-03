@@ -77,6 +77,9 @@ class Appointment(models.Model):
     # The doctor took the booked line off the bill (Saged, 2026-11-27): the visit was something else, which the
     # doctor records as procedures. The booking keeps its service for the record; the bill has no service line.
     service_removed = models.BooleanField(default=False, db_default=False)
+    # The booked procedures came into the doctor's list as his records (Saged, 2026-12-02): taken off, their booked
+    # prices never come back. A column, not the audit row, so money never rests on audit retention (review).
+    booked_seeded = models.BooleanField(default=False, db_default=False)
     called_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     out_handled_at = models.DateTimeField(null=True, blank=True)  # the desk booked or put off "just out" (Saged, 2026-11-28)
